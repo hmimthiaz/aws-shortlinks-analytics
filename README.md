@@ -62,6 +62,9 @@ cp config/deploy.example.json config/deploy.json
 | `hostedZoneId` | Route 53 hosted zone ID (Route 53 > Hosted zones). |
 | `adminEmail` | Its Google account, pinned by `adminGoogleSub`, is the only one allowed into the admin site. Receives alerts unless `alertEmail` is set. |
 | `alertEmail` | Optional. Receives the alarm and budget emails; defaults to `adminEmail`. Changing it needs a deploy and a new SNS subscription confirmation. |
+| `contactEmail` | Shown on the terms and privacy pages for questions and deletion requests. |
+| `operatorName` | Named on the terms and privacy pages as the person or company running the service. |
+| `googleAnalyticsId` | Optional GA4 measurement ID (`G-…`). Unset: no analytics and no consent banner. |
 | `timeZone` | IANA name. Days and schedules use it. Pick it before the first deploy; changing it later splits daily stats. |
 | `adminGoogleSub` | Optional. Your Google account ID (digits). `null` (the example's value) or left out means not set; the admin page shows it after you sign in, or get it first from Google's OAuth Playground. Until it is set, nobody can use the admin site. |
 | `subdomains.admin` | Optional, default `admin`. The admin site lives at `<subdomains.admin>.<domain>`. |

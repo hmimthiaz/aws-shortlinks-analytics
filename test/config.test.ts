@@ -57,6 +57,41 @@ describe('loadConfig', () => {
     expect(() => load({ alertEmail: 'not-an-email' })).toThrow('alertEmail')
   })
 
+  it('loads the site contact fields and leaves googleAnalyticsId unset', () => {
+    const config = loadConfig(fixturePath)
+    expect(config.contactEmail).toBe('contact@example.com')
+    expect(config.operatorName).toBe('Example Operator')
+    expect(config.googleAnalyticsId).toBeUndefined()
+  })
+
+  it('accepts a GA4 measurement id and treats null as unset', () => {
+    expect(load({ googleAnalyticsId: 'G-ABC123XYZ' }).googleAnalyticsId).toBe('G-ABC123XYZ')
+    expect(load({ googleAnalyticsId: null }).googleAnalyticsId).toBeUndefined()
+  })
+
+  it.each(['', 'UA-1234-1', 'G-abc', 'G-1', 'GTM-ABCD'])(
+    'rejects googleAnalyticsId %j',
+    (googleAnalyticsId) => {
+      expect(() => load({ googleAnalyticsId })).toThrow('googleAnalyticsId')
+    },
+  )
+
+  it('rejects a contactEmail that is not an email', () => {
+    expect(() => load({ contactEmail: 'nope' })).toThrow('contactEmail')
+  })
+
+  it.each(['', 'x'.repeat(101)])('rejects operatorName of length %#', (operatorName) => {
+    expect(() => load({ operatorName })).toThrow('operatorName')
+  })
+
+  it('requires contactEmail', () => {
+    const path = join(dir, `case-${counter++}.json`)
+    const { contactEmail: _omit, ...rest } = fixture
+    void _omit
+    writeFileSync(path, JSON.stringify(rest))
+    expect(() => loadConfig(path)).toThrow('contactEmail')
+  })
+
   it('accepts a Google account id', () => {
     expect(load({ adminGoogleSub: '110169484474386276334' }).adminGoogleSub).toBe(
       '110169484474386276334',
