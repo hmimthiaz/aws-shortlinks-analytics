@@ -116,6 +116,8 @@ The public pages live in `site/` (`index.html`, `terms.html`, `privacy.html`, `4
 
 Edit them and run `pnpm run deploy`; the deploy uploads them and clears the CloudFront cache. They are served at `/`, `/terms`, `/privacy` and `/site/...`; every other path is a short link. The home, terms, privacy, 404 and 410 pages are served by the redirect Lambda, which caches them, so they can take up to 5 minutes to show your changes.
 
+With `googleAnalyticsId` set, every public page loads `site/assets/consent.js`, which loads Google Analytics 4 with Google Consent Mode: analytics and all advertising storage are denied until the visitor clicks Accept on the banner, and advertising stays denied. The choice is kept in the browser's `localStorage` (key `consent-analytics`), and the footer's "Cookie settings" button reopens the banner. Remove `googleAnalyticsId` and deploy to turn analytics, the banner and the privacy page's analytics section off. The admin site and short-link redirects are never tracked.
+
 ### Flat-rate CloudFront plan
 
 After the first deploy, open CloudFront in the console, select the distribution for your domain, and subscribe it to the **Pro** plan ($15/month, no overage charges). Without it the stack still works on pay-as-you-go pricing (CloudFront requests, WAF and the referrer function are then billed per use). The stack uses only AWS-managed cache, origin request and response headers policies because the Pro plan does not allow custom ones; keep it that way.

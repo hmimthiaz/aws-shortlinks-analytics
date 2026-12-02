@@ -20,6 +20,7 @@ describe('renderSite', () => {
   it('has exactly the site files, without partials', () => {
     expect([...site.keys()].sort()).toEqual([
       '404.html',
+      'assets/consent.js',
       'assets/favicon.svg',
       'assets/site.css',
       'index.html',
@@ -60,6 +61,35 @@ describe('renderSite', () => {
     const privacy = withGa.get('privacy.html') ?? ''
     expect(privacy).toContain('Google Analytics')
     expect(privacy).toContain('_ga')
+  })
+
+  describe('consent.js', () => {
+    const script = site.get('assets/consent.js') ?? ''
+
+    it('sets every consent type to denied before loading gtag', () => {
+      const defaults = script.indexOf("'default'")
+      expect(defaults).toBeGreaterThan(-1)
+      expect(defaults).toBeLessThan(script.indexOf('googletagmanager.com/gtag/js'))
+      const call = script.slice(defaults, script.indexOf('}', defaults))
+      for (const key of ['analytics_storage', 'ad_storage', 'ad_user_data', 'ad_personalization']) {
+        expect(call).toMatch(new RegExp(`${key}: 'denied'`))
+      }
+    })
+
+    it('only ever grants analytics storage', () => {
+      const grants = script.split('\n').filter((line) => line.includes("'granted'"))
+      expect(grants.length).toBeGreaterThan(0)
+      for (const line of grants) {
+        expect(line).toMatch(/analytics_storage: 'granted'|[!=]== 'granted'|'Accept', 'granted'/)
+      }
+      expect(script).not.toMatch(/ad_(storage|user_data|personalization): 'granted'/)
+    })
+
+    it('keeps the choice in localStorage and never writes its own cookie', () => {
+      expect(script).toContain('localStorage')
+      expect(script).toContain('data-cookie-settings')
+      expect(script).not.toContain('document.cookie')
+    })
   })
 
   it('states the privacy and terms facts with the contact email', () => {
