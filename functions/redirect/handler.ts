@@ -7,7 +7,13 @@ import { linkKey, type LinkItem } from '../../src/shared/link-item.js'
 import { TtlCache } from './cache.js'
 
 export type GetLink = (code: string) => Promise<LinkItem | undefined>
-export type PageName = 'index.html' | '404.html' | 'link-disabled.html' | 'link-removed.html'
+export type PageName =
+  | 'index.html'
+  | '404.html'
+  | 'link-disabled.html'
+  | 'link-removed.html'
+  | 'terms.html'
+  | 'privacy.html'
 export type GetPage = (name: PageName) => Promise<string>
 
 type Result = APIGatewayProxyStructuredResultV2
@@ -17,13 +23,22 @@ const PAGE_TTL_MS = 300_000
 const MAX_LINK_CACHE_ENTRIES = 5000
 const MAX_PAGE_CACHE_ENTRIES = 10
 const SDK_CLIENT_OPTIONS = { maxAttempts: 2, requestHandler: { requestTimeout: 1000 } }
-const ROBOTS_TXT = 'User-agent: *\nAllow: /$\nAllow: /site/\nDisallow: /\n'
+const ROBOTS_TXT =
+  'User-agent: *\nAllow: /$\nAllow: /site/\nAllow: /terms$\nAllow: /privacy$\nDisallow: /\n'
+const SITE_PAGE_CACHE = 'public, max-age=300, s-maxage=300'
+const SITE_PAGES: Readonly<Record<string, PageName>> = {
+  '/': 'index.html',
+  '/terms': 'terms.html',
+  '/privacy': 'privacy.html',
+}
 
 const FALLBACK_TEXT: Record<PageName, string> = {
   'index.html': 'Page not available',
   '404.html': 'Link not found',
   'link-disabled.html': 'Link disabled',
   'link-removed.html': 'Link removed',
+  'terms.html': 'Page not available',
+  'privacy.html': 'Page not available',
 }
 
 function edgeCache(seconds: number): string {
@@ -89,8 +104,8 @@ export function createHandler(
     }
 
     const path = event.rawPath
-    if (path === '/')
-      return htmlPage(getPage, 200, 'index.html', 'public, max-age=300, s-maxage=300')
+    const sitePage = Object.hasOwn(SITE_PAGES, path) ? SITE_PAGES[path] : undefined
+    if (sitePage) return htmlPage(getPage, 200, sitePage, SITE_PAGE_CACHE)
     if (path === '/robots.txt') {
       return {
         statusCode: 200,

@@ -5,6 +5,8 @@
   "domain": "example.com",
   "hostedZoneId": "ZEXAMPLE0000000000000",
   "adminEmail": "ops@example.com",
+  "contactEmail": "contact@example.com",
+  "operatorName": "Example Operator",
   "timeZone": "Asia/Dubai",
   "limits": {
     "linksPerUserPerDay": 20,

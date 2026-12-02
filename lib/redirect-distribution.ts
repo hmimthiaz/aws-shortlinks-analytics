@@ -98,9 +98,14 @@ export class RedirectDistribution extends Construct {
     new s3deploy.BucketDeployment(this, 'SiteFiles', {
       destinationBucket: siteBucket,
       destinationKeyPrefix: 'site/',
-      sources: [...renderSite(SITE_DIR, config.domain)].map(([key, body]) =>
-        s3deploy.Source.data(key, body),
-      ),
+      sources: [
+        ...renderSite(SITE_DIR, {
+          domain: config.domain,
+          contactEmail: config.contactEmail,
+          operatorName: config.operatorName,
+          googleAnalyticsId: config.googleAnalyticsId,
+        }),
+      ].map(([key, body]) => s3deploy.Source.data(key, body)),
       cacheControl: [s3deploy.CacheControl.fromString('public, max-age=300')],
       distribution: this.distribution,
       distributionPaths: ['/site/*', '/'],

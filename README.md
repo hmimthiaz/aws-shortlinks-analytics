@@ -62,6 +62,9 @@ cp config/deploy.example.json config/deploy.json
 | `hostedZoneId` | Route 53 hosted zone ID (Route 53 > Hosted zones). |
 | `adminEmail` | Its Google account, pinned by `adminGoogleSub`, is the only one allowed into the admin site. Receives alerts unless `alertEmail` is set. |
 | `alertEmail` | Optional. Receives the alarm and budget emails; defaults to `adminEmail`. Changing it needs a deploy and a new SNS subscription confirmation. |
+| `contactEmail` | Shown on the terms and privacy pages for questions and deletion requests. |
+| `operatorName` | Named on the terms and privacy pages as the person or company running the service. |
+| `googleAnalyticsId` | Optional GA4 measurement ID (`G-…`). Unset: no analytics and no consent banner. |
 | `timeZone` | IANA name. Days and schedules use it. Pick it before the first deploy; changing it later splits daily stats. |
 | `adminGoogleSub` | Optional. Your Google account ID (digits). `null` (the example's value) or left out means not set; the admin page shows it after you sign in, or get it first from Google's OAuth Playground. Until it is set, nobody can use the admin site. |
 | `subdomains.admin` | Optional, default `admin`. The admin site lives at `<subdomains.admin>.<domain>`. |
@@ -98,15 +101,22 @@ A TLS certificate and WAF web ACL in `us-east-1`; a DynamoDB table (kept if the 
 
 ### Website
 
-The public pages live in `site/` (`index.html`, `404.html`, `link-disabled.html`, `link-removed.html`, `assets/`). Placeholders in them are filled in at deploy time:
+The public pages live in `site/` (`index.html`, `terms.html`, `privacy.html`, `404.html`, `link-disabled.html`, `link-removed.html`, `assets/`, and `partials/`, which is inserted into pages and never uploaded on its own). Placeholders in them are filled in at deploy time, HTML-escaped:
 
 | Placeholder | Becomes | Example |
 | --- | --- | --- |
 | `{{SITE_NAME}}` | Your domain | `example.com` |
 | `{{SITE_LABEL}}` | The domain before the last dot | `example` |
 | `{{SITE_TLD}}` | The last dot and what follows | `.com` |
+| `{{CONTACT_EMAIL}}` | `contactEmail` | `you@example.com` |
+| `{{OPERATOR_NAME}}` | `operatorName` | `Your Name` |
+| `{{ANALYTICS}}` | The consent and analytics script tag, only with `googleAnalyticsId` | |
+| `{{COOKIE_SETTINGS}}` | The footer "Cookie settings" button, only with `googleAnalyticsId` | |
+| `{{ANALYTICS_POLICY}}` | `partials/analytics-policy.html`, only with `googleAnalyticsId` | |
 
-Edit them and run `pnpm run deploy`; the deploy uploads them and clears the CloudFront cache. They are served at `/` and `/site/...`; every other path is a short link. The home, 404 and 410 pages are served by the redirect Lambda, which caches them, so they can take up to 5 minutes to show your changes.
+Edit them and run `pnpm run deploy`; the deploy uploads them and clears the CloudFront cache. They are served at `/`, `/terms`, `/privacy` and `/site/...`; every other path is a short link. The home, terms, privacy, 404 and 410 pages are served by the redirect Lambda, which caches them, so they can take up to 5 minutes to show your changes.
+
+With `googleAnalyticsId` set, every public page loads `site/assets/consent.js`, which loads Google Analytics 4 with Google Consent Mode: analytics and all advertising storage are denied until the visitor clicks Accept on the banner, and advertising stays denied. The choice is kept in the browser's `localStorage` (key `consent-analytics`), and the footer's "Cookie settings" button reopens the banner. Remove `googleAnalyticsId` and deploy to turn analytics, the banner and the privacy page's analytics section off. The admin site and short-link redirects are never tracked.
 
 ### Flat-rate CloudFront plan
 

@@ -1,24 +1,127 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as cdk from 'aws-cdk-lib'
 import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
-import { SITE_DIR, SiteBucket, renderSite } from '../lib/site-bucket.js'
+import { SITE_DIR, SiteBucket, renderSite, type SiteValues } from '../lib/site-bucket.js'
 import { testApp } from './helpers/app.js'
 
-describe('renderSite', () => {
-  const site = renderSite(SITE_DIR, 'example.com')
+const values = (domain: string, more: Partial<SiteValues> = {}): SiteValues => ({
+  domain,
+  contactEmail: 'c@example.com',
+  operatorName: 'Example Operator',
+  ...more,
+})
 
-  it('has exactly the six site files', () => {
+describe('renderSite', () => {
+  const site = renderSite(SITE_DIR, values('example.com'))
+
+  it('has exactly the site files, without partials', () => {
     expect([...site.keys()].sort()).toEqual([
       '404.html',
+      'assets/consent.js',
       'assets/favicon.svg',
       'assets/site.css',
       'index.html',
       'link-disabled.html',
       'link-removed.html',
+      'privacy.html',
+      'terms.html',
     ])
+  })
+
+  const flat = (html: string | undefined) => (html ?? '').replace(/\s+/g, ' ')
+  const pages = (files: Map<string, string>) => [...files].filter(([key]) => key.endsWith('.html'))
+  const withGa = renderSite(
+    SITE_DIR,
+    values('example.com', { operatorName: 'Example Operator', googleAnalyticsId: 'G-TEST1234' }),
+  )
+
+  it('links every page to terms and privacy, with no placeholders left', () => {
+    for (const [key, body] of [...pages(site), ...pages(withGa)]) {
+      expect(body, key).toContain('href="/terms"')
+      expect(body, key).toContain('href="/privacy"')
+      expect(body, key).not.toContain('{{')
+    }
+  })
+
+  it('has no analytics anywhere without a GA id', () => {
+    for (const [key, body] of pages(site)) {
+      expect(body, key).not.toContain('consent.js')
+      expect(body, key).not.toContain('data-cookie-settings')
+    }
+    expect(site.get('privacy.html')).not.toContain('Google Analytics')
+  })
+
+  it('tags every page and describes analytics with a GA id', () => {
+    for (const [key, body] of pages(withGa)) {
+      expect(body, key).toContain('data-ga-id="G-TEST1234"')
+      expect(body, key).toContain('data-cookie-settings')
+    }
+    const privacy = flat(withGa.get('privacy.html'))
+    expect(privacy).toContain('Google Analytics')
+    expect(privacy).toContain('_ga')
+    expect(privacy).toContain('without cookies')
+    expect(privacy).toContain('even if you reject')
+    expect(privacy).not.toContain('only after you click Accept')
+  })
+
+  describe('consent.js', () => {
+    const script = site.get('assets/consent.js') ?? ''
+
+    it('sets every consent type to denied before loading gtag', () => {
+      const defaults = script.indexOf("'default'")
+      expect(defaults).toBeGreaterThan(-1)
+      expect(defaults).toBeLessThan(script.indexOf('googletagmanager.com/gtag/js'))
+      const call = script.slice(defaults, script.indexOf('}', defaults))
+      for (const key of ['analytics_storage', 'ad_storage', 'ad_user_data', 'ad_personalization']) {
+        expect(call).toMatch(new RegExp(`${key}: 'denied'`))
+      }
+    })
+
+    it('only ever grants analytics storage', () => {
+      const grants = script.split('\n').filter((line) => line.includes("'granted'"))
+      expect(grants.length).toBeGreaterThan(0)
+      for (const line of grants) {
+        expect(line).toMatch(/analytics_storage: 'granted'|[!=]== 'granted'|'Accept', 'granted'/)
+      }
+      expect(script).not.toMatch(/ad_(storage|user_data|personalization): 'granted'/)
+    })
+
+    it('keeps the choice in localStorage and only ever writes cookies to expire them', () => {
+      expect(script).toContain('localStorage')
+      expect(script).toContain('data-cookie-settings')
+      const writes = script.split('\n').filter((line) => /document\.cookie\s*=/.test(line))
+      expect(writes.length).toBeGreaterThan(0)
+      for (const line of writes) expect(line).toContain('expires=Thu, 01 Jan 1970 00:00:00 GMT')
+    })
+
+    it('clears the Google Analytics cookies when the visitor rejects', () => {
+      const reject = script.slice(
+        script.indexOf('function choose'),
+        script.indexOf('function button'),
+      )
+      expect(reject).toContain('clearAnalyticsCookies()')
+      expect(script).toMatch(/function clearAnalyticsCookies\(\)[\s\S]*'_ga'/)
+    })
+  })
+
+  it('states the privacy and terms facts with the contact email', () => {
+    const privacy = flat(site.get('privacy.html'))
+    expect(privacy).toContain('No IP address')
+    expect(privacy).toContain('13 months')
+    expect(privacy).toContain('Example Operator')
+    expect(privacy).toContain('every request')
+    expect(privacy).toContain('firewall logging')
+    expect(privacy).not.toContain('only the administrator')
+    expect(privacy).toContain('Anyone with a Google account can sign in')
+    expect(privacy).toContain('Not approved yet')
+    expect(privacy).toContain('href="mailto:c@example.com"')
+    const terms = flat(site.get('terms.html'))
+    expect(terms).toContain('phishing')
+    expect(terms).toContain('as is')
+    expect(terms).toContain('href="mailto:c@example.com"')
   })
 
   it('substitutes the site name and rewrites links', () => {
@@ -34,14 +137,63 @@ describe('renderSite', () => {
     const index = site.get('index.html') ?? ''
     expect(index).toContain('example<span>.com</span>')
     expect(index).not.toContain('{{')
-    const nested = renderSite(SITE_DIR, 'a.b.example.com').get('index.html') ?? ''
+    const nested = renderSite(SITE_DIR, values('a.b.example.com')).get('index.html') ?? ''
     expect(nested).toContain('a.b.example<span>.com</span>')
   })
 
   it('throws on a non-text file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'site-'))
     writeFileSync(join(dir, 'x.png'), 'x')
-    expect(() => renderSite(dir, 'example.com')).toThrow('Unsupported site file type')
+    expect(() => renderSite(dir, values('example.com'))).toThrow('Unsupported site file type')
+  })
+
+  describe('config placeholders', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'site-'))
+    mkdirSync(join(dir, 'partials'))
+    writeFileSync(
+      join(dir, 'page.html'),
+      '{{SITE_NAME}} {{SITE_LABEL}} {{SITE_TLD}} {{CONTACT_EMAIL}} {{OPERATOR_NAME}} ' +
+        '{{ANALYTICS}} {{COOKIE_SETTINGS}} {{ANALYTICS_POLICY}}',
+    )
+    writeFileSync(join(dir, 'partials', 'analytics-policy.html'), '{{OPERATOR_NAME}} uses GA')
+    writeFileSync(join(dir, 'app.js'), 'console.log(1)')
+    const operatorName = 'A & B <x>'
+
+    it('fills and escapes values, with no analytics when no id is set', () => {
+      const out = renderSite(dir, values('example.com', { operatorName }))
+      const page = out.get('page.html') ?? ''
+      expect(page).toContain('A &amp; B &lt;x&gt;')
+      expect(page).toContain('c@example.com')
+      expect(page).not.toContain('{{')
+      expect(page).not.toContain('consent.js')
+      expect(page).not.toContain('data-cookie-settings')
+      expect(page).not.toContain('uses GA')
+      expect(out.get('app.js')).toBe('console.log(1)')
+      expect([...out.keys()].some((k) => k.startsWith('partials'))).toBe(false)
+    })
+
+    it('adds the tag, the settings button and the policy when an id is set', () => {
+      const out = renderSite(
+        dir,
+        values('example.com', { operatorName, googleAnalyticsId: 'G-TEST1234' }),
+      )
+      const page = out.get('page.html') ?? ''
+      expect(page).toContain(
+        '<script src="/site/assets/consent.js" data-ga-id="G-TEST1234" defer></script>',
+      )
+      expect(page).toContain('data-cookie-settings')
+      expect(page).toContain('A &amp; B &lt;x&gt; uses GA')
+      expect([...out.keys()].some((k) => k.startsWith('partials'))).toBe(false)
+    })
+
+    it('throws when an id is set but the policy partial is missing', () => {
+      const bare = mkdtempSync(join(tmpdir(), 'site-'))
+      writeFileSync(join(bare, 'page.html'), '{{ANALYTICS_POLICY}}')
+      expect(renderSite(bare, values('example.com')).get('page.html')).toBe('')
+      expect(() =>
+        renderSite(bare, values('example.com', { googleAnalyticsId: 'G-TEST1234' })),
+      ).toThrow('Missing partial')
+    })
   })
 })
 

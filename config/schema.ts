@@ -36,6 +36,14 @@ export const deployConfigSchema = z.strictObject({
     .nullable()
     .optional()
     .transform((v) => v ?? undefined),
+  contactEmail: z.email(),
+  operatorName: z.string().trim().min(1).max(100),
+  googleAnalyticsId: z
+    .string()
+    .regex(/^G-[A-Z0-9]{4,20}$/, 'must be a GA4 measurement ID such as G-ABC123XYZ')
+    .nullable()
+    .optional()
+    .transform((v) => v ?? undefined),
   timeZone: z.string().refine(isTimeZone, 'must be an IANA time zone such as Asia/Dubai'),
   adminGoogleSub: z
     .string()

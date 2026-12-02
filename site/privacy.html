@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy · {{SITE_NAME}}</title>
+    <meta name="description" content="How {{SITE_NAME}} handles personal data." />
+    <link rel="icon" href="/site/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/site/assets/site.css" />
+    {{ANALYTICS}}
+  </head>
+  <body>
+    <header>
+      <a class="mark" href="/">{{SITE_LABEL}}<span>{{SITE_TLD}}</span></a>
+    </header>
+    <main class="prose">
+      <h1>Privacy</h1>
+      <p class="updated">Last updated 2 December 2026</p>
+
+      <h2>Who is responsible</h2>
+      <p>
+        {{SITE_NAME}} is run by {{OPERATOR_NAME}}. Contact:
+        <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>.
+      </p>
+
+      <h2>People who sign in</h2>
+      <p>
+        Anyone with a Google account can sign in with Google through Amazon Cognito, but only
+        approved accounts can use the admin site; everyone else sees "Not approved yet". For every
+        account that signs in, approved or not, we keep the email address and Google account ID from
+        that sign-in, and for approved accounts the links they create. To have an unapproved sign-in
+        deleted, email <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>. The sign-in pages
+        use cookies that are strictly necessary to keep you signed in.
+      </p>
+
+      <h2>Visitors</h2>
+      <p>
+        No IP address is stored in our logs. For every request to {{SITE_NAME}}, both short links
+        and these pages, the raw logs keep the time, the path, the response status, the country, the
+        referring site's domain (never the full referring address) and the browser's user agent. Raw
+        logs are deleted after 13 months. Daily click totals per short link are kept while the link
+        exists.
+      </p>
+      <p>
+        To investigate an attack, we may turn on firewall logging for a short time. Those firewall
+        logs include IP addresses; they are used only to stop the attack and are deleted afterwards.
+      </p>
+
+      {{ANALYTICS_POLICY}}
+
+      <h2>Where data is kept</h2>
+      <p>Data is stored on Amazon Web Services.</p>
+
+      <h2>Your choices</h2>
+      <p>
+        To ask for a copy of your data or for its deletion, email
+        <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>. Deleting an account removes the
+        account, its links and their click totals.
+      </p>
+
+      <h2>Changes</h2>
+      <p>This policy may change. The date at the top shows the latest version.</p>
+    </main>
+    <footer>
+      <span>{{SITE_NAME}}</span>
+      <nav><a href="/terms">Terms</a> <a href="/privacy">Privacy</a> {{COOKIE_SETTINGS}}</nav>
+    </footer>
+  </body>
+</html>
