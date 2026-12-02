@@ -27,7 +27,7 @@ describe('EdgeStack', () => {
       Scope: 'CLOUDFRONT',
       Name: 'shortlinks-example-com-redirect-acl',
       DefaultAction: { Allow: {} },
-      VisibilityConfig: { SampledRequestsEnabled: false, MetricName: 'redirect-acl' },
+      VisibilityConfig: { SampledRequestsEnabled: false },
       Rules: [
         {
           Name: 'rate-limit-per-ip',
@@ -68,7 +68,7 @@ describe('EdgeStack', () => {
       MetricName: 'BlockedRequests',
       Dimensions: Match.arrayWith([
         { Name: 'Rule', Value: 'ALL' },
-        { Name: 'WebACL', Value: 'redirect-acl' },
+        { Name: 'WebACL', Value: 'shortlinks-example-com-redirect-acl' },
       ]),
       Threshold: 1000,
       TreatMissingData: 'notBreaching',
