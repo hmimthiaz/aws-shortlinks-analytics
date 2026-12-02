@@ -9,6 +9,7 @@ export interface SiteNames {
   table: string
   redirectFunction: string
   referrerFunction: string
+  siteIndexFunction: string
   webAcl: string
   budget: string
 }
@@ -22,6 +23,7 @@ export function siteNames(domain: string): SiteNames {
     table: `${prefix}-data`,
     redirectFunction: `${prefix}-redirect`,
     referrerFunction: `${prefix}-referrer-host`,
+    siteIndexFunction: `${prefix}-site-index`,
     webAcl: `${prefix}-redirect-acl`,
     budget: `${prefix}-monthly`,
   }

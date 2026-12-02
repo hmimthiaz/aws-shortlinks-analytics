@@ -18,6 +18,7 @@ describe('siteNames', () => {
       table: 'shortlinks-example-com-data',
       redirectFunction: 'shortlinks-example-com-redirect',
       referrerFunction: 'shortlinks-example-com-referrer-host',
+      siteIndexFunction: 'shortlinks-example-com-site-index',
       webAcl: 'shortlinks-example-com-redirect-acl',
       budget: 'shortlinks-example-com-monthly',
     })

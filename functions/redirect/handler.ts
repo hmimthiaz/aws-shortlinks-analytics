@@ -14,7 +14,9 @@ type Result = APIGatewayProxyStructuredResultV2
 
 const LINK_TTL_SECONDS = 60
 const PAGE_TTL_MS = 300_000
-const MAX_CACHE_ENTRIES = 5000
+const MAX_LINK_CACHE_ENTRIES = 5000
+const MAX_PAGE_CACHE_ENTRIES = 10
+const SDK_CLIENT_OPTIONS = { maxAttempts: 2, requestHandler: { requestTimeout: 1000 } }
 const ROBOTS_TXT = 'User-agent: *\nAllow: /$\nAllow: /site/\nDisallow: /\n'
 
 const FALLBACK_TEXT: Record<PageName, string> = {
@@ -25,7 +27,21 @@ const FALLBACK_TEXT: Record<PageName, string> = {
 }
 
 function edgeCache(seconds: number): string {
-  return `s-maxage=${seconds}, max-age=0`
+  return `s-maxage=${seconds}, max-age=0, stale-if-error=0`
+}
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const { protocol } = new URL(value)
+    return protocol === 'http:' || protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+export function asLinkItem(item: Record<string, unknown> | undefined): LinkItem | undefined {
+  if (!item || typeof item.code !== 'string' || typeof item.status !== 'string') return undefined
+  return item as unknown as LinkItem
 }
 
 async function htmlPage(
@@ -45,14 +61,14 @@ async function htmlPage(
   }
 }
 
-function linkResponse(
+async function linkResponse(
   link: LinkItem | null,
   getPage: GetPage,
   cacheControl: string,
-): Promise<Result> | Result {
+): Promise<Result> {
   if (!link) return htmlPage(getPage, 404, '404.html', cacheControl)
   if (link.status === 'disabled') return htmlPage(getPage, 410, 'link-disabled.html', cacheControl)
-  if (link.status === 'active' && link.destination) {
+  if (link.status === 'active' && link.destination && isHttpUrl(link.destination)) {
     return {
       statusCode: 302,
       headers: { location: link.destination, 'cache-control': cacheControl },
@@ -64,7 +80,7 @@ function linkResponse(
 export function createHandler(
   getLink: GetLink,
   getPage: GetPage,
-  cache: TtlCache<LinkItem | null> = new TtlCache(LINK_TTL_SECONDS * 1000, MAX_CACHE_ENTRIES),
+  cache: TtlCache<LinkItem | null> = new TtlCache(LINK_TTL_SECONDS * 1000, MAX_LINK_CACHE_ENTRIES),
 ): (event: APIGatewayProxyEventV2) => Promise<Result> {
   return async (event) => {
     const method = event.requestContext.http.method
@@ -112,15 +128,17 @@ export function createHandler(
 }
 
 export function dynamoGetLink(tableName: string): GetLink {
-  const client = DynamoDBDocumentClient.from(new DynamoDBClient({}))
+  const client = DynamoDBDocumentClient.from(new DynamoDBClient(SDK_CLIENT_OPTIONS))
   return async (code) => {
-    const result = await client.send(new GetCommand({ TableName: tableName, Key: linkKey(code) }))
-    return result.Item as LinkItem | undefined
+    const result = await client.send(
+      new GetCommand({ TableName: tableName, Key: linkKey(code), ConsistentRead: true }),
+    )
+    return asLinkItem(result.Item)
   }
 }
 
 function s3ReadObject(bucket: string): (key: string) => Promise<string> {
-  const client = new S3Client({})
+  const client = new S3Client(SDK_CLIENT_OPTIONS)
   return async (key) => {
     const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
     if (!result.Body) throw new Error(`Empty body for ${key}`)
@@ -133,7 +151,7 @@ export function s3GetPage(
   readObject: (key: string) => Promise<string> = s3ReadObject(bucket),
   now: () => number = Date.now,
 ): GetPage {
-  const pages = new TtlCache<string>(PAGE_TTL_MS, MAX_CACHE_ENTRIES, now)
+  const pages = new TtlCache<string>(PAGE_TTL_MS, MAX_PAGE_CACHE_ENTRIES, now)
   return async (name) => {
     const cached = pages.get(name)
     if (cached) return cached.value

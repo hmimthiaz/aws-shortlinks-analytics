@@ -81,8 +81,12 @@ describe('RedirectFunction', () => {
     expect(actions).not.toContain('dynamodb:PutItem')
     expect(actions.some((a) => a.startsWith('s3:GetObject'))).toBe(true)
     expect(actions.some((a) => a.startsWith('s3:Put'))).toBe(false)
-    const json = JSON.stringify(statements)
-    expect(json).toContain('/site/*')
+    expect(actions.some((a) => a.startsWith('s3:List'))).toBe(false)
+    expect(actions.some((a) => a.startsWith('s3:GetBucket'))).toBe(false)
+    const s3Statements = statements.filter((s) => JSON.stringify(s.Action).includes('s3:'))
+    expect(s3Statements).toHaveLength(1)
+    expect(s3Statements[0]?.Action).toBe('s3:GetObject')
+    expect(JSON.stringify(s3Statements[0])).toContain('/site/*')
   })
 
   it('creates an explicit one-month log group', () => {

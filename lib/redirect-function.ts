@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import * as cdk from 'aws-cdk-lib'
 import type * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
+import * as iam from 'aws-cdk-lib/aws-iam'
 import * as lambda from 'aws-cdk-lib/aws-lambda'
 import * as lambdaNode from 'aws-cdk-lib/aws-lambda-nodejs'
 import * as logs from 'aws-cdk-lib/aws-logs'
@@ -57,7 +58,12 @@ export class RedirectFunction extends Construct {
     })
 
     table.grant(this.fn, 'dynamodb:GetItem')
-    siteBucket.grantRead(this.fn, 'site/*')
+    this.fn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['s3:GetObject'],
+        resources: [`${siteBucket.bucketArn}/site/*`],
+      }),
+    )
 
     this.url = this.fn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.AWS_IAM })
   }

@@ -1,8 +1,10 @@
 import { fileURLToPath } from 'node:url'
+import * as cdk from 'aws-cdk-lib'
 import type * as acm from 'aws-cdk-lib/aws-certificatemanager'
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront'
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins'
 import type * as lambda from 'aws-cdk-lib/aws-lambda'
+import * as logs from 'aws-cdk-lib/aws-logs'
 import * as route53 from 'aws-cdk-lib/aws-route53'
 import * as targets from 'aws-cdk-lib/aws-route53-targets'
 import type * as s3 from 'aws-cdk-lib/aws-s3'
@@ -40,7 +42,7 @@ export class RedirectDistribution extends Construct {
       code: functionCode('referrer-host.js'),
     })
     const siteIndexFunction = new cloudfront.Function(this, 'SiteIndex', {
-      functionName: `${names.prefix}-site-index`,
+      functionName: names.siteIndexFunction,
       runtime: cloudfront.FunctionRuntime.JS_2_0,
       code: functionCode('site-index.js'),
     })
@@ -49,10 +51,17 @@ export class RedirectDistribution extends Construct {
       domainNames: [config.domain],
       certificate,
       webAclId: webAclArn,
-      defaultRootObject: 'site/index.html',
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
       enableIpv6: true,
+      errorResponses: [
+        {
+          httpStatus: 403,
+          responseHttpStatus: 404,
+          responsePagePath: '/site/404.html',
+          ttl: cdk.Duration.seconds(60),
+        },
+      ],
       defaultBehavior: {
         origin: origins.FunctionUrlOrigin.withOriginAccessControl(functionUrl),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -60,6 +69,7 @@ export class RedirectDistribution extends Construct {
         compress: true,
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
         originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+        responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
         functionAssociations: [
           {
             function: referrerFunction,
@@ -74,6 +84,7 @@ export class RedirectDistribution extends Construct {
           allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
           compress: true,
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+          responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
           functionAssociations: [
             {
               function: siteIndexFunction,
@@ -90,8 +101,13 @@ export class RedirectDistribution extends Construct {
       sources: [...renderSite(SITE_DIR, config.domain)].map(([key, body]) =>
         s3deploy.Source.data(key, body),
       ),
+      cacheControl: [s3deploy.CacheControl.fromString('public, max-age=300')],
       distribution: this.distribution,
       distributionPaths: ['/site/*', '/'],
+      logGroup: new logs.LogGroup(this, 'SiteFilesLogs', {
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy: cdk.RemovalPolicy.DESTROY,
+      }),
     })
 
     const zone = route53.HostedZone.fromHostedZoneAttributes(this, 'Zone', {

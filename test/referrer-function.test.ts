@@ -44,6 +44,11 @@ describe('referrer-host function', () => {
     expect(loggedHost('android-app://com.slack/')).toBe('com.slack')
   })
 
+  it('logs - for IPv4 literals', () => {
+    expect(loggedHost('http://203.0.113.5/x')).toBe('-')
+    expect(loggedHost('https://user@203.0.113.5:8443/x')).toBe('-')
+  })
+
   it('logs - for IPv6 literals and malformed authorities', () => {
     expect(loggedHost('https://[::1]/x')).toBe('-')
     expect(loggedHost('https://exa mple.com/')).toBe('-')

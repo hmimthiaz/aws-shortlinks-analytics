@@ -1,4 +1,5 @@
 import { GetCallerIdentityCommand, STSClient } from '@aws-sdk/client-sts'
+import { configPath } from '../config/load.js'
 
 export type GetAccount = (profile: string) => Promise<string | undefined>
 
@@ -17,6 +18,11 @@ export function assertUnambiguousCredentials(
       'Both AWS_ACCESS_KEY_ID and a profile are set; unset one so the account check and CDK use the same credentials.',
     )
   }
+  if (!profile && env.AWS_DEFAULT_PROFILE && env.AWS_DEFAULT_PROFILE !== env.AWS_PROFILE) {
+    throw new Error(
+      `AWS_DEFAULT_PROFILE is set and differs from AWS_PROFILE, so the account check and CDK could use different profiles. Unset it, or set awsProfile in ${configPath(env)}.`,
+    )
+  }
 }
 
 export async function checkAccount(
@@ -31,7 +37,7 @@ export async function checkAccount(
   }
   if (actual !== expected) {
     throw new Error(
-      `AWS credentials are for account ${actual}, but config/deploy.json expects ${expected}. Check awsProfile.`,
+      `AWS credentials are for account ${actual}, but ${configPath()} expects ${expected}. Check awsProfile.`,
     )
   }
 }

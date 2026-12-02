@@ -41,7 +41,7 @@ describe('renderSite', () => {
   it('throws on a non-text file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'site-'))
     writeFileSync(join(dir, 'x.png'), 'x')
-    expect(() => renderSite(dir, 'example.com')).toThrow()
+    expect(() => renderSite(dir, 'example.com')).toThrow('Unsupported site file type')
   })
 })
 

@@ -1,7 +1,18 @@
 import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { loadConfig } from '../config/load.js'
+import { configPath, loadConfig } from '../config/load.js'
 import { checkAccount } from './aws-account.js'
+
+export function assertSafeCdkArgs(args: string[], path: string = configPath()): void {
+  if (args.some((arg) => arg === '--profile' || arg.startsWith('--profile='))) {
+    throw new Error(`Do not pass --profile; the profile comes only from awsProfile in ${path}.`)
+  }
+  if (args[0] === 'bootstrap' && args.some((arg) => arg.startsWith('aws://'))) {
+    throw new Error(
+      `Do not pass aws:// environments to bootstrap; the account and regions come from ${path}.`,
+    )
+  }
+}
 
 export function cdkArgs(command: string[], profile: string): string[] {
   return profile ? [...command, '--profile', profile] : [...command]
@@ -13,6 +24,7 @@ async function main(): Promise<void> {
     console.error('Usage: tsx scripts/cdk.ts <cdk command and options>')
     process.exit(1)
   }
+  assertSafeCdkArgs(args)
   const config = loadConfig()
   await checkAccount(config.awsProfile, config.expectedAccountId)
   const result = spawnSync('pnpm', ['exec', 'cdk', ...cdkArgs(args, config.awsProfile)], {

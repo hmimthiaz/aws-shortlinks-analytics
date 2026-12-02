@@ -12,7 +12,9 @@ export interface PutLinkArgs {
   destination: string
 }
 
-export function parsePutLinkArgs(args: string[]): PutLinkArgs {
+export const MAX_DESTINATION_LENGTH = 2048
+
+export function parsePutLinkArgs(args: string[], domain: string): PutLinkArgs {
   const [input, url, ...rest] = args
   if (input === undefined || url === undefined || rest.length > 0) {
     throw new Error('Usage: pnpm run link:put <code> <http(s) URL>')
@@ -32,12 +34,21 @@ export function parsePutLinkArgs(args: string[]): PutLinkArgs {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error('Destination must be an http(s) URL.')
   }
+  if (parsed.username || parsed.password) {
+    throw new Error('Destination must not contain a username or password.')
+  }
+  if (parsed.href.length > MAX_DESTINATION_LENGTH) {
+    throw new Error(`Destination must be at most ${MAX_DESTINATION_LENGTH} characters.`)
+  }
+  if (parsed.hostname === domain.toLowerCase()) {
+    throw new Error(`Destination must not point at ${domain} (redirect loop).`)
+  }
   return { code, destination: parsed.href }
 }
 
 async function main(): Promise<void> {
-  const { code, destination } = parsePutLinkArgs(process.argv.slice(2))
   const config = loadConfig()
+  const { code, destination } = parsePutLinkArgs(process.argv.slice(2), config.domain)
   await checkAccount(config.awsProfile, config.expectedAccountId)
   const client = DynamoDBDocumentClient.from(
     new DynamoDBClient({
@@ -67,7 +78,7 @@ async function main(): Promise<void> {
     }
     throw error
   }
-  console.log(`Created ${code} -> ${destination}`)
+  console.log(`Created ${code}`)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

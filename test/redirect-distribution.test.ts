@@ -9,6 +9,7 @@ import { testApp } from './helpers/app.js'
 
 const CACHING_OPTIMIZED = '658327ea-f89d-4fab-a63d-7e88639e58f6'
 const ALL_VIEWER_EXCEPT_HOST_HEADER = 'b689b0a8-53d0-40ab-baf2-68738e2966ac'
+const SECURITY_HEADERS = '67f7725c-6f97-4210-82d7-5512b31e9d03'
 
 const { main } = buildApp(loadConfig('test/fixtures/deploy.json'), testApp())
 const template = Template.fromStack(main)
@@ -17,12 +18,14 @@ interface Behavior {
   PathPattern?: string
   CachePolicyId: string
   OriginRequestPolicyId?: string
+  ResponseHeadersPolicyId?: string
   FunctionAssociations: { EventType: string; FunctionARN: unknown }[]
 }
 
 interface DistributionConfig {
   Aliases: string[]
-  DefaultRootObject: string
+  DefaultRootObject?: string
+  CustomErrorResponses?: unknown[]
   HttpVersion: string
   IPV6Enabled: boolean
   ViewerCertificate: { MinimumProtocolVersion: string }
@@ -60,7 +63,7 @@ describe('RedirectDistribution', () => {
   it('configures the distribution viewer settings', () => {
     const config = distributionConfig()
     expect(config.Aliases).toEqual(['example.com'])
-    expect(config.DefaultRootObject).toBe('site/index.html')
+    expect(config.DefaultRootObject).toBeUndefined()
     expect(config.HttpVersion).toBe('http2and3')
     expect(config.IPV6Enabled).toBe(true)
     expect(config.ViewerCertificate.MinimumProtocolVersion).toBe('TLSv1.2_2021')
@@ -71,6 +74,7 @@ describe('RedirectDistribution', () => {
     const behavior = distributionConfig().DefaultCacheBehavior
     expect(behavior.CachePolicyId).toBe(CACHING_OPTIMIZED)
     expect(behavior.OriginRequestPolicyId).toBe(ALL_VIEWER_EXCEPT_HOST_HEADER)
+    expect(behavior.ResponseHeadersPolicyId).toBe(SECURITY_HEADERS)
     expect(behavior.FunctionAssociations).toHaveLength(1)
     expect(JSON.stringify(behavior.FunctionAssociations[0]?.FunctionARN)).toContain(
       functionLogicalId('shortlinks-example-com-referrer-host'),
@@ -84,6 +88,7 @@ describe('RedirectDistribution', () => {
     expect(site.PathPattern).toBe('/site/*')
     expect(site.CachePolicyId).toBe(CACHING_OPTIMIZED)
     expect(site.OriginRequestPolicyId).toBeUndefined()
+    expect(site.ResponseHeadersPolicyId).toBe(SECURITY_HEADERS)
     expect(site.FunctionAssociations).toHaveLength(1)
     expect(JSON.stringify(site.FunctionAssociations[0]?.FunctionARN)).toContain(
       functionLogicalId('shortlinks-example-com-site-index'),
@@ -123,11 +128,35 @@ describe('RedirectDistribution', () => {
     }
   })
 
+  it('serves the site 404 page for missing site files', () => {
+    expect(distributionConfig().CustomErrorResponses).toEqual([
+      {
+        ErrorCode: 403,
+        ResponseCode: 404,
+        ResponsePagePath: '/site/404.html',
+        ErrorCachingMinTTL: 60,
+      },
+    ])
+  })
+
   it('uploads the site under site/ and invalidates the site paths', () => {
     template.hasResourceProperties('Custom::CDKBucketDeployment', {
       DestinationBucketKeyPrefix: 'site/',
       DistributionPaths: ['/site/*', '/'],
+      SystemMetadata: { 'cache-control': 'public, max-age=300' },
     })
+  })
+
+  it('keeps the site deployment logs for one month', () => {
+    const fns = template.findResources('AWS::Lambda::Function', {
+      Properties: { LoggingConfig: Match.anyValue() },
+    }) as Record<string, { Properties: { LoggingConfig: { LogGroup: { Ref: string } } } }>
+    const logGroupIds = Object.values(fns).map((f) => f.Properties.LoggingConfig.LogGroup.Ref)
+    const groups = template.findResources('AWS::Logs::LogGroup', {
+      Properties: { RetentionInDays: 30 },
+      DeletionPolicy: 'Delete',
+    })
+    expect(logGroupIds.some((id) => id in groups)).toBe(true)
   })
 
   it('creates apex A and AAAA alias records', () => {
@@ -140,14 +169,19 @@ describe('RedirectDistribution', () => {
     }
   })
 
-  it('uses only managed cache and origin request policies', () => {
+  it('uses only managed cache, origin request and response headers policies', () => {
     const cache = template.findResources('AWS::CloudFront::CachePolicy') as Record<string, unknown>
     const origin = template.findResources('AWS::CloudFront::OriginRequestPolicy') as Record<
       string,
       unknown
     >
+    const headers = template.findResources('AWS::CloudFront::ResponseHeadersPolicy') as Record<
+      string,
+      unknown
+    >
     expect(Object.keys(cache)).toHaveLength(0)
     expect(Object.keys(origin)).toHaveLength(0)
+    expect(Object.keys(headers)).toHaveLength(0)
   })
 })
 

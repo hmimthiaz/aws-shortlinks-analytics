@@ -2,6 +2,7 @@ import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TtlCache } from '../functions/redirect/cache.js'
 import {
+  asLinkItem,
   createHandler,
   s3GetPage,
   type GetLink,
@@ -65,7 +66,7 @@ describe('redirect handler', () => {
     const first = await handle(event('GET', '/K7HQ3MP'))
     expect(first.statusCode).toBe(302)
     expect(first.headers?.location).toBe('https://example.com/target')
-    expect(first.headers?.['cache-control']).toBe('s-maxage=60, max-age=0')
+    expect(first.headers?.['cache-control']).toBe('s-maxage=60, max-age=0, stale-if-error=0')
     expect(getLink).toHaveBeenCalledTimes(1)
     expect(getLink).toHaveBeenCalledWith('k7hq3mp')
 
@@ -75,7 +76,7 @@ describe('redirect handler', () => {
     time = 45_000
     const later = await handle(event('GET', '/K7HQ3MP'))
     expect(later.statusCode).toBe(302)
-    expect(later.headers?.['cache-control']).toBe('s-maxage=15, max-age=0')
+    expect(later.headers?.['cache-control']).toBe('s-maxage=15, max-age=0, stale-if-error=0')
     expect(getLink).toHaveBeenCalledTimes(1)
   })
 
@@ -91,11 +92,15 @@ describe('redirect handler', () => {
     const invalid = await handle(event('GET', '/a.b'))
     expect(invalid.statusCode).toBe(404)
     expect(invalid.body).toBe('page:404.html')
-    expect(invalid.headers?.['cache-control']).toBe('s-maxage=60, max-age=0')
+    expect(invalid.headers?.['cache-control']).toBe('s-maxage=60, max-age=0, stale-if-error=0')
     expect(getLink).not.toHaveBeenCalled()
+  })
 
+  it('looks up /site as a code and returns 404 when unknown', async () => {
+    const { getLink, handle } = setup(undefined)
     const site = await handle(event('GET', '/site'))
     expect(site.statusCode).toBe(404)
+    expect(getLink).toHaveBeenCalledWith('site')
   })
 
   it('returns 410 disabled for a disabled link', async () => {
@@ -117,6 +122,16 @@ describe('redirect handler', () => {
     const res = await handle(event('GET', '/abc'))
     expect(res.statusCode).toBe(410)
     expect(res.body).toBe('page:link-removed.html')
+  })
+
+  it('returns 410 removed for a non-http(s) or malformed destination', async () => {
+    for (const destination of ['javascript:alert(1)', 'ftp://example.com/x', 'not a url']) {
+      const { handle } = setup(link({ destination }))
+      const res = await handle(event('GET', '/abc'))
+      expect(res.statusCode).toBe(410)
+      expect(res.body).toBe('page:link-removed.html')
+      expect(res.headers?.location).toBeUndefined()
+    }
   })
 
   it('rejects methods other than GET and HEAD', async () => {
@@ -150,6 +165,20 @@ describe('redirect handler', () => {
 
     await handle(event('GET', '/abc'))
     expect(getLink).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('asLinkItem', () => {
+  it('treats items without a string code or status as not found', () => {
+    expect(asLinkItem(undefined)).toBeUndefined()
+    expect(asLinkItem({ code: 'abc' })).toBeUndefined()
+    expect(asLinkItem({ code: 1, status: 'active' })).toBeUndefined()
+    expect(asLinkItem({ code: 'abc', status: null })).toBeUndefined()
+  })
+
+  it('keeps a well-formed item', () => {
+    const item = link()
+    expect(asLinkItem({ ...item })).toEqual(item)
   })
 })
 

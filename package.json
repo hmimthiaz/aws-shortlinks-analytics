@@ -2,6 +2,11 @@
   "name": "aws-shortlinks-analytics",
   "version": "0.1.0",
   "private": true,
+  "description": "Invite-only URL shortener with click analytics on AWS (CloudFront, Lambda, DynamoDB, Firehose, Step Functions, Athena). CDK, TypeScript.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hmimthiaz/aws-shortlinks-analytics.git"
+  },
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.15.0",
