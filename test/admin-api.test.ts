@@ -1,0 +1,172 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createApi, type ApiRequest } from '../functions/admin/api.js'
+import { encodeCursor, type LinkView } from '../functions/admin/link-store.js'
+import { linkKey } from '../src/shared/link-item.js'
+
+const claims = {
+  sub: 'sub-1',
+  email: 'ops@example.com',
+  emailVerified: true,
+  googleSub: '1234567890',
+}
+const NOW = '2026-12-02T06:00:00.000Z'
+
+function view(code: string): LinkView {
+  return { code, status: 'active', createdAt: NOW, destination: 'https://example.org/' }
+}
+
+function setup() {
+  const links = {
+    create: vi.fn(),
+    get: vi.fn(),
+    list: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+  }
+  const readDays = vi.fn().mockResolvedValue([])
+  const api = createApi({
+    links: links,
+    readDays,
+    domain: 'example.com',
+    timeZone: 'Asia/Dubai',
+    now: () => Date.UTC(2026, 11, 2, 6),
+  })
+  const call = (
+    method: string,
+    path: string,
+    extra: Partial<Pick<ApiRequest, 'query' | 'body'>> = {},
+  ) => api({ method, path, query: {}, body: undefined, claims, ...extra })
+  return { links, readDays, call }
+}
+
+const parse = (result: { body?: string }) =>
+  JSON.parse(result.body ?? '') as Record<string, unknown> & { nextCursor?: unknown }
+
+describe('admin api', () => {
+  it('returns the signed-in email', async () => {
+    const { call } = setup()
+    const res = await call('GET', '/api/me')
+    expect(res.statusCode).toBe(200)
+    expect(res.body).toBe('{"email":"ops@example.com"}')
+  })
+
+  it('lists one page and encodes the next cursor', async () => {
+    const { links, call } = setup()
+    const [a, b] = [view('aaa'), view('bbb')]
+    links.list.mockResolvedValue({ links: [a, b], nextKey: linkKey('bbb') })
+    const res = await call('GET', '/api/links')
+    expect(links.list).toHaveBeenCalledWith()
+    expect(res.statusCode).toBe(200)
+    expect(parse(res)).toEqual({ items: [a, b], nextCursor: encodeCursor(linkKey('bbb')) })
+    links.list.mockResolvedValue({ links: [a] })
+    expect(parse(await call('GET', '/api/links')).nextCursor).toBeNull()
+  })
+
+  it('passes a decoded cursor and rejects a bad one', async () => {
+    const { links, call } = setup()
+    links.list.mockResolvedValue({ links: [] })
+    await call('GET', '/api/links', { query: { cursor: encodeCursor(linkKey('bbb')) } })
+    expect(links.list).toHaveBeenCalledWith({ pk: 'LINK#bbb', sk: 'LINK' })
+    links.list.mockClear()
+    const res = await call('GET', '/api/links', { query: { cursor: 'bad!' } })
+    expect(res.statusCode).toBe(400)
+    expect(parse(res).error).toBe('invalid_cursor')
+    expect(links.list).not.toHaveBeenCalled()
+  })
+
+  it('creates a link with and without a custom code', async () => {
+    const { links, call } = setup()
+    const link = view('abc')
+    links.create.mockResolvedValue({ ok: true, link })
+    const res = await call('POST', '/api/links', { body: { destination: 'https://Example.org' } })
+    expect(links.create).toHaveBeenCalledWith({
+      destination: 'https://example.org/',
+      ownerId: 'sub-1',
+      now: NOW,
+    })
+    expect(res.statusCode).toBe(201)
+    expect(parse(res)).toEqual({ link })
+    await call('POST', '/api/links', {
+      body: { destination: 'https://Example.org', code: 'My-Link' },
+    })
+    expect(links.create).toHaveBeenLastCalledWith({
+      destination: 'https://example.org/',
+      ownerId: 'sub-1',
+      now: NOW,
+      code: 'my-link',
+    })
+  })
+
+  it('rejects bad create requests', async () => {
+    const { links, call } = setup()
+    const post = (body: unknown) => call('POST', '/api/links', { body })
+    let res = await post({ destination: 'https://example.org', code: 'admin' })
+    expect([res.statusCode, parse(res).error]).toEqual([400, 'invalid_code'])
+    res = await post({ destination: 'ftp://x' })
+    expect([res.statusCode, parse(res).error]).toEqual([400, 'invalid_destination'])
+    expect(parse(res).message).toBe('Destination must be an http(s) URL.')
+    res = await post({ destination: 'https://example.org', owner: 'x' })
+    expect([res.statusCode, parse(res).error]).toEqual([400, 'invalid_request'])
+    res = await post(undefined)
+    expect([res.statusCode, parse(res).error]).toEqual([400, 'invalid_request'])
+    expect(links.create).not.toHaveBeenCalled()
+    links.create.mockResolvedValue({ ok: false, reason: 'code_taken' })
+    res = await post({ destination: 'https://example.org' })
+    expect([res.statusCode, parse(res).error]).toEqual([409, 'code_taken'])
+    links.create.mockResolvedValue({ ok: false, reason: 'code_generation_failed' })
+    res = await post({ destination: 'https://example.org' })
+    expect([res.statusCode, parse(res).error]).toEqual([503, 'code_generation_failed'])
+  })
+
+  it('patches links and maps failures', async () => {
+    const { links, call } = setup()
+    const patch = (body: unknown) => call('PATCH', '/api/links/abc', { body })
+    let res = await patch({})
+    expect(parse(res).error).toBe('invalid_request')
+    res = await patch({ status: 'removed' })
+    expect(parse(res).error).toBe('invalid_request')
+    res = await patch({ destination: 'https://example.com/x' })
+    expect([res.statusCode, parse(res).error]).toEqual([400, 'invalid_destination'])
+    links.update.mockResolvedValue({ ok: true, link: view('abc') })
+    res = await patch({ status: 'disabled' })
+    expect(res.statusCode).toBe(200)
+    expect(links.update).toHaveBeenCalledWith('abc', { status: 'disabled' }, NOW)
+    links.update.mockResolvedValue({ ok: false, reason: 'link_removed' })
+    res = await patch({ status: 'active' })
+    expect([res.statusCode, parse(res).error]).toEqual([409, 'link_removed'])
+    links.update.mockResolvedValue({ ok: false, reason: 'not_found' })
+    res = await patch({ status: 'active' })
+    expect([res.statusCode, parse(res).error]).toEqual([404, 'not_found'])
+  })
+
+  it('gets and removes links by normalized code', async () => {
+    const { links, call } = setup()
+    links.get.mockResolvedValue(view('abc'))
+    await call('GET', '/api/links/ABC')
+    expect(links.get).toHaveBeenCalledWith('abc')
+    links.get.mockClear()
+    const res = await call('GET', '/api/links/a.b')
+    expect(res.statusCode).toBe(404)
+    expect(links.get).not.toHaveBeenCalled()
+    links.remove.mockResolvedValue({ ok: true, link: view('abc') })
+    await call('DELETE', '/api/links/abc')
+    expect(links.remove).toHaveBeenCalledWith('abc', NOW)
+  })
+
+  it('reads stats for the default and a bad range', async () => {
+    const { readDays, call } = setup()
+    const res = await call('GET', '/api/links/abc/stats')
+    expect(res.statusCode).toBe(200)
+    expect(readDays).toHaveBeenCalledWith('abc', '2026-11-03', '2026-12-02')
+    readDays.mockClear()
+    const bad = await call('GET', '/api/links/abc/stats', { query: { from: 'x' } })
+    expect([bad.statusCode, parse(bad).error]).toEqual([400, 'invalid_range'])
+    expect(readDays).not.toHaveBeenCalled()
+  })
+
+  it('answers 405 and 404 for other routes', async () => {
+    const { call } = setup()
+    expect((await call('PUT', '/api/links')).statusCode).toBe(405)
+    expect((await call('GET', '/api/nope')).statusCode).toBe(404)
+  })
+})

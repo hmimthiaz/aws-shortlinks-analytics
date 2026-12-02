@@ -7,10 +7,11 @@ import * as sns from 'aws-cdk-lib/aws-sns'
 import * as subs from 'aws-cdk-lib/aws-sns-subscriptions'
 import * as wafv2 from 'aws-cdk-lib/aws-wafv2'
 import type { Construct } from 'constructs'
-import type { DeployConfig } from '../config/schema.js'
-import { siteNames } from './naming.js'
+import { alertEmail, type DeployConfig } from '../config/schema.js'
+import { siteHosts, siteNames } from './naming.js'
 
 const WAF_BLOCKED_THRESHOLD = 1000
+const ADMIN_RATE_LIMIT_PER_5_MIN = 300
 
 export interface EdgeStackProps extends cdk.StackProps {
   config: DeployConfig
@@ -19,6 +20,9 @@ export interface EdgeStackProps extends cdk.StackProps {
 export class EdgeStack extends cdk.Stack {
   readonly certificate: acm.ICertificate
   readonly webAclArn: string
+  readonly adminCertificate: acm.ICertificate
+  readonly authCertificate: acm.ICertificate
+  readonly adminWebAclArn: string
 
   constructor(scope: Construct, id: string, props: EdgeStackProps) {
     super(scope, id, { ...props, crossRegionReferences: true })
@@ -66,8 +70,50 @@ export class EdgeStack extends cdk.Stack {
     this.webAclArn = acl.attrArn
 
     const names = siteNames(config.domain)
+    const hosts = siteHosts(config.domain, config.subdomains)
+
+    this.adminCertificate = new acm.Certificate(this, 'AdminCertificate', {
+      domainName: hosts.admin,
+      validation: acm.CertificateValidation.fromDns(zone),
+    })
+    this.authCertificate = new acm.Certificate(this, 'AuthCertificate', {
+      domainName: hosts.auth,
+      validation: acm.CertificateValidation.fromDns(zone),
+    })
+
+    const adminAcl = new wafv2.CfnWebACL(this, 'AdminAcl', {
+      name: names.adminAcl,
+      scope: 'CLOUDFRONT',
+      defaultAction: { allow: {} },
+      visibilityConfig: {
+        cloudWatchMetricsEnabled: true,
+        metricName: 'admin-acl',
+        sampledRequestsEnabled: false,
+      },
+      rules: [
+        {
+          name: 'admin-rate-limit-per-ip',
+          priority: 0,
+          action: { block: {} },
+          statement: {
+            rateBasedStatement: {
+              limit: ADMIN_RATE_LIMIT_PER_5_MIN,
+              aggregateKeyType: 'IP',
+              evaluationWindowSec: 300,
+            },
+          },
+          visibilityConfig: {
+            cloudWatchMetricsEnabled: true,
+            metricName: 'admin-rate-limit-per-ip',
+            sampledRequestsEnabled: false,
+          },
+        },
+      ],
+    })
+    this.adminWebAclArn = adminAcl.attrArn
+
     const topic = new sns.Topic(this, 'EdgeAlerts', { topicName: names.edgeAlertsTopic })
-    topic.addSubscription(new subs.EmailSubscription(config.adminEmail))
+    topic.addSubscription(new subs.EmailSubscription(alertEmail(config)))
     new cloudwatch.Alarm(this, 'WafBlockedAlarm', {
       alarmName: names.wafBlockedAlarm,
       metric: new cloudwatch.Metric({

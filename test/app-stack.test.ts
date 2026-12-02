@@ -1,4 +1,4 @@
-import { Template } from 'aws-cdk-lib/assertions'
+import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { DeployConfig } from '../config/schema.js'
@@ -158,6 +158,20 @@ describe('AppStack', () => {
           Subscribers: subscribers,
         },
       ],
+    })
+  })
+
+  it('sends alerts and the budget to alertEmail when it is set', () => {
+    const config = loadConfig('test/fixtures/deploy.json')
+    config.alertEmail = 'alerts@example.com'
+    const template = Template.fromStack(appStack(config))
+    template.hasResourceProperties('AWS::SNS::Subscription', { Endpoint: 'alerts@example.com' })
+    template.hasResourceProperties('AWS::Budgets::Budget', {
+      NotificationsWithSubscribers: Match.arrayWith([
+        Match.objectLike({
+          Subscribers: [{ SubscriptionType: 'EMAIL', Address: 'alerts@example.com' }],
+        }),
+      ]),
     })
   })
 

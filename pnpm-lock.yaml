@@ -184,6 +184,9 @@ importers:
       aws-cdk-lib:
         specifier: ^2.278.0
         version: 2.278.0(constructs@10.8.1)
+      aws-jwt-verify:
+        specifier: ^5.2.1
+        version: 5.2.1
       constructs:
         specifier: ^10.8.1
         version: 10.8.1
@@ -863,6 +866,10 @@ packages:
     resolution: {integrity: sha512-Cj6iGj/lVCf8iSFNZeSjpTbh42yO1uINg9pSYcBJ3wfTwWRk0xQGu2YAi/iON+RWEWGJlJNT+TNewBx05Wd9Sw==}
     engines: {node: '>= 18.0.0'}
     hasBin: true
+
+  aws-jwt-verify@5.2.1:
+    resolution: {integrity: sha512-J+buA4M+qvQDk58WXFBLkDodkEX3DDL1ac5XFQPW3opxAsaLXYu5hYnlSHsaBRDBUXBAn695kE/cw/mdyJKwJg==}
+    engines: {node: '>=18.0.0'}
 
   balanced-match@4.0.4:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
@@ -2032,6 +2039,8 @@ snapshots:
       constructs: 10.8.1
 
   aws-cdk@2.1149.0: {}
+
+  aws-jwt-verify@5.2.1: {}
 
   balanced-match@4.0.4: {}
 

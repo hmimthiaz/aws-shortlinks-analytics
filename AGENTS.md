@@ -8,8 +8,8 @@ Step Functions, Athena). Open source (MIT).
 
 - AWS only; TypeScript; AWS CDK; one-command deploy into any AWS account.
 - Nothing deployment-specific in code: domain, region, admin email and limits come from config.
-- Public repo: no secrets, account IDs, emails or personal values in git. Secrets in SSM Parameter
-  Store; account values in an ignored config file with a committed example.
+- Public repo: no secrets, account IDs, emails or personal values in git. Secrets in AWS Secrets
+  Manager; account values in an ignored config file with a committed example.
 - Free tools only; no paid auth services.
 - Days and schedules use the configured IANA time zone (the example uses `Asia/Dubai`).
 - No IP addresses stored; referrer domain only.

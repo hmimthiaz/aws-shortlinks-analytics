@@ -1,0 +1,27 @@
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
+import {
+  DynamoDBDocumentClient,
+  type GetCommand,
+  type PutCommand,
+  type QueryCommand,
+  type ScanCommand,
+  type UpdateCommand,
+} from '@aws-sdk/lib-dynamodb'
+
+export type DocCommand = GetCommand | PutCommand | UpdateCommand | ScanCommand | QueryCommand
+
+export interface DocOutput {
+  Item?: Record<string, unknown>
+  Items?: Record<string, unknown>[]
+  Attributes?: Record<string, unknown>
+  LastEvaluatedKey?: Record<string, unknown>
+}
+
+export type DocSend = (command: DocCommand) => Promise<DocOutput>
+
+export function liveDocSend(): DocSend {
+  const doc = DynamoDBDocumentClient.from(
+    new DynamoDBClient({ maxAttempts: 3, requestHandler: { requestTimeout: 2000 } }),
+  )
+  return async (command) => await doc.send(command as GetCommand)
+}

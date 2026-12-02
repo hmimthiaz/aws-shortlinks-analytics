@@ -1,5 +1,6 @@
 import * as cdk from 'aws-cdk-lib'
 import type { DeployConfig } from '../config/schema.js'
+import { AdminStack } from './admin-stack.js'
 import { AppStack } from './app-stack.js'
 import { EdgeStack } from './edge-stack.js'
 import { LogsStack } from './logs-stack.js'
@@ -10,6 +11,7 @@ export interface ShortlinksApp {
   edge: EdgeStack
   main: AppStack
   logs: LogsStack
+  admin: AdminStack
 }
 
 export function buildApp(config: DeployConfig, app: cdk.App = new cdk.App()): ShortlinksApp {
@@ -33,7 +35,16 @@ export function buildApp(config: DeployConfig, app: cdk.App = new cdk.App()): Sh
     distributionId: main.cdn.distribution.distributionId,
     deliveryStreamArn: main.accessLogStream.stream.deliveryStreamArn,
   })
+  const admin = new AdminStack(app, 'Admin', {
+    stackName: names.adminStack,
+    env: { account: config.expectedAccountId, region: config.region },
+    config,
+    adminCertificate: edge.adminCertificate,
+    authCertificate: edge.authCertificate,
+    webAclArn: edge.adminWebAclArn,
+  })
+  admin.addDependency(main)
   cdk.Tags.of(app).add('project', 'aws-shortlinks-analytics')
   cdk.Tags.of(app).add('site', config.domain)
-  return { app, edge, main, logs }
+  return { app, edge, main, logs, admin }
 }

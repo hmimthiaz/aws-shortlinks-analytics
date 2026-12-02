@@ -13,16 +13,18 @@ const template = Template.fromStack(stack)
 
 describe('EdgeStack', () => {
   it('creates one DNS-validated certificate', () => {
-    template.resourceCountIs('AWS::CertificateManager::Certificate', 1)
-    template.hasResourceProperties('AWS::CertificateManager::Certificate', {
-      DomainName: 'example.com',
-      ValidationMethod: 'DNS',
-      DomainValidationOptions: [{ HostedZoneId: 'ZEXAMPLE0000000000000' }],
-    })
+    template.resourceCountIs('AWS::CertificateManager::Certificate', 3)
+    for (const DomainName of ['example.com', 'admin.example.com', 'auth.example.com']) {
+      template.hasResourceProperties('AWS::CertificateManager::Certificate', {
+        DomainName,
+        ValidationMethod: 'DNS',
+        DomainValidationOptions: [{ HostedZoneId: 'ZEXAMPLE0000000000000' }],
+      })
+    }
   })
 
   it('creates one CloudFront web ACL with a per-IP rate limit', () => {
-    template.resourceCountIs('AWS::WAFv2::WebACL', 1)
+    template.resourceCountIs('AWS::WAFv2::WebACL', 2)
     template.hasResourceProperties('AWS::WAFv2::WebACL', {
       Scope: 'CLOUDFRONT',
       Name: 'shortlinks-example-com-redirect-acl',
@@ -41,6 +43,28 @@ describe('EdgeStack', () => {
     })
   })
 
+  it('creates an admin web ACL with a per-IP rate limit and no scope-down', () => {
+    template.hasResourceProperties('AWS::WAFv2::WebACL', {
+      Name: 'shortlinks-example-com-admin-acl',
+      Scope: 'CLOUDFRONT',
+      DefaultAction: { Allow: {} },
+      VisibilityConfig: { SampledRequestsEnabled: false },
+      Rules: [
+        {
+          Name: 'admin-rate-limit-per-ip',
+          Priority: 0,
+          Action: { Block: {} },
+          Statement: {
+            RateBasedStatement: { Limit: 300, AggregateKeyType: 'IP', EvaluationWindowSec: 300 },
+          },
+          VisibilityConfig: Match.objectLike({ SampledRequestsEnabled: false }),
+        },
+      ],
+    })
+    const acls = template.findResources('AWS::WAFv2::WebACL') as Record<string, unknown>
+    expect(JSON.stringify(acls.AdminAcl)).not.toContain('ScopeDownStatement')
+  })
+
   it('uses no WAF rule groups', () => {
     const groups = template.findResources('AWS::WAFv2::RuleGroup') as Record<string, unknown>
     expect(Object.keys(groups)).toHaveLength(0)
@@ -48,7 +72,18 @@ describe('EdgeStack', () => {
 
   it('keeps the web ACL logical id stable', () => {
     const acls = template.findResources('AWS::WAFv2::WebACL') as Record<string, unknown>
-    expect(Object.keys(acls)).toEqual(['RedirectAcl'])
+    expect(Object.keys(acls).sort()).toEqual(['AdminAcl', 'RedirectAcl'])
+  })
+
+  it('keeps certificate logical ids stable', () => {
+    const certs = Object.keys(template.findResources('AWS::CertificateManager::Certificate'))
+    for (const prefix of ['Certificate', 'AdminCertificate', 'AuthCertificate']) {
+      expect(
+        certs.filter(
+          (id) => id.startsWith(prefix) && (prefix !== 'Certificate' || !/^(Admin|Auth)/.test(id)),
+        ),
+      ).toHaveLength(1)
+    }
   })
 
   it('emails the admin through an edge alerts topic', () => {
@@ -58,6 +93,17 @@ describe('EdgeStack', () => {
     template.hasResourceProperties('AWS::SNS::Subscription', {
       Protocol: 'email',
       Endpoint: 'ops@example.com',
+    })
+  })
+
+  it('sends edge alerts to alertEmail when it is set', () => {
+    const custom = { ...config, alertEmail: 'alerts@example.com' }
+    const edge = new EdgeStack(testApp(), 'Edge', {
+      config: custom,
+      env: { account: '111111111111', region: 'us-east-1' },
+    })
+    Template.fromStack(edge).hasResourceProperties('AWS::SNS::Subscription', {
+      Endpoint: 'alerts@example.com',
     })
   })
 

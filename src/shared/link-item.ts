@@ -6,6 +6,7 @@ export interface LinkItem {
   code: string
   status: LinkStatus
   createdAt: string
+  updatedAt?: string
   destination?: string
   ownerId?: string
   disabledReason?: string

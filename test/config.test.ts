@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { configPath, loadConfig } from '../config/load.js'
+import { alertEmail } from '../config/schema.js'
 
 const fixturePath = 'test/fixtures/deploy.json'
 const fixture = JSON.parse(readFileSync(fixturePath, 'utf8')) as Record<string, unknown>
@@ -26,6 +27,64 @@ describe('loadConfig', () => {
 
   it('loads the example file', () => {
     expect(() => loadConfig('config/deploy.example.json')).not.toThrow()
+  })
+
+  it('defaults subdomains and leaves adminGoogleSub unset', () => {
+    const config = loadConfig(fixturePath)
+    expect(config.subdomains).toEqual({ admin: 'admin', auth: 'auth' })
+    expect(config.adminGoogleSub).toBeUndefined()
+  })
+
+  it('fills a missing subdomain with its default', () => {
+    expect(load({ subdomains: { admin: 'manage' } }).subdomains).toEqual({
+      admin: 'manage',
+      auth: 'auth',
+    })
+  })
+
+  it('treats a null adminGoogleSub as unset', () => {
+    expect(load({ adminGoogleSub: null }).adminGoogleSub).toBeUndefined()
+    expect(loadConfig('config/deploy.example.json').adminGoogleSub).toBeUndefined()
+  })
+
+  it('sends alerts to adminEmail unless alertEmail is set', () => {
+    expect(alertEmail(loadConfig(fixturePath))).toBe('ops@example.com')
+    expect(alertEmail(load({ alertEmail: null }))).toBe('ops@example.com')
+    expect(alertEmail(load({ alertEmail: 'alerts@example.com' }))).toBe('alerts@example.com')
+  })
+
+  it('rejects an alertEmail that is not an email', () => {
+    expect(() => load({ alertEmail: 'not-an-email' })).toThrow('alertEmail')
+  })
+
+  it('accepts a Google account id', () => {
+    expect(load({ adminGoogleSub: '110169484474386276334' }).adminGoogleSub).toBe(
+      '110169484474386276334',
+    )
+  })
+
+  it.each(['', 'abc', '1'.repeat(256)])('rejects adminGoogleSub %j', (adminGoogleSub) => {
+    expect(() => load({ adminGoogleSub })).toThrow('adminGoogleSub')
+  })
+
+  it.each(['www', 'Admin', 'a.b', '-a', 'a'.repeat(64)])('rejects subdomain %s', (admin) => {
+    expect(() => load({ subdomains: { admin } })).toThrow('subdomains.admin')
+  })
+
+  it('rejects www with its own message', () => {
+    expect(() => load({ subdomains: { admin: 'www' } })).toThrow(
+      'subdomains.admin: must not be www',
+    )
+  })
+
+  it('rejects identical admin and auth subdomains', () => {
+    expect(() => load({ subdomains: { admin: 'x', auth: 'x' } })).toThrow(
+      'subdomains: admin and auth must differ',
+    )
+  })
+
+  it('rejects unknown subdomain keys', () => {
+    expect(() => load({ subdomains: { foo: 'x' } })).toThrow('subdomains')
   })
 
   it('applies limit defaults', () => {

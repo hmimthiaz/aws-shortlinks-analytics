@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_DESTINATION_LENGTH, parsePutLinkArgs } from '../scripts/put-link.js'
+import { MAX_DESTINATION_LENGTH } from '../src/shared/destination.js'
+import { parsePutLinkArgs } from '../scripts/put-link.js'
 
 const DOMAIN = 'example.com'
 

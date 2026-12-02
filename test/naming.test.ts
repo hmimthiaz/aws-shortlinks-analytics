@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { siteNames, siteSlug } from '../lib/naming.js'
+import { siteHosts, siteNames, siteSlug } from '../lib/naming.js'
 
 describe('siteSlug', () => {
   it('replaces dots with dashes', () => {
@@ -41,6 +41,12 @@ describe('siteNames', () => {
       statsShortSchedule: 'shortlinks-example-com-stats-short',
       statsFailedAlarm: 'shortlinks-example-com-stats-failed',
       statsStalledAlarm: 'shortlinks-example-com-stats-stalled',
+      adminStack: 'shortlinks-example-com-admin',
+      adminFunction: 'shortlinks-example-com-admin-api',
+      adminAcl: 'shortlinks-example-com-admin-acl',
+      userPool: 'shortlinks-example-com-users',
+      userPoolClient: 'shortlinks-example-com-admin-web',
+      googleOAuthSecret: 'shortlinks-example-com/google-oauth',
       accessLogGroup: '/aws/vendedlogs/shortlinks-example-com/redirect-access',
     })
   })
@@ -83,5 +89,46 @@ describe('siteNames', () => {
   it('does not length-check the access log group', () => {
     const names = siteNames('a'.repeat(35) + '.com')
     expect(names.accessLogGroup.length).toBeGreaterThan(64)
+  })
+})
+
+describe('admin names', () => {
+  it('keeps every admin name within 64 characters for the longest domain', () => {
+    const names = siteNames('a'.repeat(35) + '.com')
+    const adminNames = [
+      names.adminStack,
+      names.adminFunction,
+      names.adminAcl,
+      names.userPool,
+      names.userPoolClient,
+      names.googleOAuthSecret,
+    ]
+    for (const name of adminNames) {
+      expect(name.length).toBeLessThanOrEqual(64)
+    }
+    expect(names.adminStack.length).toBe(56)
+    expect(names.googleOAuthSecret.length).toBe(63)
+  })
+})
+
+describe('siteHosts', () => {
+  it('prefixes the domain with the subdomains', () => {
+    expect(siteHosts('example.com', { admin: 'admin', auth: 'auth' })).toEqual({
+      admin: 'admin.example.com',
+      auth: 'auth.example.com',
+    })
+    expect(siteHosts('example.com', { admin: 'manage', auth: 'login' })).toEqual({
+      admin: 'manage.example.com',
+      auth: 'login.example.com',
+    })
+  })
+
+  it('accepts hostnames of 64 characters and rejects 65', () => {
+    const domain = 'a'.repeat(54) + '.com'
+    const hosts = siteHosts(domain, { admin: 'admin', auth: 'auth' })
+    expect(hosts.admin.length).toBe(64)
+    expect(() => siteHosts('a'.repeat(55) + '.com', { admin: 'admin', auth: 'auth' })).toThrow(
+      `Domain ${'a'.repeat(55)}.com is too long for the admin hostnames (max 64): admin.`,
+    )
   })
 })

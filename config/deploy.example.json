@@ -5,7 +5,10 @@
   "domain": "example.com",
   "hostedZoneId": "Z0123456789EXAMPLE",
   "adminEmail": "you@example.com",
+  "alertEmail": null,
+  "adminGoogleSub": null,
   "timeZone": "Asia/Dubai",
+  "subdomains": { "admin": "admin", "auth": "auth" },
   "limits": {
     "linksPerUserPerDay": 20,
     "redirectReservedConcurrency": null,
