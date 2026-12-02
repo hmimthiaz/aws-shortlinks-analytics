@@ -152,6 +152,8 @@ The state machine `shortlinks-<slug>-stats` counts clicks from the click logs wi
 | 02:15 | full | yesterday and the day before (late log records are picked up here) |
 | 08:15, 14:15, 20:15 | short | today so far |
 
+In time zones with daylight saving, a run time that does not exist on the spring-forward day (02:15 in US and central-European zones) is skipped, with no alarm. The next day's full run still recounts the day before; the day two days back keeps its first count, so recount it by hand (below) if you need late records in it.
+
 What counts: requests that got a `302`. A `GET` from a browser is a click. A `HEAD` request, or a user agent that looks like a bot, link preview or HTTP library (search engines, LinkedIn, Slack, WhatsApp, X, Facebook, Telegram, Discord, Skype, Apple, curl, wget, python-requests, headless browsers), is counted separately as bots/previews. Each request is counted once (by CloudFront request id), on the day of its timestamp in your time zone. Countries, referrers and devices break down clicks only.
 
 Totals item: `pk = LINK#<code>`, `sk = DAY#<YYYY-MM-DD>`, with `clicks`, `bots`, `countries`, `referrers` (referrer domain, `-` for none) and `devices` (`mobile`, `tablet`, `desktop`, `other`); each map keeps the top 20 and adds the rest into `other`. Every run recounts its days from the raw logs and overwrites their items, so a failed short run is fixed by the next run; a failed 02:15 run needs the manual recount below. Records that arrive more than about 6 hours after a day ends are not counted.
@@ -173,7 +175,7 @@ Four alarms email `adminEmail` through SNS. Confirm the two AWS subscription ema
 - WAF blocked requests of 1000 or more in 5 minutes (topic `shortlinks-<slug>-edge-alerts`, `us-east-1`).
 - Redirect Lambda throttles of 10 or more in 5 minutes (topic `shortlinks-<slug>-alerts`).
 - A stats run that fails (alarm `shortlinks-<slug>-stats-failed`, topic `shortlinks-<slug>-alerts`).
-- No successful stats run in a day, for example a schedule that stopped (alarm `shortlinks-<slug>-stats-stalled`, same topic).
+- No successful stats run in a day, for example a schedule that stopped (alarm `shortlinks-<slug>-stats-stalled`, same topic). It is in alarm right after the first deploy, until the first successful run: expect one email.
 
 To see who is behind an attack, turn on logging for the web ACL `shortlinks-<slug>-redirect-acl` in the WAF console (it records client IPs). Investigate, then turn it off and delete the logs. Never rename or replace the web ACL.
 

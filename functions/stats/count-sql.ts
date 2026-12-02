@@ -1,3 +1,4 @@
+import { TOP_KEYS } from '../../src/shared/day-totals.js'
 import { CODE_PATTERN, MAX_CODE_LENGTH, MIN_CODE_LENGTH } from '../../src/shared/link-code.js'
 
 export interface CountQuery {
@@ -113,7 +114,7 @@ labeled AS (
 ranked AS (
   SELECT code, dim, key, n, row_number() OVER (PARTITION BY code, dim ORDER BY n DESC, key) AS pos FROM labeled
 )
-SELECT code, dim, CASE WHEN pos <= 20 THEN key ELSE 'other' END AS key, sum(n) AS n
+SELECT code, dim, CASE WHEN pos <= ${TOP_KEYS} THEN key ELSE 'other' END AS key, sum(n) AS n
 FROM ranked
-GROUP BY code, dim, CASE WHEN pos <= 20 THEN key ELSE 'other' END`
+GROUP BY code, dim, CASE WHEN pos <= ${TOP_KEYS} THEN key ELSE 'other' END`
 }
