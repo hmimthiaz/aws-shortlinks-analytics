@@ -55,9 +55,34 @@ describe('redirect handler', () => {
     const { handle } = setup(undefined)
     const res = await handle(event('GET', '/robots.txt'))
     expect(res.statusCode).toBe(200)
-    expect(res.body).toBe('User-agent: *\nAllow: /$\nAllow: /site/\nDisallow: /\n')
+    expect(res.body).toBe(
+      'User-agent: *\nAllow: /$\nAllow: /site/\nAllow: /terms$\nAllow: /privacy$\nDisallow: /\n',
+    )
     expect(res.headers?.['content-type']).toBe('text/plain; charset=utf-8')
     expect(res.headers?.['cache-control']).toBe('public, max-age=3600, s-maxage=3600')
+  })
+
+  it.each([
+    ['/terms', 'terms.html'],
+    ['/privacy', 'privacy.html'],
+  ] as const)('serves %s from the site without a link lookup', async (path, page) => {
+    const { getLink, handle } = setup(undefined)
+    for (const method of ['GET', 'HEAD']) {
+      const res = await handle(event(method, path))
+      expect(res.statusCode).toBe(200)
+      expect(res.body).toBe(`page:${page}`)
+      expect(res.headers?.['cache-control']).toBe('public, max-age=300, s-maxage=300')
+      expect(res.headers?.['content-type']).toBe('text/html; charset=utf-8')
+    }
+    expect(getLink).not.toHaveBeenCalled()
+  })
+
+  it('treats /terms/ like any other non-code path', async () => {
+    const { getLink, handle } = setup(undefined)
+    const res = await handle(event('GET', '/terms/'))
+    expect(res.statusCode).toBe(404)
+    expect(res.body).toBe('page:404.html')
+    expect(getLink).not.toHaveBeenCalled()
   })
 
   it('redirects an active link and follows the memory cache TTL', async () => {

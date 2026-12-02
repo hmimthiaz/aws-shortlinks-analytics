@@ -17,7 +17,7 @@ const values = (domain: string, more: Partial<SiteValues> = {}): SiteValues => (
 describe('renderSite', () => {
   const site = renderSite(SITE_DIR, values('example.com'))
 
-  it('has exactly the six site files', () => {
+  it('has exactly the site files, without partials', () => {
     expect([...site.keys()].sort()).toEqual([
       '404.html',
       'assets/favicon.svg',
@@ -25,7 +25,53 @@ describe('renderSite', () => {
       'index.html',
       'link-disabled.html',
       'link-removed.html',
+      'privacy.html',
+      'terms.html',
     ])
+  })
+
+  const pages = (files: Map<string, string>) => [...files].filter(([key]) => key.endsWith('.html'))
+  const withGa = renderSite(
+    SITE_DIR,
+    values('example.com', { operatorName: 'Example Operator', googleAnalyticsId: 'G-TEST1234' }),
+  )
+
+  it('links every page to terms and privacy, with no placeholders left', () => {
+    for (const [key, body] of [...pages(site), ...pages(withGa)]) {
+      expect(body, key).toContain('href="/terms"')
+      expect(body, key).toContain('href="/privacy"')
+      expect(body, key).not.toContain('{{')
+    }
+  })
+
+  it('has no analytics anywhere without a GA id', () => {
+    for (const [key, body] of pages(site)) {
+      expect(body, key).not.toContain('consent.js')
+      expect(body, key).not.toContain('data-cookie-settings')
+    }
+    expect(site.get('privacy.html')).not.toContain('Google Analytics')
+  })
+
+  it('tags every page and describes analytics with a GA id', () => {
+    for (const [key, body] of pages(withGa)) {
+      expect(body, key).toContain('data-ga-id="G-TEST1234"')
+      expect(body, key).toContain('data-cookie-settings')
+    }
+    const privacy = withGa.get('privacy.html') ?? ''
+    expect(privacy).toContain('Google Analytics')
+    expect(privacy).toContain('_ga')
+  })
+
+  it('states the privacy and terms facts with the contact email', () => {
+    const privacy = site.get('privacy.html') ?? ''
+    expect(privacy).toContain('No IP address')
+    expect(privacy).toContain('13 months')
+    expect(privacy).toContain('Example Operator')
+    expect(privacy).toContain('href="mailto:c@example.com"')
+    const terms = site.get('terms.html') ?? ''
+    expect(terms).toContain('phishing')
+    expect(terms).toContain('as is')
+    expect(terms).toContain('href="mailto:c@example.com"')
   })
 
   it('substitutes the site name and rewrites links', () => {

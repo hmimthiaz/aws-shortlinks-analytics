@@ -101,15 +101,20 @@ A TLS certificate and WAF web ACL in `us-east-1`; a DynamoDB table (kept if the 
 
 ### Website
 
-The public pages live in `site/` (`index.html`, `404.html`, `link-disabled.html`, `link-removed.html`, `assets/`). Placeholders in them are filled in at deploy time:
+The public pages live in `site/` (`index.html`, `terms.html`, `privacy.html`, `404.html`, `link-disabled.html`, `link-removed.html`, `assets/`, and `partials/`, which is inserted into pages and never uploaded on its own). Placeholders in them are filled in at deploy time, HTML-escaped:
 
 | Placeholder | Becomes | Example |
 | --- | --- | --- |
 | `{{SITE_NAME}}` | Your domain | `example.com` |
 | `{{SITE_LABEL}}` | The domain before the last dot | `example` |
 | `{{SITE_TLD}}` | The last dot and what follows | `.com` |
+| `{{CONTACT_EMAIL}}` | `contactEmail` | `you@example.com` |
+| `{{OPERATOR_NAME}}` | `operatorName` | `Your Name` |
+| `{{ANALYTICS}}` | The consent and analytics script tag, only with `googleAnalyticsId` | |
+| `{{COOKIE_SETTINGS}}` | The footer "Cookie settings" button, only with `googleAnalyticsId` | |
+| `{{ANALYTICS_POLICY}}` | `partials/analytics-policy.html`, only with `googleAnalyticsId` | |
 
-Edit them and run `pnpm run deploy`; the deploy uploads them and clears the CloudFront cache. They are served at `/` and `/site/...`; every other path is a short link. The home, 404 and 410 pages are served by the redirect Lambda, which caches them, so they can take up to 5 minutes to show your changes.
+Edit them and run `pnpm run deploy`; the deploy uploads them and clears the CloudFront cache. They are served at `/`, `/terms`, `/privacy` and `/site/...`; every other path is a short link. The home, terms, privacy, 404 and 410 pages are served by the redirect Lambda, which caches them, so they can take up to 5 minutes to show your changes.
 
 ### Flat-rate CloudFront plan
 
