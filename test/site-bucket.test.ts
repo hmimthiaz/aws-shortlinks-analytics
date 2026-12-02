@@ -31,6 +31,7 @@ describe('renderSite', () => {
     ])
   })
 
+  const flat = (html: string | undefined) => (html ?? '').replace(/\s+/g, ' ')
   const pages = (files: Map<string, string>) => [...files].filter(([key]) => key.endsWith('.html'))
   const withGa = renderSite(
     SITE_DIR,
@@ -58,9 +59,12 @@ describe('renderSite', () => {
       expect(body, key).toContain('data-ga-id="G-TEST1234"')
       expect(body, key).toContain('data-cookie-settings')
     }
-    const privacy = withGa.get('privacy.html') ?? ''
+    const privacy = flat(withGa.get('privacy.html'))
     expect(privacy).toContain('Google Analytics')
     expect(privacy).toContain('_ga')
+    expect(privacy).toContain('without cookies')
+    expect(privacy).toContain('even if you reject')
+    expect(privacy).not.toContain('only after you click Accept')
   })
 
   describe('consent.js', () => {
@@ -85,20 +89,34 @@ describe('renderSite', () => {
       expect(script).not.toMatch(/ad_(storage|user_data|personalization): 'granted'/)
     })
 
-    it('keeps the choice in localStorage and never writes its own cookie', () => {
+    it('keeps the choice in localStorage and only ever writes cookies to expire them', () => {
       expect(script).toContain('localStorage')
       expect(script).toContain('data-cookie-settings')
-      expect(script).not.toContain('document.cookie')
+      const writes = script.split('\n').filter((line) => /document\.cookie\s*=/.test(line))
+      expect(writes.length).toBeGreaterThan(0)
+      for (const line of writes) expect(line).toContain('expires=Thu, 01 Jan 1970 00:00:00 GMT')
+    })
+
+    it('clears the Google Analytics cookies when the visitor rejects', () => {
+      const reject = script.slice(
+        script.indexOf('function choose'),
+        script.indexOf('function button'),
+      )
+      expect(reject).toContain('clearAnalyticsCookies()')
+      expect(script).toMatch(/function clearAnalyticsCookies\(\)[\s\S]*'_ga'/)
     })
   })
 
   it('states the privacy and terms facts with the contact email', () => {
-    const privacy = site.get('privacy.html') ?? ''
+    const privacy = flat(site.get('privacy.html'))
     expect(privacy).toContain('No IP address')
     expect(privacy).toContain('13 months')
     expect(privacy).toContain('Example Operator')
+    expect(privacy).toContain('every request')
+    expect(privacy).toContain('firewall logging')
+    expect(privacy).toContain('only the administrator')
     expect(privacy).toContain('href="mailto:c@example.com"')
-    const terms = site.get('terms.html') ?? ''
+    const terms = flat(site.get('terms.html'))
     expect(terms).toContain('phishing')
     expect(terms).toContain('as is')
     expect(terms).toContain('href="mailto:c@example.com"')

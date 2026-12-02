@@ -46,12 +46,29 @@
 
   var banner = null
 
+  function clearAnalyticsCookies() {
+    var labels = window.location.hostname.split('.')
+    var domains = ['']
+    for (var i = 0; i < labels.length - 1; i++) {
+      var domain = labels.slice(i).join('.')
+      domains.push('; domain=' + domain, '; domain=.' + domain)
+    }
+    document.cookie.split(';').forEach(function (pair) {
+      var name = pair.split('=')[0].trim()
+      if (name.indexOf('_ga') !== 0) return
+      domains.forEach(function (domain) {
+        document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/' + domain
+      })
+    })
+  }
+
   function choose(choice) {
     saveChoice(choice)
     if (choice === 'granted') {
       gtag('consent', 'update', { analytics_storage: 'granted' })
     } else {
       gtag('consent', 'update', { analytics_storage: 'denied' })
+      clearAnalyticsCookies()
     }
     if (banner) {
       banner.remove()
