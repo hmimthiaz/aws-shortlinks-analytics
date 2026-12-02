@@ -2,12 +2,14 @@ import * as cdk from 'aws-cdk-lib'
 import type { DeployConfig } from '../config/schema.js'
 import { AppStack } from './app-stack.js'
 import { EdgeStack } from './edge-stack.js'
+import { LogsStack } from './logs-stack.js'
 import { siteNames } from './naming.js'
 
 export interface ShortlinksApp {
   app: cdk.App
   edge: EdgeStack
   main: AppStack
+  logs: LogsStack
 }
 
 export function buildApp(config: DeployConfig, app: cdk.App = new cdk.App()): ShortlinksApp {
@@ -24,7 +26,14 @@ export function buildApp(config: DeployConfig, app: cdk.App = new cdk.App()): Sh
     certificate: edge.certificate,
     webAclArn: edge.webAclArn,
   })
+  const logs = new LogsStack(app, 'Logs', {
+    stackName: names.logsStack,
+    env: { account: config.expectedAccountId, region: 'us-east-1' },
+    config,
+    distributionId: main.cdn.distribution.distributionId,
+    deliveryStreamArn: main.accessLogStream.stream.deliveryStreamArn,
+  })
   cdk.Tags.of(app).add('project', 'aws-shortlinks-analytics')
   cdk.Tags.of(app).add('site', config.domain)
-  return { app, edge, main }
+  return { app, edge, main, logs }
 }

@@ -1,4 +1,4 @@
-import { Template } from 'aws-cdk-lib/assertions'
+import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import { EdgeStack } from '../lib/edge-stack.js'
@@ -44,5 +44,40 @@ describe('EdgeStack', () => {
   it('uses no WAF rule groups', () => {
     const groups = template.findResources('AWS::WAFv2::RuleGroup') as Record<string, unknown>
     expect(Object.keys(groups)).toHaveLength(0)
+  })
+
+  it('keeps the web ACL logical id stable', () => {
+    const acls = template.findResources('AWS::WAFv2::WebACL') as Record<string, unknown>
+    expect(Object.keys(acls)).toEqual(['RedirectAcl'])
+  })
+
+  it('emails the admin through an edge alerts topic', () => {
+    template.hasResourceProperties('AWS::SNS::Topic', {
+      TopicName: 'shortlinks-example-com-edge-alerts',
+    })
+    template.hasResourceProperties('AWS::SNS::Subscription', {
+      Protocol: 'email',
+      Endpoint: 'ops@example.com',
+    })
+  })
+
+  it('alarms when the WAF blocks a flood', () => {
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      AlarmName: 'shortlinks-example-com-waf-blocked',
+      Namespace: 'AWS/WAFV2',
+      MetricName: 'BlockedRequests',
+      Dimensions: Match.arrayWith([
+        { Name: 'Rule', Value: 'ALL' },
+        { Name: 'WebACL', Value: 'shortlinks-example-com-redirect-acl' },
+      ]),
+      Threshold: 1000,
+      TreatMissingData: 'notBreaching',
+      AlarmActions: Match.arrayEquals([Match.anyValue()]),
+    })
+    const alarms = template.findResources('AWS::CloudWatch::Alarm') as Record<
+      string,
+      { Properties: { Dimensions: unknown[] } }
+    >
+    expect(Object.values(alarms)[0]?.Properties.Dimensions).toHaveLength(2)
   })
 })
