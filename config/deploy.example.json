@@ -1,0 +1,13 @@
+{
+  "awsProfile": "your-aws-profile",
+  "expectedAccountId": "123456789012",
+  "region": "your-aws-region",
+  "domain": "example.com",
+  "adminEmail": "you@example.com",
+  "timeZone": "Asia/Dubai",
+  "limits": {
+    "linksPerUserPerDay": 20,
+    "redirectReservedConcurrency": null,
+    "monthlyBudgetUsd": 30
+  }
+}

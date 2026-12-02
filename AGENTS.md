@@ -1,0 +1,15 @@
+# aws-shortlinks-analytics — agent instructions
+
+Invite-only URL shortener with custom click analytics that anyone can deploy to their own AWS
+account and domain (CloudFront, Lambda, DynamoDB, Cognito with Google sign-in, Firehose,
+Step Functions, Athena). Open source (MIT).
+
+## Rules
+
+- AWS only; TypeScript; AWS CDK; one-command deploy into any AWS account.
+- Nothing deployment-specific in code: domain, region, admin email and limits come from config.
+- Public repo: no secrets, account IDs, emails or personal values in git. Secrets in SSM Parameter
+  Store; account values in an ignored config file with a committed example.
+- Free tools only; no paid auth services.
+- Days and schedules use one configured time zone (IANA name, default `Asia/Dubai`).
+- No IP addresses stored; referrer domain only.
