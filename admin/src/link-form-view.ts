@@ -40,13 +40,13 @@ export function renderNewLink(root: HTMLElement, onSignedOut: () => void): Promi
       }
       if (code.value) payload.code = code.value
       const res = await api('/api/links', { method: 'POST', body: payload })
+      pending(submit, 'Create', false)
       if (res.status === 401) {
         onSignedOut()
         return
       }
-      pending(submit, 'Create', false)
       if (res.status === 201) {
-        location.hash = `#/links/${encodeURIComponent(linkOf(res.body).code)}`
+        if (root.isConnected) location.hash = `#/links/${encodeURIComponent(linkOf(res.body).code)}`
         return
       }
       alert.textContent = errorText(res.status, res.body)
@@ -93,11 +93,11 @@ export async function renderEditLink(
     clear(alert)
     pending(button, label, true)
     const result = await api(path, { method, body })
+    pending(button, label, false)
     if (result.status === 401) {
       onSignedOut()
       return
     }
-    pending(button, label, false)
     if (result.status !== 200) {
       alert.textContent = errorText(result.status, result.body)
       return
@@ -143,7 +143,7 @@ export async function renderEditLink(
     remove.addEventListener('click', () => {
       if (!confirm(`Delete ${link.code}? The code can never be used again.`)) return
       void mutate(remove, 'Delete', 'DELETE', undefined, () => {
-        location.hash = '#/'
+        if (root.isConnected) location.hash = '#/'
       })
     })
     view.append(

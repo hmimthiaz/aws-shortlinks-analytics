@@ -3,7 +3,7 @@ import { DestinationError, parseDestination } from '../../src/shared/destination
 import { isValidCode, isValidCustomCode, normalizeCode } from '../../src/shared/link-code.js'
 import { errorResult, json, type Result } from './http.js'
 import type { IdClaims } from './id-token.js'
-import { decodeCursor, encodeCursor, type LinkKey, type LinkStore } from './link-store.js'
+import { decodeCursor, encodeCursor, type LinkStore, type TableKey } from './link-store.js'
 import { parseRange, summarize, type ReadDays } from './stats-reader.js'
 
 export interface ApiDeps {
@@ -71,7 +71,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
   const nowIso = (): string => new Date(deps.now()).toISOString()
 
   async function list(query: ApiRequest['query']): Promise<Result> {
-    let startKey: LinkKey | undefined
+    let startKey: TableKey | undefined
     if (query.cursor) {
       startKey = decodeCursor(query.cursor)
       if (!startKey) return errorResult(400, 'invalid_cursor')

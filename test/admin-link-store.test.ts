@@ -6,7 +6,7 @@ import {
   decodeCursor,
   dynamoLinkStore,
   encodeCursor,
-  type LinkKey,
+  type TableKey,
 } from '../functions/admin/link-store.js'
 import { linkKey } from '../src/shared/link-item.js'
 
@@ -178,6 +178,22 @@ describe('list', () => {
     expect(page.nextKey).toEqual(linkKey('k5aa'))
   })
 
+  it('returns a non-link LastEvaluatedKey as nextKey and continues from it', async () => {
+    const { send, store } = setup()
+    const key = { pk: 'USER#abc', sk: 'PROFILE' }
+    send.mockResolvedValueOnce({
+      Items: Array.from({ length: 100 }, (_, i) => item(`code${i}`)),
+      LastEvaluatedKey: key,
+    })
+    const page = await store.list()
+    expect(page.nextKey).toEqual(key)
+    const cursor = decodeCursor(encodeCursor(page.nextKey!))
+    send.mockResolvedValueOnce({ Items: [item('aaa')] })
+    const next = await store.list(cursor)
+    expect(next.links.map((l) => l.code)).toEqual(['aaa'])
+    expect(send.mock.calls[1]![0].input).toMatchObject({ ExclusiveStartKey: key })
+  })
+
   it('bounds the page by bytes', async () => {
     const { send, store } = setup()
     const big = 'x'.repeat(600_000)
@@ -191,23 +207,34 @@ describe('list', () => {
 describe('cursor', () => {
   it('round-trips', () => {
     expect(decodeCursor(encodeCursor(linkKey('abc')))).toEqual(linkKey('abc'))
+    const other = { pk: 'USER#abc', sk: 'PROFILE' }
+    expect(decodeCursor(encodeCursor(other))).toEqual(other)
+  })
+
+  it('accepts the longest keys', () => {
+    const key = { pk: '\u0001'.repeat(200), sk: '\u0001'.repeat(100) }
+    expect(decodeCursor(encodeCursor(key))).toEqual(key)
   })
 
   it.each([
     ['empty', ''],
     ['not base64url', '!!'],
-    ['too long', 'a'.repeat(401)],
+    ['too long', 'a'.repeat(2424)],
+    ['bad base64url json', 'a'],
     ['bad json', enc('{')],
-    ['wrong prefix', enc({ pk: 'USER#x', sk: 'LINK' })],
-    ['invalid code', enc({ pk: 'LINK#a.b', sk: 'LINK' })],
-    ['wrong sk', enc({ pk: 'LINK#abc', sk: 'X' })],
+    ['empty pk', enc({ pk: '', sk: 'LINK' })],
+    ['empty sk', enc({ pk: 'LINK#abc', sk: '' })],
+    ['over-long pk', enc({ pk: 'p'.repeat(201), sk: 'LINK' })],
+    ['over-long sk', enc({ pk: 'LINK#abc', sk: 's'.repeat(101) })],
+    ['non-string pk', enc({ pk: 1, sk: 'LINK' })],
+    ['missing sk', enc({ pk: 'LINK#abc' })],
     ['extra key', enc({ pk: 'LINK#abc', sk: 'LINK', x: 1 })],
   ])('rejects %s', (_name, text) => {
     expect(decodeCursor(text)).toBeUndefined()
   })
 
   it('typechecks keys', () => {
-    const key: LinkKey = linkKey('abc')
+    const key: TableKey = linkKey('abc')
     expect(encodeCursor(key)).toMatch(/^[A-Za-z0-9_-]+$/)
   })
 })

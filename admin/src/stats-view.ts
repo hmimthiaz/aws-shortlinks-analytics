@@ -52,12 +52,12 @@ export async function renderStats(
     const res = await api(
       `/api/links/${encodeURIComponent(code)}/stats${statsQuery(from.value, to.value)}`,
     )
+    show.disabled = false
+    show.textContent = 'Show'
     if (res.status === 401) {
       onSignedOut()
       return
     }
-    show.disabled = false
-    show.textContent = 'Show'
     clear(results)
     if (res.status !== 200) {
       alert.textContent = errorText(res.status, res.body)

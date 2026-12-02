@@ -43,12 +43,12 @@ export async function renderLinks(root: HTMLElement, onSignedOut: () => void): P
     const path: string =
       cursor === null ? '/api/links' : `/api/links?cursor=${encodeURIComponent(cursor)}`
     const res = await api(path)
+    more.disabled = false
+    more.textContent = 'Load more'
     if (res.status === 401) {
       onSignedOut()
       return
     }
-    more.disabled = false
-    more.textContent = 'Load more'
     if (res.status !== 200) {
       alert.textContent = errorText(res.status, res.body)
       return

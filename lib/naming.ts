@@ -98,8 +98,8 @@ export interface SiteHosts {
 export function siteHosts(domain: string, subdomains: { admin: string; auth: string }): SiteHosts {
   const hosts = { admin: `${subdomains.admin}.${domain}`, auth: `${subdomains.auth}.${domain}` }
   for (const host of Object.values(hosts)) {
-    if (host.length > 253) {
-      throw new Error(`Domain ${domain} is too long for the admin hostnames (max 253): ${host}`)
+    if (host.length > 64) {
+      throw new Error(`Domain ${domain} is too long for the admin hostnames (max 64): ${host}`)
     }
   }
   return hosts

@@ -2,7 +2,7 @@ import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import { GetCommand, PutCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { z } from 'zod'
 import { linkKey, type LinkStatus } from '../../src/shared/link-item.js'
-import { generateCode, isValidCode, RESERVED_CODES } from '../../src/shared/link-code.js'
+import { generateCode, RESERVED_CODES } from '../../src/shared/link-code.js'
 import type { DocSend } from './dynamo.js'
 
 export const PAGE_ITEMS = 100
@@ -10,7 +10,7 @@ export const PAGE_BYTES = 1_000_000
 export const SCAN_CALLS = 5
 export const CODE_ATTEMPTS = 5
 
-export type LinkKey = { pk: string; sk: 'LINK' }
+export type TableKey = { pk: string; sk: string }
 
 export interface LinkView {
   code: string
@@ -40,7 +40,7 @@ export interface LinkStore {
     now: string
   }): Promise<CreateResult>
   get(code: string): Promise<LinkView | undefined>
-  list(startKey?: LinkKey): Promise<{ links: LinkView[]; nextKey?: LinkKey }>
+  list(startKey?: TableKey): Promise<{ links: LinkView[]; nextKey?: TableKey }>
   update(code: string, patch: LinkPatch, now: string): Promise<UpdateResult>
   remove(code: string, now: string): Promise<UpdateResult>
 }
@@ -52,20 +52,20 @@ export function toView(item: Record<string, unknown>): LinkView {
   return view as unknown as LinkView
 }
 
-export function encodeCursor(key: LinkKey): string {
+export function encodeCursor(key: TableKey): string {
   return Buffer.from(JSON.stringify({ pk: key.pk, sk: key.sk })).toString('base64url')
 }
 
 const cursorSchema = z.strictObject({
-  pk: z
-    .string()
-    .startsWith('LINK#')
-    .refine((pk) => isValidCode(pk.slice(5))),
-  sk: z.literal('LINK'),
+  pk: z.string().min(1).max(200),
+  sk: z.string().min(1).max(100),
 })
 
-export function decodeCursor(text: string): LinkKey | undefined {
-  if (text.length > 400 || !/^[A-Za-z0-9_-]+$/.test(text)) return undefined
+// base64url of the longest key JSON: 300 key characters at up to 6 bytes each (\u escapes) plus 17.
+const MAX_CURSOR_TEXT = 2423
+
+export function decodeCursor(text: string): TableKey | undefined {
+  if (text.length > MAX_CURSOR_TEXT || !/^[A-Za-z0-9_-]+$/.test(text)) return undefined
   let json: unknown
   try {
     json = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'))
@@ -178,7 +178,7 @@ export function dynamoLinkStore(
         cursor = out.LastEvaluatedKey
         if (links.length >= PAGE_ITEMS) break
       }
-      return { links, nextKey: cursor as LinkKey }
+      return { links, nextKey: cursor as TableKey }
     },
 
     async update(code, patch, now) {

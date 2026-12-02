@@ -37,17 +37,27 @@ async function toResult(res: Response): Promise<ApiResponse> {
   return { status: res.status, body: isJson ? await res.json() : undefined }
 }
 
+async function request(
+  fetchFn: FetchLike,
+  path: string,
+  options: { method?: string; body?: unknown },
+): Promise<ApiResponse> {
+  const method = options.method ?? 'GET'
+  const res = await send(fetchFn, path, method, options.body)
+  if (res.status !== 401 || path.startsWith('/api/auth/')) return toResult(res)
+  const refresh = await send(fetchFn, '/api/auth/refresh', 'POST', undefined)
+  if (refresh.status === 204) return toResult(await send(fetchFn, path, method, options.body))
+  return toResult(refresh.status === 401 ? res : refresh)
+}
+
 export async function api(
   path: string,
   options: { method?: string; body?: unknown } = {},
   fetchFn: FetchLike = (input, init) => globalThis.fetch(input, init),
 ): Promise<ApiResponse> {
-  const method = options.method ?? 'GET'
-  let res = await send(fetchFn, path, method, options.body)
-  if (res.status === 401 && !path.startsWith('/api/auth/')) {
-    const refresh = await send(fetchFn, '/api/auth/refresh', 'POST', undefined)
-    if (refresh.status === 204) res = await send(fetchFn, path, method, options.body)
-    else if (refresh.status === 503) res = refresh
+  try {
+    return await request(fetchFn, path, options)
+  } catch {
+    return { status: 0, body: undefined }
   }
-  return toResult(res)
 }

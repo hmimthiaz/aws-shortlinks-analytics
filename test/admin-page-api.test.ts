@@ -58,10 +58,29 @@ describe('api', () => {
     ])
   })
 
-  it('returns 401 when refresh fails', async () => {
+  it('returns the original 401 when refresh answers 401', async () => {
     const { calls, fetchFn } = fake([401, 401])
     expect((await api('/api/links', {}, fetchFn)).status).toBe(401)
     expect(calls).toHaveLength(2)
+  })
+
+  it('returns the refresh response when refresh errors', async () => {
+    const { calls, fetchFn } = fake([401, 500])
+    expect((await api('/api/links', {}, fetchFn)).status).toBe(500)
+    expect(calls).toHaveLength(2)
+  })
+
+  it('returns status 0 when fetch rejects', async () => {
+    const fetchFn: FetchLike = () => Promise.reject(new TypeError('Failed to fetch'))
+    expect(await api('/api/links', {}, fetchFn)).toEqual({ status: 0, body: undefined })
+  })
+
+  it('returns status 0 when a JSON body does not parse', async () => {
+    const fetchFn: FetchLike = () =>
+      Promise.resolve(
+        new Response('{', { status: 200, headers: { 'content-type': 'application/json' } }),
+      )
+    expect(await api('/api/links', {}, fetchFn)).toEqual({ status: 0, body: undefined })
   })
 
   it('returns 503 when refresh is unavailable', async () => {

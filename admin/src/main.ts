@@ -6,20 +6,7 @@ import { parseRoute } from './route.js'
 import { renderStats } from './stats-view.js'
 
 const app = document.getElementById('app')
-
-function signOutButton(): HTMLElement {
-  const button = h('button', { type: 'button' }, 'Sign out')
-  button.addEventListener('click', () => {
-    void signOut()
-  })
-  return button
-}
-
-async function signOut(): Promise<void> {
-  const res = await api('/api/auth/logout', { method: 'POST' })
-  const body = res.body as { logoutUrl?: unknown } | undefined
-  if (typeof body?.logoutUrl === 'string') location.assign(body.logoutUrl)
-}
+let viewSlot: HTMLElement | undefined
 
 function field(body: unknown, name: string): unknown {
   return typeof body === 'object' && body !== null
@@ -27,9 +14,29 @@ function field(body: unknown, name: string): unknown {
     : undefined
 }
 
+function signOutControls(): HTMLElement[] {
+  const alert = h('p', { role: 'alert' })
+  const button = h('button', { type: 'button' }, 'Sign out') as HTMLButtonElement
+  button.addEventListener('click', () => {
+    void (async () => {
+      clear(alert)
+      button.disabled = true
+      const res = await api('/api/auth/logout', { method: 'POST' })
+      button.disabled = false
+      const logoutUrl = field(res.body, 'logoutUrl')
+      if (typeof logoutUrl === 'string') {
+        location.assign(logoutUrl)
+        return
+      }
+      alert.textContent = 'Sign-out failed. Try again.'
+    })()
+  })
+  return [button, alert]
+}
+
 async function render(view: HTMLElement, root: HTMLElement): Promise<void> {
   const onSignedOut = (): void => {
-    void boot(root)
+    if (view.isConnected) void boot(root)
   }
   const route = parseRoute(location.hash)
   switch (route.name) {
@@ -48,25 +55,30 @@ async function render(view: HTMLElement, root: HTMLElement): Promise<void> {
   }
 }
 
+function showRoute(root: HTMLElement): void {
+  if (!viewSlot) return
+  const view = h('div')
+  viewSlot.replaceChildren(view)
+  void render(view, root)
+}
+
 async function boot(root: HTMLElement): Promise<void> {
-  clear(root)
+  viewSlot = undefined
+  const page = h('div')
+  root.replaceChildren(page)
   const res = await api('/api/me')
+  if (!page.isConnected) return
   const email = field(res.body, 'email')
   const emailText = typeof email === 'string' ? email : ''
   if (res.status === 200) {
-    root.append(h('p', {}, `Signed in as ${emailText}`), signOutButton())
-    const view = h('div')
-    root.append(view)
-    const show = (): void => {
-      void render(view, root)
-    }
-    window.addEventListener('hashchange', show)
-    show()
+    viewSlot = h('div')
+    page.append(h('p', {}, `Signed in as ${emailText}`), ...signOutControls(), viewSlot)
+    showRoute(root)
   } else if (res.status === 403 && field(res.body, 'error') === 'not_approved') {
-    root.append(h('h1', {}, 'Not approved yet'), h('p', {}, emailText))
+    page.append(h('h1', {}, 'Not approved yet'), h('p', {}, emailText))
     const googleSub = field(res.body, 'googleSub')
     if (typeof googleSub === 'string' && /^\d+$/.test(googleSub)) {
-      root.append(
+      page.append(
         h(
           'p',
           {},
@@ -74,15 +86,20 @@ async function boot(root: HTMLElement): Promise<void> {
         ),
       )
     }
-    root.append(signOutButton())
-  } else if (res.status === 503) {
-    root.append(h('p', {}, 'Temporarily unavailable. Reload in a minute.'))
+    page.append(...signOutControls())
+  } else if (res.status === 0 || res.status >= 500) {
+    page.append(h('p', {}, 'Temporarily unavailable. Reload in a minute.'))
   } else {
     if (location.search.includes('signin=failed')) {
-      root.append(h('p', {}, 'Sign-in failed. Try again.'))
+      page.append(h('p', {}, 'Sign-in failed. Try again.'))
     }
-    root.append(h('a', { href: '/api/auth/login' }, 'Sign in with Google'))
+    page.append(h('a', { href: '/api/auth/login' }, 'Sign in with Google'))
   }
 }
 
-if (app) void boot(app)
+if (app) {
+  window.addEventListener('hashchange', () => {
+    showRoute(app)
+  })
+  void boot(app)
+}

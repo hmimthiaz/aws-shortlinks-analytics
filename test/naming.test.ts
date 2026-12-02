@@ -123,9 +123,12 @@ describe('siteHosts', () => {
     })
   })
 
-  it('rejects hostnames over 253 characters', () => {
-    expect(() => siteHosts('a'.repeat(244) + '.com', { admin: 'admin', auth: 'auth' })).toThrow(
-      'too long for the admin hostnames',
+  it('accepts hostnames of 64 characters and rejects 65', () => {
+    const domain = 'a'.repeat(54) + '.com'
+    const hosts = siteHosts(domain, { admin: 'admin', auth: 'auth' })
+    expect(hosts.admin.length).toBe(64)
+    expect(() => siteHosts('a'.repeat(55) + '.com', { admin: 'admin', auth: 'auth' })).toThrow(
+      `Domain ${'a'.repeat(55)}.com is too long for the admin hostnames (max 64): admin.`,
     )
   })
 })
