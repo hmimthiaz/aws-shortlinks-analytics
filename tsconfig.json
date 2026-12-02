@@ -8,5 +8,5 @@
     "noImplicitOverride": true,
     "types": ["node"]
   },
-  "include": ["bin", "config", "lib", "functions", "src", "scripts", "test"]
+  "include": ["bin", "config", "lib", "functions", "src", "scripts", "test", "admin"]
 }

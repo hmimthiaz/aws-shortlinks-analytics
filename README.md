@@ -13,25 +13,24 @@ domain. [dxb.io](https://dxb.io) runs on it.
 - Click logs: requests to your domain land in S3 as Parquet, usually within 15–30 minutes, queryable with Athena.
 - Email alarms when the WAF blocks a flood or the redirect Lambda is throttled.
 - Daily click stats per link (clicks, bots and previews, top countries, referrer domains and devices), counted from the click logs four times a day into DynamoDB.
+- An admin site at `admin.<domain>`: sign in with Google (only `adminEmail`), create, edit, disable and delete links, and read each link's daily stats.
 
 ## Planned
 
-- Sign in with Google; only invited users can create links.
-- An admin site for managing links.
-- A dashboard showing each link's daily stats.
-- Links checked against Google Safe Browsing.
+- Invites: other Google users can request access; approved users manage their own links.
+- Links checked against Google Web Risk.
 - Report and contact forms.
 
 ## Cost
 
 The CloudFront flat-rate plan caps CloudFront and WAF costs. Lambda and DynamoDB still bill per
 request. The budget only sends alerts; it does not stop spending. Reserved concurrency caps Lambda
-once you set it (see `limits.redirectReservedConcurrency`). Click logs add Firehose (per GB ingested and converted), S3 storage and the Athena queries you run; CloudWatch Logs ingestion of the access logs is included in the flat-rate plan (about $0.50/GB without it). Stats add Athena ($5 per TB scanned, at least 10 MB per query, a few queries a day), Step Functions and Lambda, usually cents a month.
+once you set it (see `limits.redirectReservedConcurrency`). Click logs add Firehose (per GB ingested and converted), S3 storage and the Athena queries you run; CloudWatch Logs ingestion of the access logs is included in the flat-rate plan (about $0.50/GB without it). Stats add Athena ($5 per TB scanned, at least 10 MB per query, a few queries a day), Step Functions and Lambda, usually cents a month. The admin site adds a Cognito user pool (Lite plan; one admin is within Cognito's free monthly active users), a Secrets Manager secret (about $0.40/month), and its own CloudFront distribution and web ACL: subscribe it to the Free flat-rate plan, otherwise the web ACL is billed at about $5/month plus $1 per rule.
 
 ## Stack
 
 TypeScript, AWS CDK. CloudFront, Lambda, DynamoDB, Cognito (Google sign-in), Kinesis Data
-Firehose, S3, Step Functions, Athena. Google Safe Browsing for link checks.
+Firehose, S3, Step Functions, Athena. Google Web Risk for link checks (planned).
 
 ## Privacy
 
@@ -61,8 +60,11 @@ cp config/deploy.example.json config/deploy.json
 | `region` | Region for everything except CloudFront's certificate, WAF and log delivery, which are always in `us-east-1`. |
 | `domain` | Your domain, for example `example.com`. |
 | `hostedZoneId` | Route 53 hosted zone ID (Route 53 > Hosted zones). |
-| `adminEmail` | Receives budget alerts. |
+| `adminEmail` | Receives alerts. Its Google account, pinned by `adminGoogleSub`, is the only one allowed into the admin site. |
 | `timeZone` | IANA name. Days and schedules use it. Pick it before the first deploy; changing it later splits daily stats. |
+| `adminGoogleSub` | Optional. Your Google account ID (digits). `null` (the example's value) or left out means not set; the admin page shows it after you sign in, or get it first from Google's OAuth Playground. Until it is set, nobody can use the admin site. |
+| `subdomains.admin` | Optional, default `admin`. The admin site lives at `<subdomains.admin>.<domain>`. |
+| `subdomains.auth` | Optional, default `auth`. Google sign-in runs on `<subdomains.auth>.<domain>`. Each label is one lowercase DNS label, the two differ, neither is `www`. Pick both before the first deploy: renaming later is hard to undo (new certificates, a new Cognito domain, the Google redirect URI must change, and you sign in again). |
 | `limits.linksPerUserPerDay` | Links each user can create per day. |
 | `limits.redirectReservedConcurrency` | `null` until your account's Lambda concurrency limit is above 150. New accounts often start at 10. |
 | `limits.monthlyBudgetUsd` | Monthly budget for the alert. |
@@ -91,7 +93,7 @@ This checks the account first. Preview changes with `pnpm run diff`.
 
 ### What the deploy creates today
 
-A TLS certificate and WAF web ACL in `us-east-1`; a DynamoDB table (kept if the stack is deleted); a private S3 bucket for the website; the redirect Lambda; a CloudFront distribution for your domain with DNS records; a monthly AWS Budgets alert; a third stack in `us-east-1` that sends CloudFront access logs to a one-day log group and on to a Firehose stream, which writes Parquet files to a private S3 bucket (kept if the stack is deleted) with a Glue table for Athena; a stats state machine with two schedules, two Lambdas, a DynamoDB table for daily totals, an Athena workgroup and a query results bucket (results deleted after 7 days).
+A TLS certificate and WAF web ACL in `us-east-1`; a DynamoDB table (kept if the stack is deleted); a private S3 bucket for the website; the redirect Lambda; a CloudFront distribution for your domain with DNS records; a monthly AWS Budgets alert; a third stack in `us-east-1` that sends CloudFront access logs to a one-day log group and on to a Firehose stream, which writes Parquet files to a private S3 bucket (kept if the stack is deleted) with a Glue table for Athena; a stats state machine with two schedules, two Lambdas, a DynamoDB table for daily totals, an Athena workgroup and a query results bucket (results deleted after 7 days); a fourth stack with a Cognito user pool (Google sign-in on `auth.<domain>`), the admin Lambda, a private bucket for the admin pages and a CloudFront distribution for `admin.<domain>` with its own certificates and web ACL (the user pool is kept if the stack is deleted).
 
 ### Website
 
@@ -120,6 +122,26 @@ curl -sI https://example.com/           # HTTP/2 200 (landing page)
 ```
 
 Redirects are cached for up to 60 seconds, so a disabled link can keep working for up to a minute.
+
+### Admin site
+
+The hostnames below use the default subdomains; with `subdomains` set, use yours.
+
+1. Google client, before the first deploy: Google Cloud console > APIs & Services > OAuth consent screen (External; scopes `openid`, `email`, `profile`; add yourself as a test user while the app is in *Testing*) > Clients > Create client > *Web application*. Authorized JavaScript origin `https://auth.<domain>`; authorized redirect URI `https://auth.<domain>/oauth2/idpresponse`.
+2. Store the client ID and secret in Secrets Manager, never in the shell history: write `{"clientId":"…","clientSecret":"…"}` to a file only you can read (`umask 077`), then run `aws secretsmanager create-secret --profile <profile> --region <region> --name shortlinks-<slug>/google-oauth --secret-string file://<file>` and delete the file. The deploy fails at the Google provider if this secret is missing.
+3. Deploy (`pnpm run deploy`), without `adminGoogleSub`. The `auth.<domain>` certificate can take up to an hour to work after the first deploy.
+4. CloudFront console > the `admin.<domain>` distribution > subscribe it to the **Free** plan. Leave the hosted zone attached to the redirect distribution's plan. The admin stack uses only AWS-managed cache, origin request and response headers policies and its own web ACL `shortlinks-<slug>-admin-acl` (300 requests per IP per 5 minutes); keep it that way, and never rename that web ACL.
+5. If you already know your Google account ID, set `adminGoogleSub` before the first deploy and skip the second: get it from Google's OAuth Playground (`https://developers.google.com/oauthplayground`, authorize `openid` and `userinfo.email`, exchange the code, then GET `https://openidconnect.googleapis.com/v1/userinfo`; the `sub` value is the ID, the same in every app). Otherwise the first deploy is two deploys. Open `https://admin.<domain>/` and sign in with Google as `adminEmail`: the page says "Not approved yet" and shows your Google account ID. Add it to `config/deploy.json` as `"adminGoogleSub": "<id>"`, run `pnpm run deploy` again, reload. Only that Google account, with a verified email equal to `adminEmail`, gets in; any other account sees "Not approved yet" (without an ID) and can do nothing. `pnpm run link:put` keeps working; its links show as created by `seed-script`.
+6. Sessions: cookies only (no tokens in page script); a sign-in lasts up to 7 days; signing out revokes it. Edits reach visitors within 60 seconds. The list loads 100 links at a time ("Load more") in storage order, not by date (no index until other users arrive).
+7. Changing the Google client secret: update the secret value, then copy it into Cognito. `update-identity-provider` replaces the whole provider-details map, and the saved map contains the client secret, so keep it in a private temporary folder. CloudFormation does not re-read an unchanged secret reference.
+
+   ```sh
+   umask 077; d=$(mktemp -d)
+   aws cognito-idp describe-identity-provider --profile <profile> --region <region> --user-pool-id <pool id> --provider-name Google --query IdentityProvider.ProviderDetails > "$d/provider.json"
+   # edit only client_secret in "$d/provider.json"
+   aws cognito-idp update-identity-provider --profile <profile> --region <region> --user-pool-id <pool id> --provider-name Google --provider-details "file://$d/provider.json"
+   rm -rf "$d"
+   ```
 
 ### Click logs
 
@@ -181,7 +203,7 @@ To see who is behind an attack, turn on logging for the web ACL `shortlinks-<slu
 
 ### Remove
 
-While the distribution is on a flat-rate plan its web ACL cannot be removed or replaced, so never rename it. To tear down: cancel the plan in the CloudFront console and wait for it to end, then delete the logs, app and edge stacks in CloudFormation, in that order. The DynamoDB table is kept on delete; remove it by hand if you no longer need the links. The click log bucket is kept too; empty and delete it by hand if you no longer need the logs. The daily totals table `shortlinks-<slug>-stats` is also kept on delete; remove it by hand if you no longer need the stats. The Athena query results bucket and stats workgroup are deleted with the app stack.
+While the distribution is on a flat-rate plan its web ACL cannot be removed or replaced, so never rename it. To tear down: cancel the plan in the CloudFront console and wait for it to end, then delete the admin, logs, app and edge stacks in CloudFormation, in that order (cancel the admin distribution's Free plan too). The DynamoDB table is kept on delete; remove it by hand if you no longer need the links. The click log bucket is kept too; empty and delete it by hand if you no longer need the logs. The daily totals table `shortlinks-<slug>-stats` is also kept on delete; remove it by hand if you no longer need the stats. The Athena query results bucket and stats workgroup are deleted with the app stack. The Cognito user pool `shortlinks-<slug>-users` is kept on delete; delete it by hand, and delete the secret `shortlinks-<slug>/google-oauth` if you no longer need it.
 
 ## License
 

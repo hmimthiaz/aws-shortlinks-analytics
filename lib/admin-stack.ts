@@ -1,0 +1,98 @@
+import * as cdk from 'aws-cdk-lib'
+import type * as acm from 'aws-cdk-lib/aws-certificatemanager'
+import * as cloudfront from 'aws-cdk-lib/aws-cloudfront'
+import * as origins from 'aws-cdk-lib/aws-cloudfront-origins'
+import * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
+import * as logs from 'aws-cdk-lib/aws-logs'
+import * as route53 from 'aws-cdk-lib/aws-route53'
+import * as targets from 'aws-cdk-lib/aws-route53-targets'
+import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment'
+import type { Construct } from 'constructs'
+import type { DeployConfig } from '../config/schema.js'
+import { AdminCognito } from './admin-cognito.js'
+import { AdminFunction } from './admin-function.js'
+import { buildAdminSite } from './admin-site.js'
+import { siteHosts, siteNames } from './naming.js'
+import { SiteBucket } from './site-bucket.js'
+
+export interface AdminStackProps extends cdk.StackProps {
+  config: DeployConfig
+  adminCertificate: acm.ICertificate
+  authCertificate: acm.ICertificate
+  webAclArn: string
+}
+
+export class AdminStack extends cdk.Stack {
+  readonly cognito: AdminCognito
+  readonly api: AdminFunction
+  readonly pages: SiteBucket
+  readonly distribution: cloudfront.Distribution
+
+  constructor(scope: Construct, id: string, props: AdminStackProps) {
+    super(scope, id, { ...props, crossRegionReferences: true })
+    const { config, adminCertificate, authCertificate, webAclArn } = props
+    const names = siteNames(config.domain)
+    const hosts = siteHosts(config.domain, config.subdomains)
+
+    this.cognito = new AdminCognito(this, 'Auth', { config, certificate: authCertificate })
+    this.api = new AdminFunction(this, 'Api', {
+      config,
+      linkTable: dynamodb.Table.fromTableName(this, 'Links', names.table),
+      statsTable: dynamodb.Table.fromTableName(this, 'Stats', names.statsTable),
+      userPoolId: this.cognito.userPool.userPoolId,
+      userPoolClientId: this.cognito.client.userPoolClientId,
+    })
+    this.pages = new SiteBucket(this, 'Pages')
+
+    this.distribution = new cloudfront.Distribution(this, 'Distribution', {
+      domainNames: [hosts.admin],
+      certificate: adminCertificate,
+      webAclId: webAclArn,
+      defaultRootObject: 'index.html',
+      httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
+      minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
+      enableIpv6: true,
+      defaultBehavior: {
+        origin: origins.S3BucketOrigin.withOriginAccessControl(this.pages.bucket),
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+        compress: true,
+        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+        responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+      },
+      additionalBehaviors: {
+        '/api/*': {
+          origin: origins.FunctionUrlOrigin.withOriginAccessControl(this.api.url),
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+          compress: true,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+          responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+        },
+      },
+    })
+
+    new s3deploy.BucketDeployment(this, 'PageFiles', {
+      destinationBucket: this.pages.bucket,
+      sources: [...buildAdminSite(config.domain)].map(([key, body]) =>
+        s3deploy.Source.data(key, body),
+      ),
+      cacheControl: [s3deploy.CacheControl.fromString('no-cache')],
+      distribution: this.distribution,
+      distributionPaths: ['/*'],
+      logGroup: new logs.LogGroup(this, 'PageFilesLogs', {
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy: cdk.RemovalPolicy.DESTROY,
+      }),
+    })
+
+    const zone = route53.HostedZone.fromHostedZoneAttributes(this, 'Zone', {
+      hostedZoneId: config.hostedZoneId,
+      zoneName: config.domain,
+    })
+    const target = route53.RecordTarget.fromAlias(new targets.CloudFrontTarget(this.distribution))
+    new route53.ARecord(this, 'AdminRecord', { zone, recordName: hosts.admin, target })
+    new route53.AaaaRecord(this, 'AdminRecordIpv6', { zone, recordName: hosts.admin, target })
+  }
+}

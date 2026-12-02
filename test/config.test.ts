@@ -28,6 +28,54 @@ describe('loadConfig', () => {
     expect(() => loadConfig('config/deploy.example.json')).not.toThrow()
   })
 
+  it('defaults subdomains and leaves adminGoogleSub unset', () => {
+    const config = loadConfig(fixturePath)
+    expect(config.subdomains).toEqual({ admin: 'admin', auth: 'auth' })
+    expect(config.adminGoogleSub).toBeUndefined()
+  })
+
+  it('fills a missing subdomain with its default', () => {
+    expect(load({ subdomains: { admin: 'manage' } }).subdomains).toEqual({
+      admin: 'manage',
+      auth: 'auth',
+    })
+  })
+
+  it('treats a null adminGoogleSub as unset', () => {
+    expect(load({ adminGoogleSub: null }).adminGoogleSub).toBeUndefined()
+    expect(loadConfig('config/deploy.example.json').adminGoogleSub).toBeUndefined()
+  })
+
+  it('accepts a Google account id', () => {
+    expect(load({ adminGoogleSub: '110169484474386276334' }).adminGoogleSub).toBe(
+      '110169484474386276334',
+    )
+  })
+
+  it.each(['', 'abc', '1'.repeat(256)])('rejects adminGoogleSub %j', (adminGoogleSub) => {
+    expect(() => load({ adminGoogleSub })).toThrow('adminGoogleSub')
+  })
+
+  it.each(['www', 'Admin', 'a.b', '-a', 'a'.repeat(64)])('rejects subdomain %s', (admin) => {
+    expect(() => load({ subdomains: { admin } })).toThrow('subdomains.admin')
+  })
+
+  it('rejects www with its own message', () => {
+    expect(() => load({ subdomains: { admin: 'www' } })).toThrow(
+      'subdomains.admin: must not be www',
+    )
+  })
+
+  it('rejects identical admin and auth subdomains', () => {
+    expect(() => load({ subdomains: { admin: 'x', auth: 'x' } })).toThrow(
+      'subdomains: admin and auth must differ',
+    )
+  })
+
+  it('rejects unknown subdomain keys', () => {
+    expect(() => load({ subdomains: { foo: 'x' } })).toThrow('subdomains')
+  })
+
   it('applies limit defaults', () => {
     expect(load({ limits: {} }).limits).toEqual({
       linksPerUserPerDay: 20,

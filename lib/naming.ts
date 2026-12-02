@@ -32,6 +32,12 @@ export interface SiteNames {
   statsShortSchedule: string
   statsFailedAlarm: string
   statsStalledAlarm: string
+  adminStack: string
+  adminFunction: string
+  adminAcl: string
+  userPool: string
+  userPoolClient: string
+  googleOAuthSecret: string
   accessLogGroup: string
 }
 
@@ -67,6 +73,12 @@ export function siteNames(domain: string): SiteNames {
     statsShortSchedule: `${prefix}-stats-short`,
     statsFailedAlarm: `${prefix}-stats-failed`,
     statsStalledAlarm: `${prefix}-stats-stalled`,
+    adminStack: `${prefix}-admin`,
+    adminFunction: `${prefix}-admin-api`,
+    adminAcl: `${prefix}-admin-acl`,
+    userPool: `${prefix}-users`,
+    userPoolClient: `${prefix}-admin-web`,
+    googleOAuthSecret: `${prefix}/google-oauth`,
   }
   const tooLong = Object.values(names).filter((n) => n.length > 64)
   if (tooLong.length > 0) {
@@ -76,4 +88,19 @@ export function siteNames(domain: string): SiteNames {
   }
   // Log group names allow 512 characters, so this name is exempt from the 64 check.
   return { ...names, accessLogGroup: `/aws/vendedlogs/${prefix}/redirect-access` }
+}
+
+export interface SiteHosts {
+  admin: string
+  auth: string
+}
+
+export function siteHosts(domain: string, subdomains: { admin: string; auth: string }): SiteHosts {
+  const hosts = { admin: `${subdomains.admin}.${domain}`, auth: `${subdomains.auth}.${domain}` }
+  for (const host of Object.values(hosts)) {
+    if (host.length > 253) {
+      throw new Error(`Domain ${domain} is too long for the admin hostnames (max 253): ${host}`)
+    }
+  }
+  return hosts
 }

@@ -3,6 +3,7 @@ import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client
 import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb'
 import { loadConfig } from '../config/load.js'
 import { siteNames } from '../lib/naming.js'
+import { parseDestination } from '../src/shared/destination.js'
 import { isValidCustomCode, normalizeCode } from '../src/shared/link-code.js'
 import { linkKey } from '../src/shared/link-item.js'
 import { checkAccount } from './aws-account.js'
@@ -11,8 +12,6 @@ export interface PutLinkArgs {
   code: string
   destination: string
 }
-
-export const MAX_DESTINATION_LENGTH = 2048
 
 export function parsePutLinkArgs(args: string[], domain: string): PutLinkArgs {
   const [input, url, ...rest] = args
@@ -25,25 +24,7 @@ export function parsePutLinkArgs(args: string[], domain: string): PutLinkArgs {
       `Invalid code "${input}": 3-50 lowercase letters, digits, single - or _ between them, not a reserved word.`,
     )
   }
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
-    throw new Error('Destination must be an http(s) URL.')
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('Destination must be an http(s) URL.')
-  }
-  if (parsed.username || parsed.password) {
-    throw new Error('Destination must not contain a username or password.')
-  }
-  if (parsed.href.length > MAX_DESTINATION_LENGTH) {
-    throw new Error(`Destination must be at most ${MAX_DESTINATION_LENGTH} characters.`)
-  }
-  if (parsed.hostname === domain.toLowerCase()) {
-    throw new Error(`Destination must not point at ${domain} (redirect loop).`)
-  }
-  return { code, destination: parsed.href }
+  return { code, destination: parseDestination(url, domain) }
 }
 
 async function main(): Promise<void> {
