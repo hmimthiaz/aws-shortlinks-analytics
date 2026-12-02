@@ -1,0 +1,198 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { runInNewContext } from 'node:vm'
+import { Match, Template } from 'aws-cdk-lib/assertions'
+import { describe, expect, it } from 'vitest'
+import { loadConfig } from '../config/load.js'
+import { buildApp } from '../lib/app.js'
+import { testApp } from './helpers/app.js'
+
+const CACHING_OPTIMIZED = '658327ea-f89d-4fab-a63d-7e88639e58f6'
+const ALL_VIEWER_EXCEPT_HOST_HEADER = 'b689b0a8-53d0-40ab-baf2-68738e2966ac'
+const SECURITY_HEADERS = '67f7725c-6f97-4210-82d7-5512b31e9d03'
+
+const { main } = buildApp(loadConfig('test/fixtures/deploy.json'), testApp())
+const template = Template.fromStack(main)
+
+interface Behavior {
+  PathPattern?: string
+  CachePolicyId: string
+  OriginRequestPolicyId?: string
+  ResponseHeadersPolicyId?: string
+  FunctionAssociations: { EventType: string; FunctionARN: unknown }[]
+}
+
+interface DistributionConfig {
+  Aliases: string[]
+  DefaultRootObject?: string
+  CustomErrorResponses?: unknown[]
+  HttpVersion: string
+  IPV6Enabled: boolean
+  ViewerCertificate: { MinimumProtocolVersion: string }
+  WebACLId?: unknown
+  DefaultCacheBehavior: Behavior
+  CacheBehaviors: Behavior[]
+}
+
+function distributionConfig(): DistributionConfig {
+  const dists = template.findResources('AWS::CloudFront::Distribution') as Record<
+    string,
+    { Properties: { DistributionConfig: DistributionConfig } }
+  >
+  const entries = Object.values(dists)
+  expect(entries).toHaveLength(1)
+  return (entries[0] as { Properties: { DistributionConfig: DistributionConfig } }).Properties
+    .DistributionConfig
+}
+
+function functionLogicalId(name: string): string {
+  const fns = template.findResources('AWS::CloudFront::Function', {
+    Properties: { Name: name },
+  }) as Record<string, unknown>
+  const ids = Object.keys(fns)
+  expect(ids).toHaveLength(1)
+  return ids[0] as string
+}
+
+function loadSiteIndex(): (event: unknown) => { uri: string } {
+  const source = readFileSync(join(__dirname, '../lib/cloudfront-functions/site-index.js'), 'utf8')
+  return runInNewContext(source + '\nhandler', {}) as (event: unknown) => { uri: string }
+}
+
+describe('RedirectDistribution', () => {
+  it('configures the distribution viewer settings', () => {
+    const config = distributionConfig()
+    expect(config.Aliases).toEqual(['example.com'])
+    expect(config.DefaultRootObject).toBeUndefined()
+    expect(config.HttpVersion).toBe('http2and3')
+    expect(config.IPV6Enabled).toBe(true)
+    expect(config.ViewerCertificate.MinimumProtocolVersion).toBe('TLSv1.2_2021')
+    expect(config.WebACLId).toBeDefined()
+  })
+
+  it('routes the default behavior to the redirect function with the referrer function', () => {
+    const behavior = distributionConfig().DefaultCacheBehavior
+    expect(behavior.CachePolicyId).toBe(CACHING_OPTIMIZED)
+    expect(behavior.OriginRequestPolicyId).toBe(ALL_VIEWER_EXCEPT_HOST_HEADER)
+    expect(behavior.ResponseHeadersPolicyId).toBe(SECURITY_HEADERS)
+    expect(behavior.FunctionAssociations).toHaveLength(1)
+    expect(JSON.stringify(behavior.FunctionAssociations[0]?.FunctionARN)).toContain(
+      functionLogicalId('shortlinks-example-com-referrer-host'),
+    )
+  })
+
+  it('has exactly one extra behavior for the site with the site-index function', () => {
+    const behaviors = distributionConfig().CacheBehaviors
+    expect(behaviors).toHaveLength(1)
+    const site = behaviors[0] as Behavior
+    expect(site.PathPattern).toBe('/site/*')
+    expect(site.CachePolicyId).toBe(CACHING_OPTIMIZED)
+    expect(site.OriginRequestPolicyId).toBeUndefined()
+    expect(site.ResponseHeadersPolicyId).toBe(SECURITY_HEADERS)
+    expect(site.FunctionAssociations).toHaveLength(1)
+    expect(JSON.stringify(site.FunctionAssociations[0]?.FunctionARN)).toContain(
+      functionLogicalId('shortlinks-example-com-site-index'),
+    )
+  })
+
+  it('uses origin access control for the lambda and s3 origins', () => {
+    const oacs = template.findResources('AWS::CloudFront::OriginAccessControl') as Record<
+      string,
+      { Properties: { OriginAccessControlConfig: { OriginAccessControlOriginType: string } } }
+    >
+    const types = Object.values(oacs)
+      .map((o) => o.Properties.OriginAccessControlConfig.OriginAccessControlOriginType)
+      .sort()
+    expect(types).toEqual(['lambda', 's3'])
+  })
+
+  it('lets CloudFront invoke the function URL', () => {
+    const perms = template.findResources('AWS::Lambda::Permission', {
+      Properties: { Principal: 'cloudfront.amazonaws.com' },
+    }) as Record<string, { Properties: { Action: string } }>
+    const actions = Object.values(perms)
+      .map((p) => p.Properties.Action)
+      .sort()
+    expect(actions).toEqual(['lambda:InvokeFunction', 'lambda:InvokeFunctionUrl'])
+  })
+
+  it('defines both CloudFront functions on runtime 2.0', () => {
+    for (const name of [
+      'shortlinks-example-com-referrer-host',
+      'shortlinks-example-com-site-index',
+    ]) {
+      template.hasResourceProperties('AWS::CloudFront::Function', {
+        Name: name,
+        FunctionConfig: Match.objectLike({ Runtime: 'cloudfront-js-2.0' }),
+      })
+    }
+  })
+
+  it('serves the site 404 page for missing site files', () => {
+    expect(distributionConfig().CustomErrorResponses).toEqual([
+      {
+        ErrorCode: 403,
+        ResponseCode: 404,
+        ResponsePagePath: '/site/404.html',
+        ErrorCachingMinTTL: 60,
+      },
+    ])
+  })
+
+  it('uploads the site under site/ and invalidates the site paths', () => {
+    template.hasResourceProperties('Custom::CDKBucketDeployment', {
+      DestinationBucketKeyPrefix: 'site/',
+      DistributionPaths: ['/site/*', '/'],
+      SystemMetadata: { 'cache-control': 'public, max-age=300' },
+    })
+  })
+
+  it('keeps the site deployment logs for one month', () => {
+    const fns = template.findResources('AWS::Lambda::Function', {
+      Properties: { LoggingConfig: Match.anyValue() },
+    }) as Record<string, { Properties: { LoggingConfig: { LogGroup: { Ref: string } } } }>
+    const logGroupIds = Object.values(fns).map((f) => f.Properties.LoggingConfig.LogGroup.Ref)
+    const groups = template.findResources('AWS::Logs::LogGroup', {
+      Properties: { RetentionInDays: 30 },
+      DeletionPolicy: 'Delete',
+    })
+    expect(logGroupIds.some((id) => id in groups)).toBe(true)
+  })
+
+  it('creates apex A and AAAA alias records', () => {
+    for (const type of ['A', 'AAAA']) {
+      template.hasResourceProperties('AWS::Route53::RecordSet', {
+        Type: type,
+        Name: 'example.com.',
+        HostedZoneId: 'ZEXAMPLE0000000000000',
+      })
+    }
+  })
+
+  it('uses only managed cache, origin request and response headers policies', () => {
+    const cache = template.findResources('AWS::CloudFront::CachePolicy') as Record<string, unknown>
+    const origin = template.findResources('AWS::CloudFront::OriginRequestPolicy') as Record<
+      string,
+      unknown
+    >
+    const headers = template.findResources('AWS::CloudFront::ResponseHeadersPolicy') as Record<
+      string,
+      unknown
+    >
+    expect(Object.keys(cache)).toHaveLength(0)
+    expect(Object.keys(origin)).toHaveLength(0)
+    expect(Object.keys(headers)).toHaveLength(0)
+  })
+})
+
+describe('site-index function', () => {
+  it('appends index.html to directory paths', () => {
+    expect(loadSiteIndex()({ request: { uri: '/site/' } }).uri).toBe('/site/index.html')
+  })
+
+  it('leaves file paths unchanged', () => {
+    expect(loadSiteIndex()({ request: { uri: '/site/assets/site.css' } }).uri).toBe(
+      '/site/assets/site.css',
+    )
+  })
+})

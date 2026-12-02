@@ -11,5 +11,11 @@ Step Functions, Athena). Open source (MIT).
 - Public repo: no secrets, account IDs, emails or personal values in git. Secrets in SSM Parameter
   Store; account values in an ignored config file with a committed example.
 - Free tools only; no paid auth services.
-- Days and schedules use one configured time zone (IANA name, default `Asia/Dubai`).
+- Days and schedules use the configured IANA time zone (the example uses `Asia/Dubai`).
 - No IP addresses stored; referrer domain only.
+
+## Commands
+
+- `pnpm run gate`: typecheck, lint, tests and a synth with `test/fixtures/deploy.json`. Run before finishing.
+- Agents never run `pnpm run deploy`, `pnpm run diff`, `pnpm run bootstrap` or any AWS write; deployers do.
+- Physical names come from `lib/naming.ts`; config shape from `config/schema.ts`.

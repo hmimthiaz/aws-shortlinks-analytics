@@ -1,0 +1,51 @@
+{
+  "name": "aws-shortlinks-analytics",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Invite-only URL shortener with click analytics on AWS (CloudFront, Lambda, DynamoDB, Firehose, Step Functions, Athena). CDK, TypeScript.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hmimthiaz/aws-shortlinks-analytics.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.15.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "synth": "SHORTLINKS_CONFIG=test/fixtures/deploy.json cdk synth --quiet",
+    "deploy": "tsx scripts/cdk.ts deploy --all",
+    "diff": "tsx scripts/cdk.ts diff",
+    "bootstrap": "tsx scripts/cdk.ts bootstrap",
+    "link:put": "tsx scripts/put-link.ts",
+    "gate": "pnpm typecheck && pnpm lint && pnpm test && pnpm synth"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1182.0",
+    "@aws-sdk/client-s3": "^3.1182.0",
+    "@aws-sdk/client-sts": "^3.1182.0",
+    "@aws-sdk/lib-dynamodb": "^3.1182.0",
+    "aws-cdk-lib": "^2.278.0",
+    "constructs": "^10.8.1",
+    "nanoid": "^6.0.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/aws-lambda": "^8.10.164",
+    "@types/node": "^26.6.11",
+    "aws-cdk": "^2.1149.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

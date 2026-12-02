@@ -67,6 +67,8 @@ Session.vim
 .fleet/
 
 # Node
+node-compile-cache/
+tsx-*/
 node_modules/
 npm-debug.log*
 yarn-debug.log*

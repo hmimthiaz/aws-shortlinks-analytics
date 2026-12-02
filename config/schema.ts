@@ -1,0 +1,38 @@
+import { z } from 'zod'
+
+// Intl.supportedValuesOf omits valid names (Asia/Kolkata, Europe/Kyiv) and DateTimeFormat accepts
+// offsets (+04:00), so require the IANA shape and let the engine confirm the name.
+const isTimeZone = (tz: string): boolean => {
+  if (tz !== 'UTC' && !/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)+$/.test(tz)) return false
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz })
+    return true
+  } catch {
+    return false
+  }
+}
+
+export const deployConfigSchema = z.strictObject({
+  awsProfile: z.string(),
+  expectedAccountId: z.string().regex(/^\d{12}$/, 'must be a 12-digit AWS account ID'),
+  region: z.string().regex(/^[a-z]{2}(-[a-z]+)+-\d+$/, 'must be an AWS region such as eu-west-1'),
+  domain: z
+    .string()
+    .regex(
+      /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
+      'must be a lowercase domain such as example.com',
+    ),
+  hostedZoneId: z
+    .string()
+    .regex(/^Z[A-Z0-9]{1,31}$/, 'must be a Route 53 hosted zone ID such as Z0123456789EXAMPLE'),
+  adminEmail: z.email(),
+  timeZone: z.string().refine(isTimeZone, 'must be an IANA time zone such as Asia/Dubai'),
+  limits: z.strictObject({
+    linksPerUserPerDay: z.int().min(1).max(1000).default(20),
+    redirectReservedConcurrency: z.int().min(1).nullable().default(null),
+    monthlyBudgetUsd: z.number().positive().default(30),
+    wafRateLimitPer5Min: z.int().min(10).max(2_000_000_000).default(2000),
+  }),
+})
+
+export type DeployConfig = z.infer<typeof deployConfigSchema>

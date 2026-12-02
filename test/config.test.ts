@@ -1,0 +1,84 @@
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { configPath, loadConfig } from '../config/load.js'
+
+const fixturePath = 'test/fixtures/deploy.json'
+const fixture = JSON.parse(readFileSync(fixturePath, 'utf8')) as Record<string, unknown>
+const dir = mkdtempSync(join(tmpdir(), 'deploy-config-'))
+let counter = 0
+
+function load(overrides: Record<string, unknown>) {
+  const path = join(dir, `case-${counter++}.json`)
+  writeFileSync(path, JSON.stringify({ ...fixture, ...overrides }))
+  return loadConfig(path)
+}
+
+const withLimits = (limits: Record<string, unknown>) => ({
+  limits: { ...(fixture.limits as object), ...limits },
+})
+
+describe('loadConfig', () => {
+  it('loads the fixture', () => {
+    expect(loadConfig(fixturePath).limits.redirectReservedConcurrency).toBeNull()
+  })
+
+  it('loads the example file', () => {
+    expect(() => loadConfig('config/deploy.example.json')).not.toThrow()
+  })
+
+  it('applies limit defaults', () => {
+    expect(load({ limits: {} }).limits).toEqual({
+      linksPerUserPerDay: 20,
+      redirectReservedConcurrency: null,
+      monthlyBudgetUsd: 30,
+      wafRateLimitPer5Min: 2000,
+    })
+  })
+
+  it('names the field path for a bad account id', () => {
+    expect(() => load({ expectedAccountId: '12345' })).toThrow(
+      'expectedAccountId: must be a 12-digit AWS account ID',
+    )
+  })
+
+  it('rejects unknown keys', () => {
+    expect(() => load({ foo: 1 })).toThrow()
+  })
+
+  it.each(['+04:00', 'Mars/Base'])('rejects time zone %s', (timeZone) => {
+    expect(() => load({ timeZone })).toThrow('timeZone')
+  })
+
+  it.each(['UTC', 'Asia/Kolkata', 'Europe/Kyiv'])('accepts time zone %s', (timeZone) => {
+    expect(load({ timeZone }).timeZone).toBe(timeZone)
+  })
+
+  it('validates redirectReservedConcurrency', () => {
+    expect(() => load(withLimits({ redirectReservedConcurrency: 0 }))).toThrow(
+      'limits.redirectReservedConcurrency',
+    )
+    expect(
+      load(withLimits({ redirectReservedConcurrency: 50 })).limits.redirectReservedConcurrency,
+    ).toBe(50)
+  })
+
+  it('rejects an uppercase domain', () => {
+    expect(() => load({ domain: 'Example.com' })).toThrow('domain')
+  })
+
+  it('points at the example file when the config is missing', () => {
+    expect(() => loadConfig(join(dir, 'missing.json'))).toThrow('config/deploy.example.json')
+  })
+})
+
+describe('configPath', () => {
+  it('honours SHORTLINKS_CONFIG', () => {
+    expect(configPath({ SHORTLINKS_CONFIG: 'x.json' })).toMatch(/\/x\.json$/)
+  })
+
+  it('defaults to config/deploy.json', () => {
+    expect(configPath({})).toMatch(/config\/deploy\.json$/)
+  })
+})
