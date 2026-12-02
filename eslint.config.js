@@ -2,7 +2,15 @@ import js from '@eslint/js'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['cdk.out*/**', 'node_modules/**', 'lib/cloudfront-functions/**', 'docs/**'] },
+  {
+    ignores: [
+      'cdk.out*/**',
+      'node_modules/**',
+      'lib/cloudfront-functions/**',
+      'site/**',
+      'docs/**',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
