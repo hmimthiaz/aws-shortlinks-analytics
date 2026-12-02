@@ -21,6 +21,8 @@ export function buildApp(config: DeployConfig, app: cdk.App = new cdk.App()): Sh
     stackName: names.appStack,
     env: { account: config.expectedAccountId, region: config.region },
     config,
+    certificate: edge.certificate,
+    webAclArn: edge.webAclArn,
   })
   cdk.Tags.of(app).add('project', 'aws-shortlinks-analytics')
   cdk.Tags.of(app).add('site', config.domain)

@@ -28,7 +28,7 @@ No IP addresses are stored. Only the referrer's domain is kept, never the full U
 ### Prerequisites
 
 - An AWS account that is **not** on the AWS Free Tier plan.
-- A domain whose Route 53 public hosted zone is in that account.
+- A domain whose Route 53 public hosted zone is in that account. The zone must have **no existing A or AAAA record at the apex** of the domain (CloudFormation cannot take over an existing record; delete it first). Other records, such as mail, are untouched.
 - Node.js 24 and pnpm.
 - An AWS CLI profile with admin rights (SSO works).
 
@@ -77,7 +77,31 @@ This checks the account first. Preview changes with `pnpm run diff`.
 
 ### What the deploy creates today
 
-A TLS certificate and WAF web ACL in `us-east-1`, and a monthly AWS Budgets alert emailed to `adminEmail`.
+A TLS certificate and WAF web ACL in `us-east-1`; a DynamoDB table (kept if the stack is deleted); a private S3 bucket for the website; the redirect Lambda; a CloudFront distribution for your domain with DNS records; a monthly AWS Budgets alert.
+
+### Website
+
+The public pages live in `site/` (`index.html`, `404.html`, `link-disabled.html`, `link-removed.html`, `assets/`). `{{SITE_NAME}}` in them becomes your domain. Edit them and run `pnpm run deploy`; the deploy uploads them and clears the CloudFront cache. They are served at `/` and `/site/...`; every other path is a short link.
+
+### Flat-rate CloudFront plan
+
+After the first deploy, open CloudFront in the console, select the distribution for your domain, and subscribe it to the **Pro** plan ($15/month, no overage charges). Without it the stack still works on pay-as-you-go pricing (CloudFront requests, WAF and the referrer function are then billed per use). The stack uses only AWS-managed cache and origin request policies because the Pro plan does not allow custom ones; keep it that way.
+
+### Check redirects
+
+```sh
+pnpm run link:put smoke1 https://example.org   # use a new code each time: codes are never reused
+curl -sI https://example.com/smoke1     # HTTP/2 302, location: https://example.org/
+curl -sI https://example.com/SMOKE1     # same: codes are case-insensitive
+curl -sI https://example.com/nope123    # HTTP/2 404
+curl -sI https://example.com/           # HTTP/2 200 (landing page)
+```
+
+Redirects are cached for up to 60 seconds, so a disabled link can keep working for up to a minute.
+
+### Remove
+
+While the distribution is on a flat-rate plan its web ACL cannot be removed or replaced, so never rename it. To tear down: cancel the plan in the CloudFront console and wait for it to end, then delete the app and edge stacks in CloudFormation. The DynamoDB table is kept on delete; remove it by hand if you no longer need the links.
 
 ## License
 
