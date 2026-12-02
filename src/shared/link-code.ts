@@ -33,7 +33,7 @@ export const RESERVED_CODES: ReadonlySet<string> = new Set([
   'www',
 ])
 
-const CODE_PATTERN = /^[a-z0-9]+([-_][a-z0-9]+)*$/
+export const CODE_PATTERN = /^[a-z0-9]+([-_][a-z0-9]+)*$/
 
 export const generateCode: () => string = customAlphabet(CODE_ALPHABET, GENERATED_CODE_LENGTH)
 

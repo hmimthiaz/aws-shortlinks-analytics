@@ -12,12 +12,13 @@ domain. [dxb.io](https://dxb.io) runs on it.
 - No visitor IP addresses stored.
 - Click logs: requests to your domain land in S3 as Parquet, usually within 15–30 minutes, queryable with Athena.
 - Email alarms when the WAF blocks a flood or the redirect Lambda is throttled.
+- Daily click stats per link (clicks, bots and previews, top countries, referrer domains and devices), counted from the click logs four times a day into DynamoDB.
 
 ## Planned
 
 - Sign in with Google; only invited users can create links.
 - An admin site for managing links.
-- Per-link click stats counted from the click logs (Step Functions, Athena).
+- A dashboard showing each link's daily stats.
 - Links checked against Google Safe Browsing.
 - Report and contact forms.
 
@@ -25,7 +26,7 @@ domain. [dxb.io](https://dxb.io) runs on it.
 
 The CloudFront flat-rate plan caps CloudFront and WAF costs. Lambda and DynamoDB still bill per
 request. The budget only sends alerts; it does not stop spending. Reserved concurrency caps Lambda
-once you set it (see `limits.redirectReservedConcurrency`). Click logs add Firehose (per GB ingested and converted), S3 storage and the Athena queries you run; CloudWatch Logs ingestion of the access logs is included in the flat-rate plan (about $0.50/GB without it).
+once you set it (see `limits.redirectReservedConcurrency`). Click logs add Firehose (per GB ingested and converted), S3 storage and the Athena queries you run; CloudWatch Logs ingestion of the access logs is included in the flat-rate plan (about $0.50/GB without it). Stats add Athena ($5 per TB scanned, at least 10 MB per query, a few queries a day), Step Functions and Lambda, usually cents a month.
 
 ## Stack
 
@@ -90,7 +91,7 @@ This checks the account first. Preview changes with `pnpm run diff`.
 
 ### What the deploy creates today
 
-A TLS certificate and WAF web ACL in `us-east-1`; a DynamoDB table (kept if the stack is deleted); a private S3 bucket for the website; the redirect Lambda; a CloudFront distribution for your domain with DNS records; a monthly AWS Budgets alert; a third stack in `us-east-1` that sends CloudFront access logs to a one-day log group and on to a Firehose stream, which writes Parquet files to a private S3 bucket (kept if the stack is deleted) with a Glue table for Athena.
+A TLS certificate and WAF web ACL in `us-east-1`; a DynamoDB table (kept if the stack is deleted); a private S3 bucket for the website; the redirect Lambda; a CloudFront distribution for your domain with DNS records; a monthly AWS Budgets alert; a third stack in `us-east-1` that sends CloudFront access logs to a one-day log group and on to a Firehose stream, which writes Parquet files to a private S3 bucket (kept if the stack is deleted) with a Glue table for Athena; a stats state machine with two schedules, two Lambdas, a DynamoDB table for daily totals, an Athena workgroup and a query results bucket (results deleted after 7 days).
 
 ### Website
 
@@ -140,20 +141,45 @@ ORDER BY ts_ms DESC
 LIMIT 20;
 ```
 
-Athena needs a query result location: set one for the primary workgroup in the Athena console before your first query.
+Athena needs a query result location: pick the workgroup `shortlinks-<slug>-stats` in the Athena console (it has one; each query may scan at most 1 GB), or set one for the primary workgroup.
+
+### Click stats
+
+The state machine `shortlinks-<slug>-stats` counts clicks from the click logs with Athena (workgroup `shortlinks-<slug>-stats`) and writes one totals item per link per day to its own DynamoDB table `shortlinks-<slug>-stats` (separate from the link table). EventBridge Scheduler starts it in your `timeZone`:
+
+| Time | Run | Counts |
+| --- | --- | --- |
+| 02:15 | full | yesterday and the day before (late log records are picked up here) |
+| 08:15, 14:15, 20:15 | short | today so far |
+
+What counts: requests that got a `302`. A `GET` from a browser is a click. A `HEAD` request, or a user agent that looks like a bot, link preview or HTTP library (search engines, LinkedIn, Slack, WhatsApp, X, Facebook, Telegram, Discord, Skype, Apple, curl, wget, python-requests, headless browsers), is counted separately as bots/previews. Each request is counted once (by CloudFront request id), on the day of its timestamp in your time zone. Countries, referrers and devices break down clicks only.
+
+Totals item: `pk = LINK#<code>`, `sk = DAY#<YYYY-MM-DD>`, with `clicks`, `bots`, `countries`, `referrers` (referrer domain, `-` for none) and `devices` (`mobile`, `tablet`, `desktop`, `other`); each map keeps the top 20 and adds the rest into `other`. Every run recounts its days from the raw logs and overwrites their items, so a failed short run is fixed by the next run; a failed 02:15 run needs the manual recount below. Records that arrive more than about 6 hours after a day ends are not counted.
+
+Recount one day by hand (dates up to today; logs are kept 13 months). Start a recount only when no other stats run is in progress (`aws stepfunctions list-executions --status-filter RUNNING ...`): an older run finishing later can overwrite newer totals. After a failed-run email from the 02:15 run, recount both of its days (yesterday and the day before) this way:
+
+```sh
+aws stepfunctions start-execution --profile <profile> --region <region> \
+  --state-machine-arn arn:aws:states:<region>:<account>:stateMachine:shortlinks-<slug>-stats \
+  --input '{"mode":"full","date":"2026-12-01"}'
+```
+
+Each Athena query may scan at most 1 GB (the workgroup enforces it); query results are deleted after 7 days. A failed run, or a day with no successful run, emails `adminEmail`.
 
 ### Alarms and investigating abuse
 
-Two alarms email `adminEmail` through SNS. Confirm the two AWS subscription emails after the first deploy.
+Four alarms email `adminEmail` through SNS. Confirm the two AWS subscription emails after the first deploy.
 
 - WAF blocked requests of 1000 or more in 5 minutes (topic `shortlinks-<slug>-edge-alerts`, `us-east-1`).
 - Redirect Lambda throttles of 10 or more in 5 minutes (topic `shortlinks-<slug>-alerts`).
+- A stats run that fails (alarm `shortlinks-<slug>-stats-failed`, topic `shortlinks-<slug>-alerts`).
+- No successful stats run in a day, for example a schedule that stopped (alarm `shortlinks-<slug>-stats-stalled`, same topic).
 
 To see who is behind an attack, turn on logging for the web ACL `shortlinks-<slug>-redirect-acl` in the WAF console (it records client IPs). Investigate, then turn it off and delete the logs. Never rename or replace the web ACL.
 
 ### Remove
 
-While the distribution is on a flat-rate plan its web ACL cannot be removed or replaced, so never rename it. To tear down: cancel the plan in the CloudFront console and wait for it to end, then delete the logs, app and edge stacks in CloudFormation, in that order. The DynamoDB table is kept on delete; remove it by hand if you no longer need the links. The click log bucket is kept too; empty and delete it by hand if you no longer need the logs.
+While the distribution is on a flat-rate plan its web ACL cannot be removed or replaced, so never rename it. To tear down: cancel the plan in the CloudFront console and wait for it to end, then delete the logs, app and edge stacks in CloudFormation, in that order. The DynamoDB table is kept on delete; remove it by hand if you no longer need the links. The click log bucket is kept too; empty and delete it by hand if you no longer need the logs. The daily totals table `shortlinks-<slug>-stats` is also kept on delete; remove it by hand if you no longer need the stats. The Athena query results bucket and stats workgroup are deleted with the app stack.
 
 ## License
 

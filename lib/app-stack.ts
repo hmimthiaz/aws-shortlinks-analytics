@@ -14,6 +14,9 @@ import { siteNames } from './naming.js'
 import { RedirectDistribution } from './redirect-distribution.js'
 import { RedirectFunction } from './redirect-function.js'
 import { SiteBucket } from './site-bucket.js'
+import { StatsFunctions } from './stats-functions.js'
+import { StatsPipeline } from './stats-pipeline.js'
+import { StatsStore } from './stats-store.js'
 
 const THROTTLES_THRESHOLD = 10
 
@@ -31,6 +34,9 @@ export class AppStack extends cdk.Stack {
   readonly accessLogs: AccessLogStore
   readonly accessLogStream: AccessLogStream
   readonly alerts: sns.Topic
+  readonly statsStore: StatsStore
+  readonly statsFunctions: StatsFunctions
+  readonly stats: StatsPipeline
 
   constructor(scope: Construct, id: string, props: AppStackProps) {
     super(scope, id, { ...props, crossRegionReferences: true })
@@ -78,6 +84,18 @@ export class AppStack extends cdk.Stack {
       comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     }).addAlarmAction(new actions.SnsAction(this.alerts))
+    this.statsStore = new StatsStore(this, 'StatsStore', { config })
+    this.statsFunctions = new StatsFunctions(this, 'StatsFunctions', {
+      config,
+      store: this.statsStore,
+    })
+    this.stats = new StatsPipeline(this, 'Stats', {
+      config,
+      store: this.statsStore,
+      functions: this.statsFunctions,
+      accessLogs: this.accessLogs,
+      alerts: this.alerts,
+    })
     new cdk.CfnOutput(this, 'DistributionDomainName', {
       value: this.cdn.distribution.distributionDomainName,
     })

@@ -23,6 +23,15 @@ export interface SiteNames {
   accessLogSubscription: string
   glueDatabase: string
   accessLogTable: string
+  statsTable: string
+  statsWorkgroup: string
+  statsStateMachine: string
+  statsPlanFunction: string
+  statsWriteFunction: string
+  statsFullSchedule: string
+  statsShortSchedule: string
+  statsFailedAlarm: string
+  statsStalledAlarm: string
   accessLogGroup: string
 }
 
@@ -49,6 +58,15 @@ export function siteNames(domain: string): SiteNames {
     accessLogSubscription: `${prefix}-to-firehose`,
     glueDatabase: `shortlinks_${siteSlug(domain).replace(/-/g, '_')}`,
     accessLogTable: 'redirect_access',
+    statsTable: `${prefix}-stats`,
+    statsWorkgroup: `${prefix}-stats`,
+    statsStateMachine: `${prefix}-stats`,
+    statsPlanFunction: `${prefix}-stats-plan`,
+    statsWriteFunction: `${prefix}-stats-write`,
+    statsFullSchedule: `${prefix}-stats-full`,
+    statsShortSchedule: `${prefix}-stats-short`,
+    statsFailedAlarm: `${prefix}-stats-failed`,
+    statsStalledAlarm: `${prefix}-stats-stalled`,
   }
   const tooLong = Object.values(names).filter((n) => n.length > 64)
   if (tooLong.length > 0) {
