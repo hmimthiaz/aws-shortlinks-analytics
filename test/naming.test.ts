@@ -32,6 +32,15 @@ describe('siteNames', () => {
       accessLogSubscription: 'shortlinks-example-com-to-firehose',
       glueDatabase: 'shortlinks_example_com',
       accessLogTable: 'redirect_access',
+      statsTable: 'shortlinks-example-com-stats',
+      statsWorkgroup: 'shortlinks-example-com-stats',
+      statsStateMachine: 'shortlinks-example-com-stats',
+      statsPlanFunction: 'shortlinks-example-com-stats-plan',
+      statsWriteFunction: 'shortlinks-example-com-stats-write',
+      statsFullSchedule: 'shortlinks-example-com-stats-full',
+      statsShortSchedule: 'shortlinks-example-com-stats-short',
+      statsFailedAlarm: 'shortlinks-example-com-stats-failed',
+      statsStalledAlarm: 'shortlinks-example-com-stats-stalled',
       accessLogGroup: '/aws/vendedlogs/shortlinks-example-com/redirect-access',
     })
   })
@@ -42,6 +51,27 @@ describe('siteNames', () => {
 
   it('accepts the longest domain that fits', () => {
     expect(() => siteNames('a'.repeat(35) + '.com')).not.toThrow()
+  })
+
+  it('keeps every stats name within 64 characters for the longest domain', () => {
+    const names = siteNames('a'.repeat(35) + '.com')
+    const statsNames = [
+      names.statsTable,
+      names.statsWorkgroup,
+      names.statsStateMachine,
+      names.statsPlanFunction,
+      names.statsWriteFunction,
+      names.statsFullSchedule,
+      names.statsShortSchedule,
+      names.statsFailedAlarm,
+      names.statsStalledAlarm,
+    ]
+    for (const name of statsNames) {
+      expect(name.length).toBeLessThanOrEqual(64)
+    }
+    expect(names.statsTable.length).toBe(56)
+    expect(names.statsFailedAlarm.length).toBe(63)
+    expect(names.statsStalledAlarm.length).toBe(64)
   })
 
   it('keeps delivery source and destination names within 60 characters', () => {

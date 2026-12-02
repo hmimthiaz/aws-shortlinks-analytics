@@ -32,12 +32,68 @@ function synth(monthlyBudgetUsd?: number): Template {
 }
 
 describe('AppStack', () => {
-  it('contains one budget and one table', () => {
+  it('contains one budget and two tables', () => {
     const template = synth()
     const budgets = template.findResources('AWS::Budgets::Budget') as Record<string, unknown>
     const tables = template.findResources('AWS::DynamoDB::Table') as Record<string, unknown>
     expect(Object.keys(budgets)).toHaveLength(1)
-    expect(Object.keys(tables)).toHaveLength(1)
+    expect(Object.keys(tables)).toHaveLength(2)
+  })
+
+  it('contains the stats pipeline', () => {
+    const template = synth()
+    template.resourceCountIs('AWS::StepFunctions::StateMachine', 1)
+    template.resourceCountIs('AWS::Athena::WorkGroup', 1)
+    template.resourceCountIs('AWS::Scheduler::Schedule', 2)
+    const tables = Object.entries(
+      template.findResources('AWS::DynamoDB::Table') as Record<
+        string,
+        { Properties: { TableName: string } }
+      >,
+    )
+    expect(tables[0]?.[1].Properties.TableName).toBe('shortlinks-example-com-data')
+    expect(tables[1]?.[1].Properties.TableName).toBe('shortlinks-example-com-stats')
+  })
+
+  it('sends both stats alarms to the alerts topic', () => {
+    const template = synth()
+    const topics = template.findResources('AWS::SNS::Topic', {
+      Properties: { TopicName: 'shortlinks-example-com-alerts' },
+    })
+    const topicId = Object.keys(topics)[0]
+    for (const name of ['stats-failed', 'stats-stalled']) {
+      template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+        AlarmName: `shortlinks-example-com-${name}`,
+        AlarmActions: [{ Ref: topicId }],
+      })
+    }
+  })
+
+  it('keeps links out of reach of the stats write role', () => {
+    const template = synth()
+    const tables = template.findResources('AWS::DynamoDB::Table') as Record<
+      string,
+      { Properties: { TableName: string } }
+    >
+    const idOf = (name: string) =>
+      Object.keys(tables).find((id) => tables[id]?.Properties.TableName === name) as string
+    const linkId = idOf('shortlinks-example-com-data')
+    const statsId = idOf('shortlinks-example-com-stats')
+    const fns = template.findResources('AWS::Lambda::Function', {
+      Properties: { FunctionName: 'shortlinks-example-com-stats-write' },
+    }) as Record<string, { Properties: { Role: { 'Fn::GetAtt': string[] } } }>
+    const roleId = Object.values(fns)[0]?.Properties.Role['Fn::GetAtt'][0]
+    const docs = Object.values(
+      template.findResources('AWS::IAM::Policy') as Record<
+        string,
+        { Properties: { Roles: Array<{ Ref: string }>; PolicyDocument: unknown } }
+      >,
+    )
+      .filter((p) => p.Properties.Roles.some((r) => r.Ref === roleId))
+      .map((p) => JSON.stringify(p.Properties.PolicyDocument))
+    expect(docs.length).toBeGreaterThan(0)
+    for (const doc of docs) expect(doc).not.toContain(linkId)
+    expect(docs.some((doc) => doc.includes(statsId))).toBe(true)
   })
 
   it('contains the access log stream and Glue table', () => {

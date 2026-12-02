@@ -166,6 +166,9 @@ importers:
 
   .:
     dependencies:
+      '@aws-sdk/client-athena':
+        specifier: ^3.1182.0
+        version: 3.1182.0
       '@aws-sdk/client-dynamodb':
         specifier: ^3.1182.0
         version: 3.1182.0
@@ -242,6 +245,10 @@ packages:
 
   '@aws-sdk/checksums@3.1002.7':
     resolution: {integrity: sha512-J2L1/AdkQOyAEt440r+U4vdh3UcyDk+ybwGd0hWLTNCbS+t2TykGcp3/tNK2H8zHjIzsrsF2B/5YiGCt5tl5yA==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/client-athena@3.1182.0':
+    resolution: {integrity: sha512-j1ilotJ3Wot8PBqZVjZSCHHm6iRr/Z286KM7Ge4iS/O/agBtqNHq3bOl2rYgXSlZRz+Y6v6TCkB+r8LN3FsRNQ==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-dynamodb@3.1182.0':
@@ -1401,6 +1408,17 @@ snapshots:
       '@aws-sdk/core': 3.981.2
       '@aws-sdk/types': 3.975.1
       '@smithy/core': 3.41.1
+      '@smithy/types': 4.20.0
+      tslib: 2.9.1
+
+  '@aws-sdk/client-athena@3.1182.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.2
+      '@aws-sdk/credential-provider-node': 3.972.100
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.41.1
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
       '@smithy/types': 4.20.0
       tslib: 2.9.1
 
