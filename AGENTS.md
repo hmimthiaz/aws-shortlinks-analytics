@@ -13,3 +13,9 @@ Step Functions, Athena). Open source (MIT).
 - Free tools only; no paid auth services.
 - Days and schedules use one configured time zone (IANA name, default `Asia/Dubai`).
 - No IP addresses stored; referrer domain only.
+
+## Commands
+
+- `pnpm run gate`: typecheck, lint, tests and a synth with `test/fixtures/deploy.json`. Run before finishing.
+- Agents never run `pnpm run deploy`, `pnpm run diff`, `pnpm run bootstrap` or any AWS write; deployers do.
+- Physical names come from `lib/naming.ts`; config shape from `config/schema.ts`.

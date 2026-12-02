@@ -1,13 +1,15 @@
 {
   "awsProfile": "your-aws-profile",
   "expectedAccountId": "123456789012",
-  "region": "your-aws-region",
+  "region": "eu-west-1",
   "domain": "example.com",
+  "hostedZoneId": "Z0123456789EXAMPLE",
   "adminEmail": "you@example.com",
   "timeZone": "Asia/Dubai",
   "limits": {
     "linksPerUserPerDay": 20,
     "redirectReservedConcurrency": null,
-    "monthlyBudgetUsd": 30
+    "monthlyBudgetUsd": 30,
+    "wafRateLimitPer5Min": 2000
   }
 }

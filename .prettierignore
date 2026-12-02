@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+cdk.out*
+docs/superpowers
+docs/personal
+.claude
+.idea
+*.md
+LICENSE
