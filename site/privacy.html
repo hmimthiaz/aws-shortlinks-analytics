@@ -25,10 +25,12 @@
 
       <h2>People who sign in</h2>
       <p>
-        Signing in is currently open to only the administrator, who signs in with Google through
-        Amazon Cognito. We keep the email address and Google account ID from that sign-in, and the
-        links they create. The sign-in pages use cookies that are strictly necessary to keep you
-        signed in.
+        Anyone with a Google account can sign in with Google through Amazon Cognito, but only
+        approved accounts can use the admin site; everyone else sees "Not approved yet". For every
+        account that signs in, approved or not, we keep the email address and Google account ID from
+        that sign-in, and for approved accounts the links they create. To have an unapproved sign-in
+        deleted, email <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>. The sign-in pages
+        use cookies that are strictly necessary to keep you signed in.
       </p>
 
       <h2>Visitors</h2>
