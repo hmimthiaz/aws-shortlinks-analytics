@@ -21,6 +21,18 @@ describe('siteNames', () => {
       siteIndexFunction: 'shortlinks-example-com-site-index',
       webAcl: 'shortlinks-example-com-redirect-acl',
       budget: 'shortlinks-example-com-monthly',
+      edgeAlertsTopic: 'shortlinks-example-com-edge-alerts',
+      alertsTopic: 'shortlinks-example-com-alerts',
+      wafBlockedAlarm: 'shortlinks-example-com-waf-blocked',
+      throttlesAlarm: 'shortlinks-example-com-throttles',
+      logsStack: 'shortlinks-example-com-logs',
+      accessLogStream: 'shortlinks-example-com-access-logs',
+      accessLogSource: 'shortlinks-example-com-log-src',
+      accessLogDestination: 'shortlinks-example-com-log-dst',
+      accessLogSubscription: 'shortlinks-example-com-to-firehose',
+      glueDatabase: 'shortlinks_example_com',
+      accessLogTable: 'redirect_access',
+      accessLogGroup: '/aws/vendedlogs/shortlinks-example-com/redirect-access',
     })
   })
 
@@ -30,5 +42,16 @@ describe('siteNames', () => {
 
   it('accepts the longest domain that fits', () => {
     expect(() => siteNames('a'.repeat(35) + '.com')).not.toThrow()
+  })
+
+  it('keeps delivery source and destination names within 60 characters', () => {
+    const names = siteNames('a'.repeat(35) + '.com')
+    expect(names.accessLogSource.length).toBeLessThanOrEqual(60)
+    expect(names.accessLogDestination.length).toBeLessThanOrEqual(60)
+  })
+
+  it('does not length-check the access log group', () => {
+    const names = siteNames('a'.repeat(35) + '.com')
+    expect(names.accessLogGroup.length).toBeGreaterThan(64)
   })
 })

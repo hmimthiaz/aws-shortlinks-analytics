@@ -40,6 +40,12 @@ describe('AppStack', () => {
     expect(Object.keys(tables)).toHaveLength(1)
   })
 
+  it('contains the access log stream and Glue table', () => {
+    const template = synth()
+    template.resourceCountIs('AWS::KinesisFirehose::DeliveryStream', 1)
+    template.resourceCountIs('AWS::Glue::Table', 1)
+  })
+
   it('defines the single-table data store', () => {
     const template = synth()
     template.hasResourceProperties('AWS::DynamoDB::Table', {
@@ -102,6 +108,26 @@ describe('AppStack', () => {
   it('uses the configured monthly limit', () => {
     synth(55).hasResourceProperties('AWS::Budgets::Budget', {
       Budget: { BudgetLimit: { Amount: 55 } },
+    })
+  })
+
+  it('emails the admin through an alerts topic', () => {
+    const template = synth()
+    template.hasResourceProperties('AWS::SNS::Topic', {
+      TopicName: 'shortlinks-example-com-alerts',
+    })
+    template.hasResourceProperties('AWS::SNS::Subscription', {
+      Protocol: 'email',
+      Endpoint: 'ops@example.com',
+    })
+  })
+
+  it('alarms on redirect Lambda throttles', () => {
+    synth().hasResourceProperties('AWS::CloudWatch::Alarm', {
+      AlarmName: 'shortlinks-example-com-throttles',
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Throttles',
+      Threshold: 10,
     })
   })
 })

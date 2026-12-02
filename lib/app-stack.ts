@@ -1,13 +1,21 @@
 import * as cdk from 'aws-cdk-lib'
 import type * as acm from 'aws-cdk-lib/aws-certificatemanager'
 import * as budgets from 'aws-cdk-lib/aws-budgets'
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch'
+import * as actions from 'aws-cdk-lib/aws-cloudwatch-actions'
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
+import * as sns from 'aws-cdk-lib/aws-sns'
+import * as subs from 'aws-cdk-lib/aws-sns-subscriptions'
 import type { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
+import { AccessLogStore } from './access-log-store.js'
+import { AccessLogStream } from './access-log-stream.js'
 import { siteNames } from './naming.js'
 import { RedirectDistribution } from './redirect-distribution.js'
 import { RedirectFunction } from './redirect-function.js'
 import { SiteBucket } from './site-bucket.js'
+
+const THROTTLES_THRESHOLD = 10
 
 export interface AppStackProps extends cdk.StackProps {
   config: DeployConfig
@@ -20,6 +28,9 @@ export class AppStack extends cdk.Stack {
   readonly site: SiteBucket
   readonly redirect: RedirectFunction
   readonly cdn: RedirectDistribution
+  readonly accessLogs: AccessLogStore
+  readonly accessLogStream: AccessLogStream
+  readonly alerts: sns.Topic
 
   constructor(scope: Construct, id: string, props: AppStackProps) {
     super(scope, id, { ...props, crossRegionReferences: true })
@@ -47,6 +58,26 @@ export class AppStack extends cdk.Stack {
       certificate,
       webAclArn,
     })
+    this.accessLogs = new AccessLogStore(this, 'AccessLogs', { config })
+    this.accessLogStream = new AccessLogStream(this, 'AccessLogStream', {
+      config,
+      store: this.accessLogs,
+    })
+
+    const names = siteNames(config.domain)
+    this.alerts = new sns.Topic(this, 'Alerts', { topicName: names.alertsTopic })
+    this.alerts.addSubscription(new subs.EmailSubscription(config.adminEmail))
+    new cloudwatch.Alarm(this, 'ThrottlesAlarm', {
+      alarmName: names.throttlesAlarm,
+      metric: this.redirect.fn.metricThrottles({
+        statistic: 'Sum',
+        period: cdk.Duration.minutes(5),
+      }),
+      threshold: THROTTLES_THRESHOLD,
+      evaluationPeriods: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(new actions.SnsAction(this.alerts))
     new cdk.CfnOutput(this, 'DistributionDomainName', {
       value: this.cdn.distribution.distributionDomainName,
     })

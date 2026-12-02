@@ -1,10 +1,16 @@
 import * as cdk from 'aws-cdk-lib'
 import * as acm from 'aws-cdk-lib/aws-certificatemanager'
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch'
+import * as actions from 'aws-cdk-lib/aws-cloudwatch-actions'
 import * as route53 from 'aws-cdk-lib/aws-route53'
+import * as sns from 'aws-cdk-lib/aws-sns'
+import * as subs from 'aws-cdk-lib/aws-sns-subscriptions'
 import * as wafv2 from 'aws-cdk-lib/aws-wafv2'
 import type { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { siteNames } from './naming.js'
+
+const WAF_BLOCKED_THRESHOLD = 1000
 
 export interface EdgeStackProps extends cdk.StackProps {
   config: DeployConfig
@@ -58,5 +64,23 @@ export class EdgeStack extends cdk.Stack {
       ],
     })
     this.webAclArn = acl.attrArn
+
+    const names = siteNames(config.domain)
+    const topic = new sns.Topic(this, 'EdgeAlerts', { topicName: names.edgeAlertsTopic })
+    topic.addSubscription(new subs.EmailSubscription(config.adminEmail))
+    new cloudwatch.Alarm(this, 'WafBlockedAlarm', {
+      alarmName: names.wafBlockedAlarm,
+      metric: new cloudwatch.Metric({
+        namespace: 'AWS/WAFV2',
+        metricName: 'BlockedRequests',
+        dimensionsMap: { WebACL: names.webAcl, Rule: 'ALL' },
+        statistic: 'Sum',
+        period: cdk.Duration.minutes(5),
+      }),
+      threshold: WAF_BLOCKED_THRESHOLD,
+      evaluationPeriods: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(new actions.SnsAction(topic))
   }
 }
