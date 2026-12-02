@@ -60,7 +60,8 @@ cp config/deploy.example.json config/deploy.json
 | `region` | Region for everything except CloudFront's certificate, WAF and log delivery, which are always in `us-east-1`. |
 | `domain` | Your domain, for example `example.com`. |
 | `hostedZoneId` | Route 53 hosted zone ID (Route 53 > Hosted zones). |
-| `adminEmail` | Receives alerts. Its Google account, pinned by `adminGoogleSub`, is the only one allowed into the admin site. |
+| `adminEmail` | Its Google account, pinned by `adminGoogleSub`, is the only one allowed into the admin site. Receives alerts unless `alertEmail` is set. |
+| `alertEmail` | Optional. Receives the alarm and budget emails; defaults to `adminEmail`. Changing it needs a deploy and a new SNS subscription confirmation. |
 | `timeZone` | IANA name. Days and schedules use it. Pick it before the first deploy; changing it later splits daily stats. |
 | `adminGoogleSub` | Optional. Your Google account ID (digits). `null` (the example's value) or left out means not set; the admin page shows it after you sign in, or get it first from Google's OAuth Playground. Until it is set, nobody can use the admin site. |
 | `subdomains.admin` | Optional, default `admin`. The admin site lives at `<subdomains.admin>.<domain>`. |
@@ -188,11 +189,11 @@ aws stepfunctions start-execution --profile <profile> --region <region> \
   --input '{"mode":"full","date":"2026-12-01"}'
 ```
 
-Each Athena query may scan at most 1 GB (the workgroup enforces it); query results are deleted after 7 days. A failed run, or a day with no successful run, emails `adminEmail`.
+Each Athena query may scan at most 1 GB (the workgroup enforces it); query results are deleted after 7 days. A failed run, or a day with no successful run, emails `alertEmail` (default `adminEmail`).
 
 ### Alarms and investigating abuse
 
-Four alarms email `adminEmail` through SNS. Confirm the two AWS subscription emails after the first deploy.
+Four alarms email `alertEmail` (default `adminEmail`) through SNS. Confirm the two AWS subscription emails after the first deploy.
 
 - WAF blocked requests of 1000 or more in 5 minutes (topic `shortlinks-<slug>-edge-alerts`, `us-east-1`).
 - Redirect Lambda throttles of 10 or more in 5 minutes (topic `shortlinks-<slug>-alerts`).

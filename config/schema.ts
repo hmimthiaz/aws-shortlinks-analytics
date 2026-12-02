@@ -31,6 +31,11 @@ export const deployConfigSchema = z.strictObject({
     .string()
     .regex(/^Z[A-Z0-9]{1,31}$/, 'must be a Route 53 hosted zone ID such as Z0123456789EXAMPLE'),
   adminEmail: z.email(),
+  alertEmail: z
+    .email()
+    .nullable()
+    .optional()
+    .transform((v) => v ?? undefined),
   timeZone: z.string().refine(isTimeZone, 'must be an IANA time zone such as Asia/Dubai'),
   adminGoogleSub: z
     .string()
@@ -54,3 +59,7 @@ export const deployConfigSchema = z.strictObject({
 })
 
 export type DeployConfig = z.infer<typeof deployConfigSchema>
+
+export function alertEmail(config: DeployConfig): string {
+  return config.alertEmail ?? config.adminEmail
+}

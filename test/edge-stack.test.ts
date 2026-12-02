@@ -96,6 +96,17 @@ describe('EdgeStack', () => {
     })
   })
 
+  it('sends edge alerts to alertEmail when it is set', () => {
+    const custom = { ...config, alertEmail: 'alerts@example.com' }
+    const edge = new EdgeStack(testApp(), 'Edge', {
+      config: custom,
+      env: { account: '111111111111', region: 'us-east-1' },
+    })
+    Template.fromStack(edge).hasResourceProperties('AWS::SNS::Subscription', {
+      Endpoint: 'alerts@example.com',
+    })
+  })
+
   it('alarms when the WAF blocks a flood', () => {
     template.hasResourceProperties('AWS::CloudWatch::Alarm', {
       AlarmName: 'shortlinks-example-com-waf-blocked',

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { configPath, loadConfig } from '../config/load.js'
+import { alertEmail } from '../config/schema.js'
 
 const fixturePath = 'test/fixtures/deploy.json'
 const fixture = JSON.parse(readFileSync(fixturePath, 'utf8')) as Record<string, unknown>
@@ -44,6 +45,16 @@ describe('loadConfig', () => {
   it('treats a null adminGoogleSub as unset', () => {
     expect(load({ adminGoogleSub: null }).adminGoogleSub).toBeUndefined()
     expect(loadConfig('config/deploy.example.json').adminGoogleSub).toBeUndefined()
+  })
+
+  it('sends alerts to adminEmail unless alertEmail is set', () => {
+    expect(alertEmail(loadConfig(fixturePath))).toBe('ops@example.com')
+    expect(alertEmail(load({ alertEmail: null }))).toBe('ops@example.com')
+    expect(alertEmail(load({ alertEmail: 'alerts@example.com' }))).toBe('alerts@example.com')
+  })
+
+  it('rejects an alertEmail that is not an email', () => {
+    expect(() => load({ alertEmail: 'not-an-email' })).toThrow('alertEmail')
   })
 
   it('accepts a Google account id', () => {

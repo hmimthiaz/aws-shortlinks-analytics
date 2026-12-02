@@ -7,7 +7,7 @@ import * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
 import * as sns from 'aws-cdk-lib/aws-sns'
 import * as subs from 'aws-cdk-lib/aws-sns-subscriptions'
 import type { Construct } from 'constructs'
-import type { DeployConfig } from '../config/schema.js'
+import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { AccessLogStore } from './access-log-store.js'
 import { AccessLogStream } from './access-log-stream.js'
 import { siteNames } from './naming.js'
@@ -72,7 +72,7 @@ export class AppStack extends cdk.Stack {
 
     const names = siteNames(config.domain)
     this.alerts = new sns.Topic(this, 'Alerts', { topicName: names.alertsTopic })
-    this.alerts.addSubscription(new subs.EmailSubscription(config.adminEmail))
+    this.alerts.addSubscription(new subs.EmailSubscription(alertEmail(config)))
     new cloudwatch.Alarm(this, 'ThrottlesAlarm', {
       alarmName: names.throttlesAlarm,
       metric: this.redirect.fn.metricThrottles({
@@ -100,7 +100,7 @@ export class AppStack extends cdk.Stack {
       value: this.cdn.distribution.distributionDomainName,
     })
 
-    const subscribers = [{ subscriptionType: 'EMAIL', address: config.adminEmail }]
+    const subscribers = [{ subscriptionType: 'EMAIL', address: alertEmail(config) }]
     new budgets.CfnBudget(this, 'MonthlyBudget', {
       budget: {
         budgetName: siteNames(config.domain).budget,

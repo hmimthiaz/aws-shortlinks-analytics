@@ -7,7 +7,7 @@ import * as sns from 'aws-cdk-lib/aws-sns'
 import * as subs from 'aws-cdk-lib/aws-sns-subscriptions'
 import * as wafv2 from 'aws-cdk-lib/aws-wafv2'
 import type { Construct } from 'constructs'
-import type { DeployConfig } from '../config/schema.js'
+import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { siteHosts, siteNames } from './naming.js'
 
 const WAF_BLOCKED_THRESHOLD = 1000
@@ -113,7 +113,7 @@ export class EdgeStack extends cdk.Stack {
     this.adminWebAclArn = adminAcl.attrArn
 
     const topic = new sns.Topic(this, 'EdgeAlerts', { topicName: names.edgeAlertsTopic })
-    topic.addSubscription(new subs.EmailSubscription(config.adminEmail))
+    topic.addSubscription(new subs.EmailSubscription(alertEmail(config)))
     new cloudwatch.Alarm(this, 'WafBlockedAlarm', {
       alarmName: names.wafBlockedAlarm,
       metric: new cloudwatch.Metric({
