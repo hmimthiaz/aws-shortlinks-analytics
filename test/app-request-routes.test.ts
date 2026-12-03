@@ -64,6 +64,7 @@ function setup(over: { invitesEnabled?: boolean } = {}) {
     get: vi.fn().mockResolvedValue(stored),
     put: vi.fn().mockResolvedValue(true),
     listByState: vi.fn().mockResolvedValue({ requests: [stored] }),
+    countByState: vi.fn().mockResolvedValue(0),
     getAddr: vi.fn().mockResolvedValue(undefined),
     approveItems: vi.fn().mockReturnValue(['a0', 'a1', 'a2', 'a3', 'a4']),
     rejectItems: vi.fn().mockReturnValue(['r0', 'r1']),
@@ -124,6 +125,7 @@ function setup(over: { invitesEnabled?: boolean } = {}) {
 interface Body {
   error?: string
   nextCursor?: string | null
+  counts?: unknown
   member?: unknown
   request?: unknown
 }
@@ -263,7 +265,7 @@ describe('GET /api/admin/requests', () => {
     const { requests, call } = setup()
     const res = await call('GET', '/api/admin/requests', { actor: admin() })
     expect(res.statusCode).toBe(200)
-    expect(requests.listByState).toHaveBeenCalledWith('pending', undefined)
+    expect(requests.listByState).toHaveBeenCalledWith('pending', undefined, {})
     expect(JSON.parse(res.body ?? '')).toEqual({
       items: [
         {
@@ -276,7 +278,28 @@ describe('GET /api/admin/requests', () => {
         },
       ],
       nextCursor: null,
+      counts: { pending: 0, rejected: 0 },
     })
+  })
+
+  it('searches with a normalised q and counts both states on the first batch', async () => {
+    const { requests, call } = setup()
+    requests.countByState.mockImplementation((state: string) =>
+      Promise.resolve(state === 'pending' ? 3 : 2),
+    )
+    const res = await call('GET', '/api/admin/requests', {
+      actor: admin(),
+      query: { q: '  Promo ' },
+    })
+    expect(requests.listByState).toHaveBeenCalledWith('pending', undefined, { q: 'promo' })
+    expect(parse(res).counts).toEqual({ pending: 3, rejected: 2 })
+  })
+
+  it('rejects a q that is too short', async () => {
+    const { call } = setup()
+    const res = await call('GET', '/api/admin/requests', { actor: admin(), query: { q: 'x' } })
+    expect(res.statusCode).toBe(400)
+    expect(code(res)).toBe('invalid_request')
   })
 
   it('passes a cursor for the same state and returns the next one', async () => {
@@ -287,8 +310,10 @@ describe('GET /api/admin/requests', () => {
       actor: admin(),
       query: { state: 'rejected', cursor: encodeIndexCursor(key) },
     })
-    expect(requests.listByState).toHaveBeenCalledWith('rejected', key)
+    expect(requests.listByState).toHaveBeenCalledWith('rejected', key, {})
     expect(parse(res).nextCursor).toBe(encodeIndexCursor(key))
+    expect(parse(res)).not.toHaveProperty('counts')
+    expect(requests.countByState).not.toHaveBeenCalled()
   })
 
   it.each<Record<string, string>>([

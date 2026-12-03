@@ -110,6 +110,32 @@ describe('request store', () => {
     expect(command.input.Limit).toBeGreaterThan(0)
   })
 
+  it('searches a state through the batch query with the name filter', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Items: [{ pk: 'a', ...request }] })
+    expect(await store.listByState('pending', undefined, { q: 'ab' })).toEqual({
+      requests: [request],
+    })
+    const command = send.mock.calls[0]![0] as QueryCommand
+    expect(command.input).toMatchObject({
+      FilterExpression: '(contains(#search, :q) OR contains(nameSearch, :q))',
+      ExpressionAttributeNames: { '#search': 'search' },
+      ExpressionAttributeValues: { ':pk': 'REQUESTS#pending', ':q': 'ab' },
+      Limit: 100,
+    })
+  })
+
+  it('counts a state', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Count: 4 })
+    expect(await store.countByState('rejected')).toBe(4)
+    const command = send.mock.calls[0]![0] as QueryCommand
+    expect(command.input).toMatchObject({
+      Select: 'COUNT',
+      ExpressionAttributeValues: { ':pk': 'REQUESTS#rejected' },
+    })
+  })
+
   it('reads an address item consistently', async () => {
     const { send, store } = setup()
     send.mockResolvedValueOnce({ Item: { pk: 'ADDR#d', sk: 'ADDR', memoryUntil: 5 } })

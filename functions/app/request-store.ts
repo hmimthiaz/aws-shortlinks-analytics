@@ -27,6 +27,7 @@ import {
   type MemberItem,
   type TransactItem,
 } from './member-store.js'
+import { countQuery, queryBatch, searchFilter, type BaseQuery } from './list-query.js'
 
 export interface RequestItem {
   googleSub: string
@@ -61,7 +62,9 @@ export interface RequestStore {
   listByState(
     state: RequestState,
     startKey?: IndexPageKey,
+    options?: { q?: string },
   ): Promise<{ requests: RequestItem[]; nextKey?: IndexPageKey }>
+  countByState(state: RequestState): Promise<number>
   getAddr(digest: string): Promise<AddrItem | undefined>
   // createdAt is the one the admin saw; a request replaced since then fails at index 0.
   // Index 4 marks the address as this member's; it fails if another member holds it.
@@ -112,7 +115,19 @@ function toAddr(item: Record<string, unknown>): AddrItem {
   return addr
 }
 
+const INDEX_KEY_NAMES = ['pk', 'sk', 'gsi1pk', 'gsi1sk']
+
 export function dynamoRequestStore(tableName: string, send: DocSend): RequestStore {
+  function stateQuery(state: RequestState): BaseQuery {
+    return {
+      TableName: tableName,
+      IndexName: INDEX_NAME,
+      KeyConditionExpression: 'gsi1pk = :pk',
+      ExpressionAttributeValues: { ':pk': requestIndexKey(state, '', '').gsi1pk },
+      ScanIndexForward: false,
+    }
+  }
+
   return {
     async get(googleSub) {
       const out = await send(
@@ -143,20 +158,33 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
       }
     },
 
-    async listByState(state, startKey) {
+    async listByState(state, startKey, options) {
+      if (options) {
+        const { items, nextKey } = await queryBatch(
+          send,
+          stateQuery(state),
+          searchFilter(options.q, true),
+          INDEX_KEY_NAMES,
+          startKey && { ...startKey },
+        )
+        return {
+          requests: items.map(toRequest),
+          ...(nextKey ? { nextKey: nextKey as unknown as IndexPageKey } : {}),
+        }
+      }
       const out = await send(
         new QueryCommand({
-          TableName: tableName,
-          IndexName: INDEX_NAME,
-          KeyConditionExpression: 'gsi1pk = :pk',
-          ExpressionAttributeValues: { ':pk': requestIndexKey(state, '', '').gsi1pk },
-          ScanIndexForward: false,
+          ...stateQuery(state),
           Limit: PAGE_ITEMS,
           ...(startKey ? { ExclusiveStartKey: startKey } : {}),
         }),
       )
       const nextKey = out.LastEvaluatedKey as IndexPageKey | undefined
       return { requests: (out.Items ?? []).map(toRequest), ...(nextKey ? { nextKey } : {}) }
+    },
+
+    countByState(state) {
+      return countQuery(send, stateQuery(state))
     },
 
     async getAddr(digest) {
