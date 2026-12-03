@@ -394,6 +394,10 @@ While the distribution is on a flat-rate plan its web ACL cannot be removed or r
 
 [MIT](LICENSE)
 
+## Contributing
+
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Security
 
 Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
