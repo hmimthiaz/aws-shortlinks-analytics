@@ -21,7 +21,8 @@ Issues and pull requests are in English.
 5. Open a pull request against `main` that says what changed and why, and links the issue.
 
 `main` is protected: a pull request can merge only when the required checks pass (`gate` for
-typecheck, lint, tests and CDK synth; Gitleaks; CodeQL) and it is up to date with `main`. Pull
+typecheck, lint, tests and CDK synth; Gitleaks; CodeQL; `actionlint` and `zizmor` for the GitHub
+Actions workflows) and it is up to date with `main`. Pull
 requests are merged with a merge commit, never squashed or rebased, so history stays intact.
 
 ## What a change needs
