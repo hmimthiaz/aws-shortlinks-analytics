@@ -27,6 +27,17 @@ const values = (domain: string, more: Partial<SiteValues> = {}): SiteValues => (
 describe('renderSite', () => {
   const site = renderSite(SITE_DIR, values('example.com'))
 
+  it('declares a canonical URL on the bare domain for each indexable page', () => {
+    const canonical = (key: string) =>
+      /<link rel="canonical" href="([^"]*)" \/>/.exec(site.get(key) ?? '')?.[1]
+    expect(canonical('index.html')).toBe('https://example.com/')
+    expect(canonical('terms.html')).toBe('https://example.com/terms')
+    expect(canonical('privacy.html')).toBe('https://example.com/privacy')
+    for (const key of ['404.html', 'link-disabled.html', 'link-removed.html']) {
+      expect(site.get(key), key).not.toContain('rel="canonical"')
+    }
+  })
+
   it('has exactly the site files, without partials', () => {
     expect([...site.keys()].sort()).toEqual([
       '404.html',

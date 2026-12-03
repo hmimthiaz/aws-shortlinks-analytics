@@ -61,6 +61,13 @@ function readSiteFiles(dir: string): Map<string, string> {
   return files
 }
 
+// The pages search engines may index, by file; the redirect Lambda serves them at these paths.
+const CANONICAL_PATHS: Readonly<Record<string, string>> = {
+  'index.html': '/',
+  'terms.html': '/terms',
+  'privacy.html': '/privacy',
+}
+
 export function renderSite(dir: string, values: SiteValues): Map<string, string> {
   const files = readSiteFiles(dir)
   const { domain, googleAnalyticsId: gaId, limits } = values
@@ -104,9 +111,14 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
   const rendered = new Map<string, string>()
   for (const [key, body] of files) {
     if (key.startsWith(`${PARTIALS_DIR}/`)) continue
+    const canonicalPath = Object.hasOwn(CANONICAL_PATHS, key) ? CANONICAL_PATHS[key] : undefined
     rendered.set(
       key,
       fill(body)
+        .replaceAll(
+          '{{CANONICAL_URL}}',
+          canonicalPath === undefined ? '' : escapeHtml(`https://${domain}${canonicalPath}`),
+        )
         .replaceAll('{{ANALYTICS}}', analytics)
         .replaceAll('{{COOKIE_SETTINGS}}', cookieSettings)
         .replaceAll('{{ANALYTICS_POLICY}}', analyticsPolicy),

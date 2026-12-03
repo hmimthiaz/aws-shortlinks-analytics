@@ -168,8 +168,11 @@ The public pages live in `site/` (`index.html`, `terms.html`, `privacy.html`, `4
 | `{{ANALYTICS}}` | The consent and analytics script tag, only with `googleAnalyticsId` | |
 | `{{COOKIE_SETTINGS}}` | The footer "Cookie settings" button, only with `googleAnalyticsId` | |
 | `{{ANALYTICS_POLICY}}` | `partials/analytics-policy.html`, only with `googleAnalyticsId` | |
+| `{{CANONICAL_URL}}` | The page's address on the bare domain, in `index.html`, `terms.html` and `privacy.html` | `https://example.com/terms` |
 
 Edit them and run `pnpm run deploy`; the deploy uploads them and clears the CloudFront cache. They are served at `/`, `/terms`, `/privacy` and `/site/...`; every other path is a short link. The home, terms, privacy, 404 and 410 pages are served by the redirect Lambda, which caches them, so they can take up to 5 minutes to show your changes.
+
+For search engines, `robots.txt` allows only the home, terms and privacy pages, `/site/` and `/sitemap.xml`, and points to the sitemap; the sitemap lists those three pages on the bare domain (never short links), and each of them declares its canonical address there. After the first deploy with `www` redirected, ask your search console to re-index the site.
 
 With `googleAnalyticsId` set, every public page loads `site/assets/consent.js`, which loads Google Analytics 4 with Google Consent Mode: analytics and all advertising storage are denied until the visitor clicks Accept on the banner, and advertising stays denied. The choice is kept in the browser's `localStorage` (key `consent-analytics`), and the footer's "Cookie settings" button reopens the banner. Remove `googleAnalyticsId` and deploy to turn analytics, the banner and the privacy page's analytics section off. The app and short-link redirects are never tracked.
 

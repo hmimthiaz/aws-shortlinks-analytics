@@ -46,7 +46,14 @@ function setup(
     getLink,
     getOwner,
     ownerCache,
-    handle: createHandler({ getLink, getOwner, getPage, linkCache, ownerCache }),
+    handle: createHandler({
+      domain: 'example.com',
+      getLink,
+      getOwner,
+      getPage,
+      linkCache,
+      ownerCache,
+    }),
   }
 }
 
@@ -70,10 +77,25 @@ describe('redirect handler', () => {
     const res = await handle(event('GET', '/robots.txt'))
     expect(res.statusCode).toBe(200)
     expect(res.body).toBe(
-      'User-agent: *\nAllow: /$\nAllow: /site/\nAllow: /terms$\nAllow: /privacy$\nDisallow: /\n',
+      'User-agent: *\nAllow: /$\nAllow: /site/\nAllow: /terms$\nAllow: /privacy$\nAllow: /sitemap.xml$\nDisallow: /\n\nSitemap: https://example.com/sitemap.xml\n',
     )
     expect(res.headers?.['content-type']).toBe('text/plain; charset=utf-8')
     expect(res.headers?.['cache-control']).toBe('public, max-age=3600, s-maxage=3600')
+  })
+
+  it('serves a sitemap of the public pages only', async () => {
+    const { handle, getLink } = setup(undefined)
+    const res = await handle(event('GET', '/sitemap.xml'))
+    expect(res.statusCode).toBe(200)
+    expect(res.headers?.['content-type']).toBe('application/xml; charset=utf-8')
+    expect(res.headers?.['cache-control']).toBe('public, max-age=3600, s-maxage=3600')
+    expect(res.body?.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n')).toBe(true)
+    expect([...(res.body ?? '').matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1])).toEqual([
+      'https://example.com/',
+      'https://example.com/terms',
+      'https://example.com/privacy',
+    ])
+    expect(getLink).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -192,6 +214,7 @@ describe('redirect handler', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const getLink = vi.fn<GetLink>(() => Promise.reject(new Error('boom')))
     const handle = createHandler({
+      domain: 'example.com',
       getLink,
       getOwner: vi.fn<GetOwner>(() => Promise.resolve('unknown')),
       getPage,

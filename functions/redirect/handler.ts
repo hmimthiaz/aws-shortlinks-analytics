@@ -23,6 +23,7 @@ export type GetPage = (name: PageName) => Promise<string>
 type Result = APIGatewayProxyStructuredResultV2
 
 export interface RedirectDeps {
+  domain: string
   getLink: GetLink
   getOwner: GetOwner
   getPage: GetPage
@@ -37,13 +38,46 @@ const OWNER_TTL_SECONDS = 60
 const MAX_OWNER_CACHE_ENTRIES = 5000
 const MAX_PAGE_CACHE_ENTRIES = 10
 const SDK_CLIENT_OPTIONS = { maxAttempts: 2, requestHandler: { requestTimeout: 1000 } }
-const ROBOTS_TXT =
-  'User-agent: *\nAllow: /$\nAllow: /site/\nAllow: /terms$\nAllow: /privacy$\nDisallow: /\n'
 const SITE_PAGE_CACHE = 'public, max-age=300, s-maxage=300'
 const SITE_PAGES: Readonly<Record<string, PageName>> = {
   '/': 'index.html',
   '/terms': 'terms.html',
   '/privacy': 'privacy.html',
+}
+
+const TEXT_CACHE = 'public, max-age=3600, s-maxage=3600'
+
+function robotsTxt(domain: string): string {
+  const allowed = ['/$', '/site/', '/terms$', '/privacy$', '/sitemap.xml$']
+  return [
+    'User-agent: *',
+    ...allowed.map((path) => `Allow: ${path}`),
+    'Disallow: /',
+    '',
+    `Sitemap: https://${domain}/sitemap.xml`,
+    '',
+  ].join('\n')
+}
+
+function sitemapXml(domain: string): string {
+  const urls = Object.keys(SITE_PAGES).map(
+    (path) => `  <url><loc>https://${domain}${path}</loc></url>`,
+  )
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...urls,
+    '</urlset>',
+    '',
+  ].join('\n')
+}
+
+function textFile(contentType: string, body: string): Result {
+  return {
+    statusCode: 200,
+    headers: { 'content-type': contentType, 'cache-control': TEXT_CACHE },
+    body,
+  }
 }
 
 const FALLBACK_TEXT: Record<PageName, string> = {
@@ -138,15 +172,9 @@ export function createHandler(
     const path = event.rawPath
     const sitePage = Object.hasOwn(SITE_PAGES, path) ? SITE_PAGES[path] : undefined
     if (sitePage) return htmlPage(getPage, 200, sitePage, SITE_PAGE_CACHE)
-    if (path === '/robots.txt') {
-      return {
-        statusCode: 200,
-        headers: {
-          'content-type': 'text/plain; charset=utf-8',
-          'cache-control': 'public, max-age=3600, s-maxage=3600',
-        },
-        body: ROBOTS_TXT,
-      }
+    if (path === '/robots.txt') return textFile('text/plain; charset=utf-8', robotsTxt(deps.domain))
+    if (path === '/sitemap.xml') {
+      return textFile('application/xml; charset=utf-8', sitemapXml(deps.domain))
     }
 
     const code = codeFromPath(path)
@@ -265,6 +293,7 @@ export const handler = (event: APIGatewayProxyEventV2): Promise<Result> => {
   if (!liveHandler) {
     const table = requireEnv('TABLE_NAME')
     liveHandler = createHandler({
+      domain: requireEnv('SITE_DOMAIN'),
       getLink: dynamoGetLink(table),
       getOwner: dynamoGetOwner(table),
       getPage: s3GetPage(requireEnv('SITE_BUCKET')),
