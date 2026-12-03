@@ -1,11 +1,5 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
-import {
-  GetCommand,
-  PutCommand,
-  QueryCommand,
-  ScanCommand,
-  UpdateCommand,
-} from '@aws-sdk/lib-dynamodb'
+import { GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
 import type { DocSend } from '../functions/app/dynamo.js'
 import {
@@ -153,91 +147,6 @@ describe('get', () => {
     const command = send.mock.calls[0]![0]
     expect(command).toBeInstanceOf(GetCommand)
     expect(command.input).toEqual({ TableName: 'links', Key: linkKey('abc'), ConsistentRead: true })
-  })
-})
-
-describe('list', () => {
-  it('follows LastEvaluatedKey in Scan order', async () => {
-    const { send, store } = setup()
-    const key = linkKey('bbb')
-    send
-      .mockResolvedValueOnce({ Items: [item('ccc'), item('bbb')], LastEvaluatedKey: key })
-      .mockResolvedValueOnce({ Items: [item('aaa')] })
-    const page = await store.list()
-    expect(page.links.map((l) => l.code)).toEqual(['ccc', 'bbb', 'aaa'])
-    expect(page.nextKey).toBeUndefined()
-    expect(send).toHaveBeenCalledTimes(2)
-    const [first, second] = send.mock.calls.map(([c]) => c)
-    expect(first).toBeInstanceOf(ScanCommand)
-    expect(first!.input).toEqual({
-      TableName: 'links',
-      FilterExpression: 'sk = :link',
-      ExpressionAttributeValues: { ':link': 'LINK' },
-      Limit: 100,
-    })
-    expect(second!.input).toMatchObject({ Limit: 98, ExclusiveStartKey: key })
-  })
-
-  it('starts after the given key', async () => {
-    const { send, store } = setup()
-    send.mockResolvedValue({ Items: [] })
-    await store.list(linkKey('abc'))
-    expect(send.mock.calls[0]![0].input).toMatchObject({
-      ExclusiveStartKey: { pk: 'LINK#abc', sk: 'LINK' },
-    })
-  })
-
-  it('stops at 100 items with a nextKey', async () => {
-    const { send, store } = setup()
-    const key = linkKey('zzz')
-    send.mockResolvedValue({
-      Items: Array.from({ length: 100 }, (_, i) => item(`code${i}`)),
-      LastEvaluatedKey: key,
-    })
-    const page = await store.list()
-    expect(page.links).toHaveLength(100)
-    expect(page.nextKey).toEqual(key)
-    expect(send).toHaveBeenCalledTimes(1)
-  })
-
-  it('stops after five empty Scans', async () => {
-    const { send, store } = setup()
-    let n = 0
-    send.mockImplementation(() =>
-      Promise.resolve({
-        Items: [],
-        LastEvaluatedKey: linkKey(`k${(n += 1)}aa`),
-      }),
-    )
-    const page = await store.list()
-    expect(send).toHaveBeenCalledTimes(5)
-    expect(page.links).toHaveLength(0)
-    expect(page.nextKey).toEqual(linkKey('k5aa'))
-  })
-
-  it('returns a non-link LastEvaluatedKey as nextKey and continues from it', async () => {
-    const { send, store } = setup()
-    const key = { pk: 'USER#abc', sk: 'PROFILE' }
-    send.mockResolvedValueOnce({
-      Items: Array.from({ length: 100 }, (_, i) => item(`code${i}`)),
-      LastEvaluatedKey: key,
-    })
-    const page = await store.list()
-    expect(page.nextKey).toEqual(key)
-    const cursor = decodeCursor(encodeCursor(page.nextKey!))
-    send.mockResolvedValueOnce({ Items: [item('aaa')] })
-    const next = await store.list(cursor)
-    expect(next.links.map((l) => l.code)).toEqual(['aaa'])
-    expect(send.mock.calls[1]![0].input).toMatchObject({ ExclusiveStartKey: key })
-  })
-
-  it('bounds the page by bytes', async () => {
-    const { send, store } = setup()
-    const big = 'x'.repeat(600_000)
-    send.mockResolvedValue({ Items: [item('aaa', big), item('bbb', big), item('ccc', big)] })
-    const page = await store.list()
-    expect(page.links).toHaveLength(1)
-    expect(page.nextKey).toEqual({ pk: 'LINK#aaa', sk: 'LINK' })
   })
 })
 
@@ -553,50 +462,6 @@ describe('update', () => {
       ok: false,
       reason: 'link_removed',
     })
-  })
-})
-
-describe('listByOwner', () => {
-  it('queries the owner index newest first and passes the cursor', async () => {
-    const { send, store } = setup()
-    const nextKey = { ...linkKey('abc'), gsi1pk: 'OWNER#g1', gsi1sk: `${NOW}#abc` }
-    send.mockResolvedValue({
-      Items: [
-        {
-          ...item('abc'),
-          gsi1pk: 'OWNER#g1',
-          gsi1sk: `${NOW}#abc`,
-          purging: true,
-          search: 'abc https://x.test/',
-          gsi2pk: 'LINK',
-          gsi2sk: `${NOW}#abc`,
-        },
-      ],
-      LastEvaluatedKey: nextKey,
-    })
-    const page = await store.listByOwner('g1', nextKey)
-    const command = send.mock.calls[0]![0]
-    expect(command).toBeInstanceOf(QueryCommand)
-    expect(command.input).toEqual({
-      TableName: 'links',
-      IndexName: 'gsi1',
-      KeyConditionExpression: 'gsi1pk = :pk',
-      ExpressionAttributeValues: { ':pk': 'OWNER#g1' },
-      ScanIndexForward: false,
-      Limit: 100,
-      ExclusiveStartKey: nextKey,
-    })
-    expect(page).toEqual({
-      links: [{ code: 'abc', destination: 'https://x.test/', status: 'active', createdAt: NOW }],
-      nextKey,
-    })
-  })
-
-  it('omits the start key and nextKey on the first and last page', async () => {
-    const { send, store } = setup()
-    send.mockResolvedValue({})
-    expect(await store.listByOwner('g1')).toEqual({ links: [] })
-    expect(send.mock.calls[0]![0].input).not.toHaveProperty('ExclusiveStartKey')
   })
 })
 

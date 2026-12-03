@@ -74,8 +74,6 @@ function setup(over: { invitesEnabled?: boolean; emailsEnabled?: boolean } = {})
     links: {
       create: vi.fn(),
       get: vi.fn(),
-      list: vi.fn(),
-      listByOwner: vi.fn(),
       ownerLinks: vi.fn(),
       allLinks: vi.fn(),
       update: vi.fn(),

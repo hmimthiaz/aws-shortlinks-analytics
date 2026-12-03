@@ -1,11 +1,5 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
-import {
-  GetCommand,
-  PutCommand,
-  QueryCommand,
-  ScanCommand,
-  UpdateCommand,
-} from '@aws-sdk/lib-dynamodb'
+import { GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { z } from 'zod'
 import { linkKey, type LinkItem, type LinkStatus } from '../../src/shared/link-item.js'
 import { generateCode, RESERVED_CODES } from '../../src/shared/link-code.js'
@@ -23,8 +17,6 @@ import type { AllLinksPageKey, IndexPageKey } from './index-cursor.js'
 import { andFilters, queryBatch, searchFilter, type Filter } from './list-query.js'
 
 export const PAGE_ITEMS = 100
-const PAGE_BYTES = 1_000_000
-const SCAN_CALLS = 5
 const CODE_ATTEMPTS = 5
 
 export type TableKey = { pk: string; sk: string }
@@ -118,11 +110,6 @@ function statusFilter(status: LinkFilter | undefined): Filter | undefined {
 export interface LinkStore {
   create(input: CreateInput): Promise<CreateResult>
   get(code: string): Promise<LinkView | undefined>
-  list(startKey?: TableKey): Promise<{ links: LinkView[]; nextKey?: TableKey }>
-  listByOwner(
-    ownerId: string,
-    startKey?: IndexPageKey,
-  ): Promise<{ links: LinkView[]; nextKey?: IndexPageKey }>
   ownerLinks(
     ownerId: string,
     options: LinkListOptions,
@@ -385,53 +372,6 @@ export function dynamoLinkStore(
     },
 
     get,
-
-    async list(startKey) {
-      const links: LinkView[] = []
-      let bytes = 0
-      let cursor: Record<string, unknown> | undefined = startKey
-      for (let calls = 0; calls < SCAN_CALLS; calls += 1) {
-        const out = await send(
-          new ScanCommand({
-            TableName: tableName,
-            FilterExpression: 'sk = :link',
-            ExpressionAttributeValues: { ':link': 'LINK' },
-            Limit: PAGE_ITEMS - links.length,
-            ...(cursor ? { ExclusiveStartKey: cursor } : {}),
-          }),
-        )
-        for (const item of out.Items ?? []) {
-          const view = toView(item)
-          const size = Buffer.byteLength(JSON.stringify(view))
-          if (links.length > 0 && bytes + size > PAGE_BYTES) {
-            const last = links[links.length - 1]!
-            return { links, nextKey: linkKey(last.code) }
-          }
-          links.push(view)
-          bytes += size
-        }
-        if (!out.LastEvaluatedKey) return { links }
-        cursor = out.LastEvaluatedKey
-        if (links.length >= PAGE_ITEMS) break
-      }
-      return { links, nextKey: cursor as TableKey }
-    },
-
-    async listByOwner(ownerId, startKey) {
-      const out = await send(
-        new QueryCommand({
-          TableName: tableName,
-          IndexName: INDEX_NAME,
-          KeyConditionExpression: 'gsi1pk = :pk',
-          ExpressionAttributeValues: { ':pk': linkIndexKey(ownerId, '', '').gsi1pk },
-          ScanIndexForward: false,
-          Limit: PAGE_ITEMS,
-          ...(startKey ? { ExclusiveStartKey: startKey } : {}),
-        }),
-      )
-      const nextKey = out.LastEvaluatedKey as IndexPageKey | undefined
-      return { links: (out.Items ?? []).map(toView), ...(nextKey ? { nextKey } : {}) }
-    },
 
     async ownerLinks(ownerId, options, startKey) {
       const deleted = options.deleted

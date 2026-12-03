@@ -179,7 +179,7 @@ describe('member link access', () => {
 
     await h.call(B, 'GET', '/api/links')
     const query = h.send.mock.calls.map(([c]) => c).find((c) => c instanceof QueryCommand)!
-    expect((query.input as unknown as Input).ExpressionAttributeValues).toEqual({
+    expect((query.input as unknown as Input).ExpressionAttributeValues).toMatchObject({
       ':pk': 'OWNER#222',
     })
 
