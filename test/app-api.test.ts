@@ -1,13 +1,49 @@
 import { describe, expect, it, vi } from 'vitest'
+import { loadConfig } from '../config/load.js'
+import type { Actor } from '../functions/app/actor.js'
 import { createApi, type ApiRequest } from '../functions/app/api.js'
+import type { IdClaims } from '../functions/app/id-token.js'
 import { encodeCursor, type LinkView } from '../functions/app/link-store.js'
 import { linkKey } from '../src/shared/link-item.js'
+import type { InviteStore } from '../functions/app/invite-store.js'
+import type { RequestStore } from '../functions/app/request-store.js'
+import { disabledMailer } from '../src/shared/mailer.js'
+import { settingsFromConfig, type RuntimeSettings } from '../src/shared/settings.js'
 
-const claims = {
+const claims: IdClaims = {
   sub: 'sub-1',
   email: 'ops@example.com',
   emailVerified: true,
   googleSub: '1234567890',
+  hd: null,
+}
+const ADMIN = { email: 'ops@example.com', googleSub: '1234567890' }
+const config = loadConfig('test/fixtures/deploy.json')
+const base = settingsFromConfig(config, { app: `app.${config.domain}` })
+const settings: RuntimeSettings = {
+  ...base,
+  invitesEnabled: false,
+  limits: { ...base.limits, requestReasonMaxChars: 500 },
+}
+
+function actorFor(c: IdClaims, extra: Partial<Actor> = {}): Actor {
+  const googleSub = c.googleSub ?? ''
+  const isAdmin = googleSub === ADMIN.googleSub
+  return {
+    claims: c,
+    googleSub,
+    emailNorm: c.email.toLowerCase(),
+    isAdmin,
+    state: 'member',
+    ...extra,
+  }
+}
+const STRANGER = {
+  sub: 'sub-9',
+  email: 'Someone@X.test',
+  emailVerified: true,
+  googleSub: '555',
+  hd: null,
 }
 const NOW = '2026-12-02T06:00:00.000Z'
 
@@ -18,11 +54,15 @@ function view(code: string): LinkView {
 function setup() {
   const links = {
     create: vi.fn(),
-    get: vi.fn(),
+    get: vi.fn().mockResolvedValue({ ...view('abc'), ownerId: claims.googleSub }),
     list: vi.fn(),
+    listByOwner: vi.fn(),
     update: vi.fn(),
-    remove: vi.fn(),
+    clearSafety: vi.fn(),
+    softDelete: vi.fn(),
+    restore: vi.fn(),
   }
+  const quota = { reserveLink: vi.fn(), releaseLink: vi.fn() }
   const blocklist = {
     list: vi.fn(),
     get: vi.fn(),
@@ -43,10 +83,23 @@ function setup() {
   })
   const api = createApi({
     links: links,
+    quota,
     readDays,
     checkLink,
     blocklist,
     startJob,
+    requests: { get: vi.fn() } as unknown as RequestStore,
+    invites: {
+      counts: vi.fn().mockResolvedValue({ pending: 1, available: 4 }),
+      get: vi.fn().mockResolvedValue(undefined),
+    } as unknown as InviteStore,
+    members: {} as never,
+    tableName: 'data',
+    send: vi.fn(),
+    mailer: disabledMailer(),
+    loadAddressKey: () => Promise.resolve('k'),
+    admin: ADMIN,
+    settings,
     domain: 'example.com',
     maxRedirectHops: 5,
     timeZone: 'Asia/Dubai',
@@ -55,41 +108,161 @@ function setup() {
   const call = (
     method: string,
     path: string,
-    extra: Partial<Pick<ApiRequest, 'query' | 'body' | 'claims'>> = {},
-  ) => api({ method, path, query: {}, body: undefined, claims, ...extra })
-  return { links, readDays, checkLink, blocklist, startJob, call }
+    extra: Partial<Pick<ApiRequest, 'query' | 'body' | 'claims' | 'actor'>> = {},
+  ) => {
+    const c = extra.claims ?? claims
+    return api({
+      method,
+      path,
+      query: {},
+      body: undefined,
+      claims: c,
+      actor: actorFor(c),
+      ...extra,
+    })
+  }
+  return { links, quota, readDays, checkLink, blocklist, startJob, call }
 }
 
 const parse = (result: { body?: string }) =>
   JSON.parse(result.body ?? '') as Record<string, unknown> & { nextCursor?: unknown }
 
 describe('app api', () => {
-  it('returns the signed-in email', async () => {
+  it('describes a stranger on /api/me', async () => {
     const { call } = setup()
-    const res = await call('GET', '/api/me')
+    const actor = actorFor(STRANGER, { state: 'stranger' })
+    const res = await call('GET', '/api/me', { claims: STRANGER, actor })
     expect(res.statusCode).toBe(200)
-    expect(res.body).toBe('{"email":"ops@example.com"}')
+    expect(parse(res)).toEqual({
+      email: 'Someone@X.test',
+      googleSub: '555',
+      state: 'stranger',
+      isAdmin: false,
+      domain: 'example.com',
+      contactEmail: settings.contactEmail,
+      requestReasonMaxChars: 500,
+      requestsOpen: false,
+    })
+  })
+
+  it('reports restoreUntil and retryAfter as ISO strings', async () => {
+    const { call } = setup()
+    const restoreUntil = Date.parse('2026-12-08T00:00:00.000Z')
+    const deleted = actorFor(STRANGER, { state: 'deleted', restoreUntil })
+    const res = await call('GET', '/api/me', { claims: STRANGER, actor: deleted })
+    expect(parse(res).restoreUntil).toBe('2026-12-08T00:00:00.000Z')
+    const retryAfter = Date.parse('2027-01-01T00:00:00.000Z')
+    const rejected = actorFor(STRANGER, { state: 'rejected', retryAfter })
+    const again = await call('GET', '/api/me', { claims: STRANGER, actor: rejected })
+    expect(parse(again).retryAfter).toBe('2027-01-01T00:00:00.000Z')
+  })
+
+  it('flags adminSetup only for the verified admin email with another Google sub', async () => {
+    const { call } = setup()
+    const deployer = { ...claims, googleSub: '999' }
+    const res = await call('GET', '/api/me', {
+      claims: deployer,
+      actor: actorFor(deployer, { state: 'stranger' }),
+    })
+    expect(parse(res)).toMatchObject({ adminSetup: true, isAdmin: false })
+    const unverified = { ...deployer, emailVerified: false }
+    const plain = await call('GET', '/api/me', {
+      claims: unverified,
+      actor: actorFor(unverified, { state: 'stranger' }),
+    })
+    expect(parse(plain)).not.toHaveProperty('adminSetup')
+    const admin = await call('GET', '/api/me')
+    expect(parse(admin)).toMatchObject({ isAdmin: true, state: 'member' })
+    expect(parse(admin)).not.toHaveProperty('adminSetup')
+  })
+
+  it('shows invite counts on /api/me for a member and none for the admin', async () => {
+    const { call } = setup()
+    const member = await call('GET', '/api/me', { claims: STRANGER, actor: actorFor(STRANGER) })
+    expect(parse(member)).toMatchObject({
+      invites: { pending: 1, available: 4 },
+      invitesOpen: false,
+    })
+    const admin = await call('GET', '/api/me')
+    expect(parse(admin)).not.toHaveProperty('invites')
+    expect(parse(admin)).toHaveProperty('invitesOpen', false)
+  })
+
+  it('gates routes by actor state and role', async () => {
+    const { links, call } = setup()
+    links.list.mockResolvedValue({ links: [] })
+    links.listByOwner.mockResolvedValue({ links: [] })
+    const stranger = { claims: STRANGER, actor: actorFor(STRANGER, { state: 'stranger' }) }
+    const strangerAdmin = await call('GET', '/api/admin/links', stranger)
+    expect([strangerAdmin.statusCode, parse(strangerAdmin).error]).toEqual([404, 'not_found'])
+    const strangerLinks = await call('GET', '/api/links', stranger)
+    expect([strangerLinks.statusCode, parse(strangerLinks).error]).toEqual([403, 'not_approved'])
+    const strangerAccept = await call('POST', '/api/invites/accept', {
+      ...stranger,
+      body: { token: 'A'.repeat(43) },
+    })
+    expect([strangerAccept.statusCode, parse(strangerAccept).error]).toEqual([
+      409,
+      'invite_invalid',
+    ])
+    const strangerInvites = await call('GET', '/api/invites', stranger)
+    expect([strangerInvites.statusCode, parse(strangerInvites).error]).toEqual([
+      403,
+      'not_approved',
+    ])
+    const member = { claims: STRANGER, actor: actorFor(STRANGER) }
+    const memberLinks = await call('GET', '/api/links', member)
+    expect(memberLinks.statusCode).toBe(200)
+    expect(links.listByOwner).toHaveBeenCalledWith('555')
+    const memberAdminLinks = await call('GET', '/api/admin/links', member)
+    expect(memberAdminLinks.statusCode).toBe(404)
+    const memberBlocklist = await call('GET', '/api/admin/blocklist', member)
+    expect(memberBlocklist.statusCode).toBe(404)
+    const accountAdmin: [string, string][] = [
+      ['GET', '/api/admin/members'],
+      ['GET', '/api/admin/members/111'],
+      ['PATCH', '/api/admin/members/111'],
+      ['DELETE', '/api/admin/members/111'],
+      ['POST', '/api/admin/members/111/block'],
+      ['POST', '/api/admin/members/111/unblock'],
+      ['GET', '/api/admin/blocks'],
+      ['POST', '/api/admin/blocks'],
+      ['DELETE', '/api/admin/blocks/sub/111'],
+    ]
+    for (const [method, path] of accountAdmin) {
+      const res = await call(method, path, member)
+      expect([path, res.statusCode, parse(res).error]).toEqual([path, 404, 'not_found'])
+    }
+    expect(links.list).not.toHaveBeenCalled()
+    expect((await call('GET', '/api/admin/links')).statusCode).toBe(200)
+    expect(links.list).toHaveBeenCalledWith()
+  })
+
+  it('answers 405 for a write to /api/me', async () => {
+    const { call } = setup()
+    expect((await call('POST', '/api/me')).statusCode).toBe(405)
   })
 
   it('lists one page and encodes the next cursor', async () => {
     const { links, call } = setup()
     const [a, b] = [view('aaa'), view('bbb')]
     links.list.mockResolvedValue({ links: [a, b], nextKey: linkKey('bbb') })
-    const res = await call('GET', '/api/links')
+    const res = await call('GET', '/api/admin/links')
     expect(links.list).toHaveBeenCalledWith()
     expect(res.statusCode).toBe(200)
     expect(parse(res)).toEqual({ items: [a, b], nextCursor: encodeCursor(linkKey('bbb')) })
     links.list.mockResolvedValue({ links: [a] })
-    expect(parse(await call('GET', '/api/links')).nextCursor).toBeNull()
+    expect(parse(await call('GET', '/api/admin/links')).nextCursor).toBeNull()
+    expect((await call('POST', '/api/admin/links')).statusCode).toBe(405)
   })
 
   it('passes a decoded cursor and rejects a bad one', async () => {
     const { links, call } = setup()
     links.list.mockResolvedValue({ links: [] })
-    await call('GET', '/api/links', { query: { cursor: encodeCursor(linkKey('bbb')) } })
+    await call('GET', '/api/admin/links', { query: { cursor: encodeCursor(linkKey('bbb')) } })
     expect(links.list).toHaveBeenCalledWith({ pk: 'LINK#bbb', sk: 'LINK' })
     links.list.mockClear()
-    const res = await call('GET', '/api/links', { query: { cursor: 'bad!' } })
+    const res = await call('GET', '/api/admin/links', { query: { cursor: 'bad!' } })
     expect(res.statusCode).toBe(400)
     expect(parse(res).error).toBe('invalid_cursor')
     expect(links.list).not.toHaveBeenCalled()
@@ -196,7 +369,7 @@ describe('app api', () => {
     expect(links.update).toHaveBeenCalledWith(
       'abc',
       { destination: 'https://example.net/', redirectChain: ['example.org/'], lastCheckedAt: NOW },
-      ['1234567890', 'sub-1', 'seed-script'],
+      ['1234567890', 'seed-script'],
       NOW,
     )
     links.update.mockClear()
@@ -249,7 +422,7 @@ describe('app api', () => {
     expect(links.update).toHaveBeenCalledWith(
       'abc',
       { disabled: true },
-      ['1234567890', 'sub-1', 'seed-script'],
+      ['1234567890', 'seed-script'],
       NOW,
     )
     links.update.mockResolvedValue({ ok: false, reason: 'link_removed' })
@@ -260,25 +433,7 @@ describe('app api', () => {
     expect([res.statusCode, parse(res).error]).toEqual([404, 'not_found'])
   })
 
-  it('refuses writes without a Google account ID', async () => {
-    const { links, call } = setup()
-    const unapproved = { claims: { ...claims, googleSub: null } }
-    const writes = [
-      await call('POST', '/api/links', { ...unapproved, body: { destination: 'https://x.org' } }),
-      await call('PATCH', '/api/links/abc', { ...unapproved, body: { disabled: true } }),
-      await call('DELETE', '/api/links/abc', unapproved),
-    ]
-    for (const res of writes) {
-      expect([res.statusCode, parse(res).error]).toEqual([403, 'not_approved'])
-    }
-    expect(links.create).not.toHaveBeenCalled()
-    expect(links.update).not.toHaveBeenCalled()
-    expect(links.remove).not.toHaveBeenCalled()
-    links.get.mockResolvedValue(view('abc'))
-    expect((await call('GET', '/api/links/abc', unapproved)).statusCode).toBe(200)
-  })
-
-  it('gets and removes links by normalized code', async () => {
+  it('gets and soft-deletes links by normalized code', async () => {
     const { links, call } = setup()
     links.get.mockResolvedValue(view('abc'))
     await call('GET', '/api/links/ABC')
@@ -287,9 +442,9 @@ describe('app api', () => {
     const res = await call('GET', '/api/links/a.b')
     expect(res.statusCode).toBe(404)
     expect(links.get).not.toHaveBeenCalled()
-    links.remove.mockResolvedValue({ ok: true, link: view('abc') })
+    links.softDelete.mockResolvedValue({ ok: true, link: view('abc') })
     await call('DELETE', '/api/links/abc')
-    expect(links.remove).toHaveBeenCalledWith('abc', NOW)
+    expect(links.softDelete).toHaveBeenCalledWith('abc', NOW)
   })
 
   it('reads stats for the default and a bad range', async () => {

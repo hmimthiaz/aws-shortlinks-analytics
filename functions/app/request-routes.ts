@@ -1,0 +1,170 @@
+import { TransactionCanceledException } from '@aws-sdk/client-dynamodb'
+import { z } from 'zod'
+import { addressDigest, type LoadAddressKey } from '../../src/shared/address-key.js'
+import { MailDisabledError, type MailMessage, type Mailer } from '../../src/shared/mailer.js'
+import { DAY_MS } from '../../src/shared/time.js'
+import type { ApiDeps, ApiRequest, Routes } from './api.js'
+import { errorResult, json, type Result } from './http.js'
+import { decodeIndexCursor, encodeIndexCursor } from './index-cursor.js'
+import type { RequestItem, RequestStore } from './request-store.js'
+
+export type RequestDeps = Pick<ApiDeps, 'settings' | 'domain' | 'now'> & {
+  requests: RequestStore
+  mailer: Mailer
+  loadAddressKey: LoadAddressKey
+}
+
+const ADMIN_PATH = /^\/api\/admin\/requests\/([^/]+)\/(approve|reject)$/
+const SUB = /^\d{1,255}$/
+
+const notFound = (): Result => errorResult(404, 'not_found')
+const methodNotAllowed = (): Result => errorResult(405, 'method_not_allowed')
+const invalidRequest = (): Result => errorResult(400, 'invalid_request')
+const cannotRequest = (): Result =>
+  errorResult(409, 'cannot_request', "You can't send a request now.")
+
+function view(request: RequestItem) {
+  return {
+    googleSub: request.googleSub,
+    email: request.email,
+    reason: request.reason,
+    state: request.state,
+    createdAt: request.createdAt,
+    ...(request.decidedAt === undefined ? {} : { decidedAt: request.decidedAt }),
+    expiresAt: new Date(request.expiresAt).toISOString(),
+  }
+}
+
+function cancelledAt(error: unknown, index: number): boolean | undefined {
+  if (!(error instanceof TransactionCanceledException)) return undefined
+  return error.CancellationReasons?.[index]?.Code === 'ConditionalCheckFailed'
+}
+
+export function createRequestRoutes(deps: RequestDeps): Routes {
+  const { requests, settings } = deps
+  const { limits } = settings
+  const body = z.strictObject({
+    reason: z.string().trim().min(1).max(limits.requestReasonMaxChars),
+  })
+
+  async function create(req: ApiRequest): Promise<Result> {
+    if (!settings.invitesEnabled) {
+      return errorResult(403, 'requests_closed', 'Requests are not open yet.')
+    }
+    const parsed = body.safeParse(req.body)
+    if (!parsed.success) return invalidRequest()
+    const { actor, claims } = req
+    if (actor.state !== 'stranger') return cannotRequest()
+    if (!claims.emailVerified) return errorResult(403, 'email_unverified')
+    const now = deps.now()
+    const digest = addressDigest(await deps.loadAddressKey(), actor.emailNorm)
+    const addr = await requests.getAddr(digest)
+    if (addr?.rejectedUntil !== undefined && addr.rejectedUntil > now) return cannotRequest()
+    const expiresAt = now + limits.pendingRequestDays * DAY_MS
+    const stored = await requests.put(
+      {
+        googleSub: actor.googleSub,
+        email: claims.email,
+        emailNorm: actor.emailNorm,
+        reason: parsed.data.reason,
+        state: 'pending',
+        createdAt: new Date(now).toISOString(),
+        expiresAt,
+        ttl: Math.ceil(expiresAt / 1000),
+      },
+      now,
+    )
+    return stored ? json(201, { state: 'pending' }) : cannotRequest()
+  }
+
+  async function list(query: ApiRequest['query']): Promise<Result> {
+    const state = query.state ?? 'pending'
+    if (state !== 'pending' && state !== 'rejected') return invalidRequest()
+    let startKey
+    if (query.cursor) {
+      startKey = decodeIndexCursor(query.cursor)
+      if (!startKey || startKey.gsi1pk !== `REQUESTS#${state}`) return invalidRequest()
+    }
+    const page = await requests.listByState(state, startKey)
+    return json(200, {
+      items: page.requests.map(view),
+      nextCursor: page.nextKey ? encodeIndexCursor(page.nextKey) : null,
+    })
+  }
+
+  function welcome(request: RequestItem): MailMessage {
+    return {
+      to: request.email,
+      subject: `You're in at ${deps.domain}`,
+      text: `Your request to join ${deps.domain} was approved.\nSign in at ${settings.appOrigin}/`,
+      tags: { kind: 'welcome' },
+    }
+  }
+
+  async function approve(sub: string): Promise<Result> {
+    const request = await requests.get(sub)
+    if (!request) return notFound()
+    const now = deps.now()
+    try {
+      await requests.transact(requests.approveItems(request, now))
+    } catch (error) {
+      if (cancelledAt(error, 0)) return errorResult(409, 'request_not_pending')
+      if (cancelledAt(error, 1)) return errorResult(409, 'already_member')
+      if (cancelledAt(error, 2) || cancelledAt(error, 3)) return errorResult(409, 'blocked')
+      throw error
+    }
+    try {
+      await deps.mailer.send(welcome(request))
+    } catch (error) {
+      if (!(error instanceof MailDisabledError)) console.error('Approval mail failed', { error })
+    }
+    return json(200, {
+      member: {
+        googleSub: request.googleSub,
+        email: request.email,
+        emailNorm: request.emailNorm,
+        status: 'active',
+        joinedAt: new Date(now).toISOString(),
+        via: 'request',
+      },
+    })
+  }
+
+  async function reject(sub: string): Promise<Result> {
+    const request = await requests.get(sub)
+    if (!request) return notFound()
+    const now = deps.now()
+    const until = now + limits.rejectionCooldownDays * DAY_MS
+    const digest = addressDigest(await deps.loadAddressKey(), request.emailNorm)
+    const addr = await requests.getAddr(digest)
+    try {
+      await requests.transact(requests.rejectItems(request, digest, addr, until, now))
+    } catch (error) {
+      if (cancelledAt(error, 0)) return errorResult(409, 'request_not_pending')
+      throw error
+    }
+    return json(200, {
+      request: view({
+        ...request,
+        state: 'rejected',
+        decidedAt: new Date(now).toISOString(),
+        expiresAt: until,
+      }),
+    })
+  }
+
+  return async (req) => {
+    if (req.path === '/api/requests') {
+      return req.method === 'POST' ? create(req) : methodNotAllowed()
+    }
+    if (req.path === '/api/admin/requests') {
+      return req.method === 'GET' ? list(req.query) : methodNotAllowed()
+    }
+    if (!req.path.startsWith('/api/admin/requests/')) return undefined
+    const match = ADMIN_PATH.exec(req.path)
+    const sub = match?.[1]
+    if (!match || sub === undefined || !SUB.test(sub)) return notFound()
+    if (req.method !== 'POST') return methodNotAllowed()
+    return match[2] === 'approve' ? approve(sub) : reject(sub)
+  }
+}

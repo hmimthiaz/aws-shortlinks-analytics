@@ -1,5 +1,6 @@
 import * as cdk from 'aws-cdk-lib'
 import { Template } from 'aws-cdk-lib/assertions'
+import * as cognito from 'aws-cdk-lib/aws-cognito'
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
@@ -14,7 +15,9 @@ const stack = new cdk.Stack(testApp(), 'Test', {
   env: { account: '111111111111', region: 'eu-west-1' },
 })
 const linkTable = dynamodb.Table.fromTableName(stack, 'Links', 'shortlinks-example-com-data')
-new JobsFunction(stack, 'Jobs', { config, linkTable })
+const statsTable = dynamodb.Table.fromTableName(stack, 'Stats', 'shortlinks-example-com-stats')
+const userPool = cognito.UserPool.fromUserPoolId(stack, 'Pool', 'eu-west-1_TestPool')
+new JobsFunction(stack, 'Jobs', { config, linkTable, statsTable, userPool })
 const template = Template.fromStack(stack)
 
 interface Statement {
@@ -50,11 +53,20 @@ describe('JobsFunction', () => {
     expect(Properties.Timeout).toBe(900)
   })
 
-  it('passes only the table name and settings', () => {
+  it('passes the table names, settings, pool id and admin sub', () => {
     const env = (jobsFunction().Properties.Environment as { Variables: Record<string, string> })
       .Variables
-    expect(Object.keys(env).sort()).toEqual(['SETTINGS', 'TABLE_NAME'])
+    expect(Object.keys(env).sort()).toEqual([
+      'ADMIN_GOOGLE_SUB',
+      'SETTINGS',
+      'STATS_TABLE_NAME',
+      'TABLE_NAME',
+      'USER_POOL_ID',
+    ])
     expect(env.TABLE_NAME).toBe('shortlinks-example-com-data')
+    expect(env.STATS_TABLE_NAME).toBe('shortlinks-example-com-stats')
+    expect(env.USER_POOL_ID).toBe('eu-west-1_TestPool')
+    expect(env.ADMIN_GOOGLE_SUB).toBe(config.adminGoogleSub)
     expect(parseSettings(env.SETTINGS!)).toEqual(
       settingsFromConfig(config, { app: `${config.subdomains.app}.${config.domain}` }),
     )
@@ -68,7 +80,7 @@ describe('JobsFunction', () => {
     template.resourceCountIs('AWS::Lambda::Url', 0)
   })
 
-  it('grants logs and link table reads and updates only', () => {
+  it('grants logs, table access for cleanup and purge, and user pool cleanup only', () => {
     const all = statements()
     expect(new Set(all.flatMap(actionsOf))).toEqual(
       new Set([
@@ -78,14 +90,39 @@ describe('JobsFunction', () => {
         'dynamodb:Query',
         'dynamodb:Scan',
         'dynamodb:UpdateItem',
+        'dynamodb:PutItem',
+        'dynamodb:DeleteItem',
+        'dynamodb:ConditionCheckItem',
+        'dynamodb:BatchWriteItem',
+        'cognito-idp:ListUsers',
+        'cognito-idp:AdminDeleteUser',
       ]),
     )
     const tableArn = stack.resolve(linkTable.tableArn) as unknown
-    for (const s of all.filter((s) => actionsOf(s).some((a) => a.startsWith('dynamodb:')))) {
-      expect(s.Resource).toEqual(tableArn)
-      const json = JSON.stringify(s.Resource)
-      expect(json).not.toContain('/index/')
-      expect(json).not.toContain('-stats')
-    }
+    const indexArn = stack.resolve(`${linkTable.tableArn}/index/gsi1`) as unknown
+    const statsArn = stack.resolve(statsTable.tableArn) as unknown
+    const dynamo = all.filter((s) => actionsOf(s).some((a) => a.startsWith('dynamodb:')))
+    const on = (arn: unknown) =>
+      dynamo.filter((s) => JSON.stringify(s.Resource) === JSON.stringify(arn)).flatMap(actionsOf)
+    expect(
+      dynamo.every((s) =>
+        [tableArn, indexArn, statsArn].some(
+          (arn) => JSON.stringify(s.Resource) === JSON.stringify(arn),
+        ),
+      ),
+    ).toBe(true)
+    expect(on(tableArn)).toContain('dynamodb:BatchWriteItem')
+    expect(on(indexArn)).toEqual(['dynamodb:Query'])
+    expect(on(statsArn).sort()).toEqual(['dynamodb:BatchWriteItem', 'dynamodb:Query'])
+    const poolArn = stack.resolve(userPool.userPoolArn) as unknown
+    const cognitoStatements = all.filter((s) =>
+      actionsOf(s).some((a) => a.startsWith('cognito-idp:')),
+    )
+    expect(cognitoStatements).toHaveLength(1)
+    expect(actionsOf(cognitoStatements[0]!).sort()).toEqual([
+      'cognito-idp:AdminDeleteUser',
+      'cognito-idp:ListUsers',
+    ])
+    expect(cognitoStatements[0]!.Resource).toEqual(poolArn)
   })
 })

@@ -1,11 +1,19 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
-import { GetCommand, PutCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import {
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  ScanCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb'
 import { z } from 'zod'
 import { linkKey, type LinkItem, type LinkStatus } from '../../src/shared/link-item.js'
 import { generateCode, RESERVED_CODES } from '../../src/shared/link-code.js'
 import { deriveStatus, FLAG_NAMES, flagsOf, type LinkFlags } from '../../src/shared/link-state.js'
-import { linkIndexKey } from '../../src/shared/table-keys.js'
+import { INDEX_NAME, linkIndexKey } from '../../src/shared/table-keys.js'
+import { DAY_MS } from '../../src/shared/time.js'
 import type { DocSend } from './dynamo.js'
+import type { IndexPageKey } from './index-cursor.js'
 
 export const PAGE_ITEMS = 100
 export const PAGE_BYTES = 1_000_000
@@ -27,6 +35,8 @@ export interface LinkView extends Pick<
   lastCheckedAt?: string
   ownerId?: string
   disabledReason?: string
+  destinationEditedAt?: string
+  restoreUntil?: string
 }
 
 export interface LinkPatch {
@@ -36,12 +46,19 @@ export interface LinkPatch {
   disabled?: boolean
 }
 
+// Conditions added to a member's own write: the owner, no lock, and the edit cooldown.
+export interface MemberGuard {
+  owner: string
+  // ISO time; set when the write changes the destination.
+  cutoff?: string
+}
+
 const TOGGLE_FLAGS = ['ownerDisabled', 'adminDisabled'] as const
 
 export type CreateResult =
   { ok: true; link: LinkView } | { ok: false; reason: 'code_taken' | 'code_generation_failed' }
 export type UpdateResult =
-  { ok: true; link: LinkView } | { ok: false; reason: 'not_found' | 'link_removed' }
+  { ok: true; link: LinkView } | { ok: false; reason: 'not_found' | 'link_removed' | 'conflict' }
 
 export interface CreateInput {
   code?: string
@@ -56,14 +73,30 @@ export interface LinkStore {
   create(input: CreateInput): Promise<CreateResult>
   get(code: string): Promise<LinkView | undefined>
   list(startKey?: TableKey): Promise<{ links: LinkView[]; nextKey?: TableKey }>
+  listByOwner(
+    ownerId: string,
+    startKey?: IndexPageKey,
+  ): Promise<{ links: LinkView[]; nextKey?: IndexPageKey }>
   update(
     code: string,
     patch: LinkPatch,
     owners: readonly string[],
     now: string,
+    guard?: MemberGuard,
   ): Promise<UpdateResult>
-  remove(code: string, now: string): Promise<UpdateResult>
+  clearSafety(code: string, link: LinkView, now: string): Promise<UpdateResult>
+  softDelete(code: string, now: string, owner?: string): Promise<UpdateResult>
+  restore(code: string, link: LinkView, now: number, owner?: string): Promise<UpdateResult>
 }
+
+export interface LinkStoreLimits {
+  deletedLinkRecoveryDays: number
+}
+
+const LOCK_CLAUSE =
+  ' AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(adminDisabled)'
+const COOLDOWN_CLAUSE =
+  ' AND (attribute_not_exists(destinationEditedAt) OR destinationEditedAt <= :cutoff)'
 
 export function toView(item: Record<string, unknown>): LinkView {
   const view = { ...item }
@@ -71,6 +104,7 @@ export function toView(item: Record<string, unknown>): LinkView {
   delete view.sk
   delete view.gsi1pk
   delete view.gsi1sk
+  delete view.purging
   return view as unknown as LinkView
 }
 
@@ -98,8 +132,14 @@ export function decodeCursor(text: string): TableKey | undefined {
   return parsed.success ? parsed.data : undefined
 }
 
-function checkedFields(patch: LinkPatch, values: Record<string, unknown>): string {
-  let expression = ''
+function viewFlags(link: LinkView): LinkFlags {
+  return flagsOf({ ...link, pk: linkKey(link.code).pk, sk: 'LINK' })
+}
+
+function destinationFields(patch: LinkPatch, values: Record<string, unknown>): string {
+  if (patch.destination === undefined) return ''
+  values[':destination'] = patch.destination
+  let expression = ', destination = :destination, destinationEditedAt = :now'
   if (patch.redirectChain !== undefined) {
     expression += ', redirectChain = :chain'
     values[':chain'] = patch.redirectChain
@@ -111,9 +151,20 @@ function checkedFields(patch: LinkPatch, values: Record<string, unknown>): strin
   return expression
 }
 
+function cooldownClause(
+  patch: LinkPatch,
+  guard: MemberGuard | undefined,
+  values: Record<string, unknown>,
+): string {
+  if (patch.destination === undefined || guard?.cutoff === undefined) return ''
+  values[':cutoff'] = guard.cutoff
+  return COOLDOWN_CLAUSE
+}
+
 export function dynamoLinkStore(
   tableName: string,
   send: DocSend,
+  limits: LinkStoreLimits,
   newCode: () => string = generateCode,
 ): LinkStore {
   async function put(code: string, input: CreateInput): Promise<LinkView | undefined> {
@@ -161,10 +212,15 @@ export function dynamoLinkStore(
     patch: LinkPatch & { disabled: boolean },
     owners: readonly string[],
     now: string,
+    guard: MemberGuard | undefined,
   ): Promise<UpdateResult> {
     const current = await getItem(code)
     if (!current) return { ok: false, reason: 'not_found' }
     if (current.status === 'removed') return { ok: false, reason: 'link_removed' }
+    if (guard && current.ownerId !== guard.owner) return { ok: false, reason: 'not_found' }
+    if (guard && (current.safetyDisabled || current.adminDisabled)) {
+      return { ok: false, reason: 'conflict' }
+    }
     const flag = owners.includes(current.ownerId ?? '') ? 'ownerDisabled' : 'adminDisabled'
     const next: LinkFlags = { ...flagsOf(current) }
     if (patch.disabled) next[flag] = true
@@ -175,12 +231,7 @@ export function dynamoLinkStore(
       ':removed': 'removed',
       ':status': deriveStatus(next),
     }
-    let expression = 'SET updatedAt = :now'
-    if (patch.destination !== undefined) {
-      expression += ', destination = :destination'
-      values[':destination'] = patch.destination
-      expression += checkedFields(patch, values)
-    }
+    let expression = 'SET updatedAt = :now' + destinationFields(patch, values)
     expression += ', #s = :status'
     for (const name of TOGGLE_FLAGS) {
       if (next[name] !== undefined && !stored(name)) {
@@ -204,6 +255,7 @@ export function dynamoLinkStore(
     } else {
       condition += ' AND attribute_not_exists(ownerId)'
     }
+    condition += cooldownClause(patch, guard, values)
     return guardedUpdate(
       {
         TableName: tableName,
@@ -230,8 +282,14 @@ export function dynamoLinkStore(
       const current = await get(code)
       if (!current) return { ok: false, reason: 'not_found' }
       if (current.status === 'removed') return { ok: false, reason: 'link_removed' }
-      throw error
+      return { ok: false, reason: 'conflict' }
     }
+  }
+
+  function ownerClause(owner: string | undefined, values: Record<string, unknown>): string {
+    if (owner === undefined) return ''
+    values[':owner'] = owner
+    return ' AND ownerId = :owner'
   }
 
   return {
@@ -283,23 +341,37 @@ export function dynamoLinkStore(
       return { links, nextKey: cursor as TableKey }
     },
 
-    async update(code, patch, owners, now) {
+    async listByOwner(ownerId, startKey) {
+      const out = await send(
+        new QueryCommand({
+          TableName: tableName,
+          IndexName: INDEX_NAME,
+          KeyConditionExpression: 'gsi1pk = :pk',
+          ExpressionAttributeValues: { ':pk': linkIndexKey(ownerId, '', '').gsi1pk },
+          ScanIndexForward: false,
+          Limit: PAGE_ITEMS,
+          ...(startKey ? { ExclusiveStartKey: startKey } : {}),
+        }),
+      )
+      const nextKey = out.LastEvaluatedKey as IndexPageKey | undefined
+      return { links: (out.Items ?? []).map(toView), ...(nextKey ? { nextKey } : {}) }
+    },
+
+    async update(code, patch, owners, now, guard) {
       if (patch.disabled !== undefined) {
-        return setFlag(code, { ...patch, disabled: patch.disabled }, owners, now)
+        return setFlag(code, { ...patch, disabled: patch.disabled }, owners, now, guard)
       }
-      let expression = 'SET updatedAt = :now'
       const values: Record<string, unknown> = { ':now': now, ':removed': 'removed' }
-      if (patch.destination !== undefined) {
-        expression += ', destination = :destination'
-        values[':destination'] = patch.destination
-        expression += checkedFields(patch, values)
-      }
+      const expression = 'SET updatedAt = :now' + destinationFields(patch, values)
+      let condition = 'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(deletedAt)'
+      if (guard) condition += ownerClause(guard.owner, values) + LOCK_CLAUSE
+      condition += cooldownClause(patch, guard, values)
       return guardedUpdate(
         {
           TableName: tableName,
           Key: linkKey(code),
           UpdateExpression: expression,
-          ConditionExpression: 'attribute_exists(pk) AND #s <> :removed',
+          ConditionExpression: condition,
           ExpressionAttributeNames: { '#s': 'status' },
           ExpressionAttributeValues: values,
           ReturnValues: 'ALL_NEW',
@@ -308,18 +380,77 @@ export function dynamoLinkStore(
       )
     },
 
-    async remove(code, now) {
+    async clearSafety(code, link, now) {
       return guardedUpdate(
         {
           TableName: tableName,
           Key: linkKey(code),
-          UpdateExpression:
-            'SET #s = :removed, updatedAt = :now REMOVE destination, ownerId, disabledReason, ' +
-            'ownerDisabled, adminDisabled, safetyDisabled, deletedAt, redirectChain, ' +
-            'lastCheckedAt, lastClickedOn, destinationEditedAt, gsi1pk, gsi1sk',
-          ConditionExpression: 'attribute_exists(pk)',
+          UpdateExpression: 'SET #s = :status, updatedAt = :now REMOVE safetyDisabled',
+          ConditionExpression:
+            'attribute_exists(safetyDisabled) AND #s <> :removed AND ' +
+            'safetyDisabled.#src <> :blocklist',
+          ExpressionAttributeNames: { '#s': 'status', '#src': 'source' },
+          ExpressionAttributeValues: {
+            ':status': deriveStatus({ ...viewFlags(link), safetyDisabled: undefined }),
+            ':now': now,
+            ':removed': 'removed',
+            ':blocklist': 'blocklist',
+          },
+          ReturnValues: 'ALL_NEW',
+        },
+        code,
+      )
+    },
+
+    async softDelete(code, now, owner) {
+      const values: Record<string, unknown> = {
+        ':now': now,
+        ':disabled': 'disabled',
+        ':removed': 'removed',
+      }
+      let condition = 'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(deletedAt)'
+      if (owner !== undefined) condition += ownerClause(owner, values) + LOCK_CLAUSE
+      return guardedUpdate(
+        {
+          TableName: tableName,
+          Key: linkKey(code),
+          UpdateExpression: 'SET deletedAt = :now, #s = :disabled, updatedAt = :now',
+          ConditionExpression: condition,
           ExpressionAttributeNames: { '#s': 'status' },
-          ExpressionAttributeValues: { ':removed': 'removed', ':now': now },
+          ExpressionAttributeValues: values,
+          ReturnValues: 'ALL_NEW',
+        },
+        code,
+      )
+    },
+
+    async restore(code, link, now, owner) {
+      const nowIso = new Date(now).toISOString()
+      const cutoff = new Date(now - limits.deletedLinkRecoveryDays * DAY_MS).toISOString()
+      const values: Record<string, unknown> = {
+        ':status': deriveStatus({ ...viewFlags(link), deletedAt: undefined }),
+        ':now': nowIso,
+        ':deletedAt': link.deletedAt,
+        ':cutoff': cutoff,
+      }
+      let condition =
+        'deletedAt = :deletedAt AND deletedAt > :cutoff AND attribute_not_exists(purging)'
+      for (const name of FLAG_NAMES) {
+        if (name === 'deletedAt' || name === 'purging') continue
+        condition +=
+          link[name] === undefined
+            ? ` AND attribute_not_exists(${name})`
+            : ` AND attribute_exists(${name})`
+      }
+      condition += ownerClause(owner, values)
+      return guardedUpdate(
+        {
+          TableName: tableName,
+          Key: linkKey(code),
+          UpdateExpression: 'REMOVE deletedAt SET #s = :status, updatedAt = :now',
+          ConditionExpression: condition,
+          ExpressionAttributeNames: { '#s': 'status' },
+          ExpressionAttributeValues: values,
           ReturnValues: 'ALL_NEW',
         },
         code,

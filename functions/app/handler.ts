@@ -1,8 +1,11 @@
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import { dynamoBlocklistStore } from '../../src/check/blocklist.js'
 import { liveLinkChecker } from '../../src/check/live-checker.js'
+import { createAddressKeyLoader } from '../../src/shared/address-key.js'
+import { disabledMailer } from '../../src/shared/mailer.js'
 import { logNotify } from '../../src/shared/notify.js'
 import { parseSettings } from '../../src/shared/settings.js'
+import { createActorResolver, type ResolveActor } from './actor.js'
 import { createApi, type ApiRequest } from './api.js'
 import { createAuthRoutes, type AuthRoutes } from './auth.js'
 import { liveDocSend } from './dynamo.js'
@@ -15,22 +18,19 @@ import {
   readJsonBody,
   type Result,
 } from './http.js'
-import {
-  adminEmailMatches,
-  createIdTokenVerifier,
-  isAdmin,
-  type AdminIdentity,
-  type IdClaims,
-  type VerifyIdToken,
-} from './id-token.js'
+import { createIdTokenVerifier, type AdminIdentity, type VerifyIdToken } from './id-token.js'
 import { lambdaStartJob } from './jobs-client.js'
 import { dynamoLinkStore } from './link-store.js'
+import { dynamoMemberQuota } from './member-quota.js'
+import { dynamoInviteStore } from './invite-store.js'
+import { dynamoMemberStore } from './member-store.js'
+import { dynamoRequestStore } from './request-store.js'
 import { createTokenClient, type OAuthConfig } from './oauth.js'
 import { dynamoReadDays } from './stats-reader.js'
 
 export interface AppDeps {
-  admin: AdminIdentity
   verifyIdToken: VerifyIdToken
+  resolveActor: ResolveActor
   auth: AuthRoutes
   api: (req: ApiRequest) => Promise<Result>
 }
@@ -57,17 +57,6 @@ function authRoute(
   return route.run()
 }
 
-function notApproved(claims: IdClaims, admin: AdminIdentity, path: string, method: string): Result {
-  if (method !== 'GET' || path !== '/api/me') return errorResult(403, 'not_approved')
-  const showSub = adminEmailMatches(claims, admin.email) && claims.googleSub !== null
-  return json(
-    403,
-    showSub
-      ? { error: 'not_approved', email: claims.email, googleSub: claims.googleSub }
-      : { error: 'not_approved', email: claims.email },
-  )
-}
-
 export function createHandler(deps: AppDeps): Handler {
   async function dispatch(event: APIGatewayProxyEventV2, method: string, path: string) {
     if (method !== 'GET' && !hasCsrfHeader(event)) return errorResult(403, 'csrf_header_missing')
@@ -77,7 +66,8 @@ export function createHandler(deps: AppDeps): Handler {
     const token = readCookies(event).get(ID_COOKIE)
     const claims = token ? await deps.verifyIdToken(token) : null
     if (!claims) return errorResult(401, 'unauthenticated')
-    if (!isAdmin(claims, deps.admin)) return notApproved(claims, deps.admin, path, method)
+    const actor = await deps.resolveActor(claims)
+    if (!actor) return json(403, { error: 'not_approved', email: claims.email })
 
     let body: unknown = undefined
     if (method !== 'GET') {
@@ -85,7 +75,7 @@ export function createHandler(deps: AppDeps): Handler {
       if (!parsed.ok) return errorResult(400, 'invalid_request')
       body = parsed.value
     }
-    return deps.api({ method, path, query: event.queryStringParameters ?? {}, body, claims })
+    return deps.api({ method, path, query: event.queryStringParameters ?? {}, body, claims, actor })
   }
 
   return async (event) => {
@@ -118,15 +108,26 @@ function liveDeps(): AppDeps {
     logoutUri: `${appOrigin}/`,
   }
   const verifyIdToken = createIdTokenVerifier(requireEnv('USER_POOL_ID'), clientId)
+  const admin: AdminIdentity = {
+    email: requireEnv('ADMIN_EMAIL'),
+    googleSub: requireEnv('ADMIN_GOOGLE_SUB'),
+  }
+  const now = () => Date.now()
+  const members = dynamoMemberStore(requireEnv('TABLE_NAME'), send)
+  const requests = dynamoRequestStore(requireEnv('TABLE_NAME'), send)
+  const invites = dynamoInviteStore(requireEnv('TABLE_NAME'), send, settings)
   return {
-    admin: {
-      email: requireEnv('ADMIN_EMAIL'),
-      googleSub: requireEnv('ADMIN_GOOGLE_SUB'),
-    },
     verifyIdToken,
+    resolveActor: createActorResolver({ admin, members, requests, settings, now }),
     auth: createAuthRoutes({ oauth, tokens: createTokenClient(oauth), verifyIdToken }),
     api: createApi({
-      links: dynamoLinkStore(requireEnv('TABLE_NAME'), send),
+      links: dynamoLinkStore(requireEnv('TABLE_NAME'), send, settings.limits),
+      quota: dynamoMemberQuota({
+        tableName: requireEnv('TABLE_NAME'),
+        send,
+        limits: settings.limits,
+        timeZone: requireEnv('TIME_ZONE'),
+      }),
       readDays: dynamoReadDays(requireEnv('STATS_TABLE_NAME'), send),
       checkLink: liveLinkChecker({
         settings,
@@ -138,10 +139,19 @@ function liveDeps(): AppDeps {
       }),
       blocklist: dynamoBlocklistStore(requireEnv('TABLE_NAME'), send),
       startJob: lambdaStartJob(requireEnv('JOBS_FUNCTION')),
+      requests,
+      invites,
+      members,
+      tableName: requireEnv('TABLE_NAME'),
+      send,
+      mailer: disabledMailer(),
+      loadAddressKey: createAddressKeyLoader(requireEnv('ADDRESS_KEY_SECRET')),
+      admin,
+      settings,
       domain: requireEnv('DOMAIN'),
       maxRedirectHops: settings.limits.maxRedirectHops,
       timeZone: requireEnv('TIME_ZONE'),
-      now: () => Date.now(),
+      now,
     }),
   }
 }

@@ -1,0 +1,238 @@
+import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
+import {
+  DeleteCommand,
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  ScanCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb'
+import { describe, expect, it, vi } from 'vitest'
+import type { DocSend } from '../functions/app/dynamo.js'
+import {
+  blockDelete,
+  blockPut,
+  dynamoMemberStore,
+  memberPut,
+  statusUpdate,
+  type MemberItem,
+} from '../functions/app/member-store.js'
+
+const now = '2026-12-03T10:00:00.000Z'
+const conflict = () => new ConditionalCheckFailedException({ message: 'no', $metadata: {} })
+const member: MemberItem = {
+  googleSub: '111',
+  email: 'A@x.test',
+  emailNorm: 'a@x.test',
+  status: 'active',
+  joinedAt: now,
+  via: 'request',
+}
+
+function setup() {
+  const send = vi.fn<DocSend>()
+  return { send, store: dynamoMemberStore('data', send) }
+}
+
+describe('member store', () => {
+  it('gets a member consistently without key attributes', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({
+      Item: { pk: 'MEMBER#111', sk: 'PROFILE', gsi1pk: 'a', gsi1sk: 'b', ...member },
+    })
+    expect(await store.get('111')).toEqual(member)
+    const command = send.mock.calls[0]![0]
+    expect(command).toBeInstanceOf(GetCommand)
+    expect(command.input).toEqual({
+      TableName: 'data',
+      Key: { pk: 'MEMBER#111', sk: 'PROFILE' },
+      ConsistentRead: true,
+    })
+    send.mockResolvedValueOnce({})
+    expect(await store.get('111')).toBeUndefined()
+  })
+
+  it('builds the member put item', () => {
+    expect(memberPut('data', member)).toEqual({
+      Put: {
+        TableName: 'data',
+        Item: {
+          pk: 'MEMBER#111',
+          sk: 'PROFILE',
+          gsi1pk: 'MEMBERS#active',
+          gsi1sk: `${now}#111`,
+          ...member,
+        },
+        ConditionExpression: 'attribute_not_exists(pk)',
+      },
+    })
+  })
+
+  it('sets status with a conditional update', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Attributes: { pk: 'MEMBER#111', ...member, status: 'blocked' } })
+    expect((await store.setStatus('111', ['active', 'deleted'], 'blocked', now))?.status).toBe(
+      'blocked',
+    )
+    const command = send.mock.calls[0]![0]
+    expect(command).toBeInstanceOf(UpdateCommand)
+    expect(command.input).toEqual({
+      TableName: 'data',
+      Key: { pk: 'MEMBER#111', sk: 'PROFILE' },
+      UpdateExpression: 'SET #s = :to, gsi1pk = :gpk, blockedAt = :now',
+      ConditionExpression: '#s IN (:f0, :f1)',
+      ExpressionAttributeNames: { '#s': 'status' },
+      ExpressionAttributeValues: {
+        ':to': 'blocked',
+        ':gpk': 'MEMBERS#blocked',
+        ':now': now,
+        ':f0': 'active',
+        ':f1': 'deleted',
+      },
+      ReturnValues: 'ALL_NEW',
+    })
+  })
+
+  it('removes the markers when restoring to active', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Attributes: { ...member } })
+    await store.setStatus('111', ['blocked'], 'active', now)
+    const input = send.mock.calls[0]![0].input as Record<string, unknown>
+    expect(input.UpdateExpression).toBe('SET #s = :to, gsi1pk = :gpk REMOVE blockedAt, deletedAt')
+    expect(input.ExpressionAttributeValues).toEqual({
+      ':to': 'active',
+      ':gpk': 'MEMBERS#active',
+      ':f0': 'blocked',
+    })
+  })
+
+  it('returns undefined on a status conflict and propagates other errors', async () => {
+    const { send, store } = setup()
+    send.mockRejectedValueOnce(conflict())
+    expect(await store.setStatus('111', ['active'], 'deleted', now)).toBeUndefined()
+    send.mockRejectedValueOnce(new Error('boom'))
+    await expect(store.setStatus('111', ['active'], 'deleted', now)).rejects.toThrow('boom')
+  })
+
+  it('builds the status transaction item', () => {
+    const item = statusUpdate('data', '111', ['active'], 'deleted', now)
+    expect(item.Update?.UpdateExpression).toBe('SET #s = :to, gsi1pk = :gpk, deletedAt = :now')
+    expect(item.Update?.ConditionExpression).toBe('#s IN (:f0)')
+  })
+
+  it('sets admin fields', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Attributes: { ...member } })
+    await store.setAdminFields('111', { invitesOff: false, extraInvites: 3 })
+    expect(send.mock.calls[0]![0].input).toEqual({
+      TableName: 'data',
+      Key: { pk: 'MEMBER#111', sk: 'PROFILE' },
+      UpdateExpression: 'SET extraInvites = :extra REMOVE invitesOff',
+      ConditionExpression: 'attribute_exists(pk)',
+      ExpressionAttributeValues: { ':extra': 3 },
+      ReturnValues: 'ALL_NEW',
+    })
+    send.mockResolvedValueOnce({ Attributes: { ...member } })
+    await store.setAdminFields('111', { invitesOff: true })
+    const input = send.mock.calls[1]![0].input as Record<string, unknown>
+    expect(input.UpdateExpression).toBe('SET invitesOff = :off')
+    expect(input.ExpressionAttributeValues).toEqual({ ':off': 'admin' })
+    await expect(store.setAdminFields('111', {})).rejects.toThrow()
+  })
+
+  it('lists members by status through the index', async () => {
+    const { send, store } = setup()
+    const last = { pk: 'MEMBER#1', sk: 'PROFILE', gsi1pk: 'MEMBERS#blocked', gsi1sk: 'x#1' }
+    send.mockResolvedValueOnce({ Items: [{ ...last, ...member }], LastEvaluatedKey: last })
+    const page = await store.listByStatus('blocked')
+    expect(page).toEqual({ members: [member], nextKey: last })
+    const command = send.mock.calls[0]![0]
+    expect(command).toBeInstanceOf(QueryCommand)
+    expect(command.input).toEqual({
+      TableName: 'data',
+      IndexName: 'gsi1',
+      KeyConditionExpression: 'gsi1pk = :pk',
+      ExpressionAttributeValues: { ':pk': 'MEMBERS#blocked' },
+      ScanIndexForward: false,
+      Limit: 100,
+    })
+  })
+
+  it('puts a block once and reports a conflict', async () => {
+    const { send, store } = setup()
+    const block = { kind: 'sub' as const, googleSub: '222', createdAt: now }
+    send.mockResolvedValueOnce({})
+    expect(await store.putBlock(block)).toBe(true)
+    const command = send.mock.calls[0]![0]
+    expect(command).toBeInstanceOf(PutCommand)
+    expect(command.input).toEqual({
+      TableName: 'data',
+      Item: { pk: 'BLOCK#SUB#222', sk: 'BLOCK', googleSub: '222', createdAt: now },
+      ConditionExpression: 'attribute_not_exists(pk)',
+    })
+    send.mockRejectedValueOnce(conflict())
+    expect(await store.putBlock(block)).toBe(false)
+  })
+
+  it('deletes a block and reports an absent one', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({})
+    expect(await store.deleteBlock('email', 'a@x.test')).toBe(true)
+    const command = send.mock.calls[0]![0]
+    expect(command).toBeInstanceOf(DeleteCommand)
+    expect(command.input).toEqual({
+      TableName: 'data',
+      Key: { pk: 'BLOCK#EMAIL#a@x.test', sk: 'BLOCK' },
+      ConditionExpression: 'attribute_exists(pk)',
+    })
+    send.mockRejectedValueOnce(conflict())
+    expect(await store.deleteBlock('email', 'a@x.test')).toBe(false)
+  })
+
+  it('derives the block kind on read', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({
+      Item: { pk: 'BLOCK#SUB#222', sk: 'BLOCK', googleSub: '222', createdAt: now },
+    })
+    expect(await store.getBlock('sub', '222')).toEqual({
+      kind: 'sub',
+      googleSub: '222',
+      createdAt: now,
+    })
+    expect(send.mock.calls[0]![0].input).toMatchObject({ ConsistentRead: true })
+  })
+
+  it('lists blocks with a filtered scan', async () => {
+    const { send, store } = setup()
+    const last = { pk: 'BLOCK#EMAIL#a', sk: 'BLOCK' }
+    send.mockResolvedValueOnce({
+      Items: [{ ...last, emailNorm: 'a', createdAt: now }],
+      LastEvaluatedKey: last,
+    })
+    const page = await store.listBlocks()
+    expect(page).toEqual({
+      blocks: [{ kind: 'email', emailNorm: 'a', createdAt: now }],
+      nextKey: last,
+    })
+    const command = send.mock.calls[0]![0]
+    expect(command).toBeInstanceOf(ScanCommand)
+    expect(command.input).toEqual({
+      TableName: 'data',
+      FilterExpression: 'begins_with(pk, :b)',
+      ExpressionAttributeValues: { ':b': 'BLOCK#' },
+    })
+  })
+
+  it('builds block transaction items', () => {
+    const block = { kind: 'email' as const, emailNorm: 'a@x.test', createdAt: now }
+    expect(blockPut('data', block)).toEqual({
+      Put: {
+        TableName: 'data',
+        Item: { pk: 'BLOCK#EMAIL#a@x.test', sk: 'BLOCK', emailNorm: 'a@x.test', createdAt: now },
+      },
+    })
+    expect(blockDelete('data', 'sub', '222')).toEqual({
+      Delete: { TableName: 'data', Key: { pk: 'BLOCK#SUB#222', sk: 'BLOCK' } },
+    })
+  })
+})

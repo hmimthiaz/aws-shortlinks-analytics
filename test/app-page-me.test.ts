@@ -1,0 +1,103 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { parseMe, type Me } from '../app/src/me.js'
+import { renderState } from '../app/src/state-view.js'
+
+class FakeNode {
+  children: FakeNode[] = []
+  attrs: Record<string, string> = {}
+  constructor(
+    readonly tag: string,
+    public own = '',
+  ) {}
+  setAttribute(name: string, value: string): void {
+    this.attrs[name] = value
+  }
+  append(...nodes: FakeNode[]): void {
+    this.children.push(...nodes)
+  }
+  addEventListener(): void {}
+  get textContent(): string {
+    return this.own + this.children.map((c) => c.textContent).join('')
+  }
+  set textContent(value: string) {
+    this.own = value
+    this.children = []
+  }
+  find(tag: string): FakeNode | undefined {
+    if (this.tag === tag) return this
+    for (const c of this.children) {
+      const found = c.find(tag)
+      if (found) return found
+    }
+    return undefined
+  }
+}
+
+const original = (globalThis as { document?: unknown }).document
+
+beforeEach(() => {
+  ;(globalThis as { document?: unknown }).document = {
+    createElement: (tag: string) => new FakeNode(tag),
+    createTextNode: (text: string) => new FakeNode('#text', text),
+  }
+})
+
+afterEach(() => {
+  ;(globalThis as { document?: unknown }).document = original
+})
+
+const stranger = {
+  email: 'a@example.com',
+  googleSub: '999',
+  state: 'stranger',
+  isAdmin: false,
+  domain: 'example.com',
+  contactEmail: 'c@example.com',
+  requestReasonMaxChars: 500,
+  requestsOpen: true,
+}
+
+function screen(overrides: Record<string, unknown>): FakeNode {
+  const me = parseMe({ ...stranger, ...overrides }) as Me
+  const view = new FakeNode('div')
+  renderState(view as unknown as HTMLElement, me, () => {})
+  return view
+}
+
+describe('parseMe', () => {
+  it('parses a full stranger body', () => {
+    expect(parseMe(stranger)?.state).toBe('stranger')
+  })
+
+  it('rejects bad bodies', () => {
+    const noDomain: Record<string, unknown> = { ...stranger }
+    delete noDomain.domain
+    const noOpen: Record<string, unknown> = { ...stranger }
+    delete noOpen.requestsOpen
+    expect(parseMe(noDomain)).toBeUndefined()
+    expect(parseMe({ ...stranger, state: 'admin' })).toBeUndefined()
+    expect(parseMe({ ...stranger, requestReasonMaxChars: '500' })).toBeUndefined()
+    expect(parseMe(noOpen)).toBeUndefined()
+  })
+})
+
+describe('renderState', () => {
+  it('shows the form when requests are open', () => {
+    const view = screen({})
+    expect(view.find('textarea')?.attrs.maxlength).toBe('500')
+    expect(view.textContent).toContain('example.com is invite only')
+  })
+
+  it('shows no form when requests are closed', () => {
+    const view = screen({ requestsOpen: false })
+    expect(view.find('textarea')).toBeUndefined()
+    expect(view.textContent).toContain('Requests are not open yet.')
+  })
+
+  it('shows the admin setup sentence only with adminSetup', () => {
+    const sentence =
+      'Your Google account ID is 999: add it to deploy.json as adminGoogleSub and deploy again.'
+    expect(screen({ adminSetup: true }).textContent).toContain(sentence)
+    expect(screen({}).textContent).not.toContain('Your Google account ID')
+  })
+})

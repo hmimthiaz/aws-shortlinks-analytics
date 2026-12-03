@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import * as cdk from 'aws-cdk-lib'
+import type * as cognito from 'aws-cdk-lib/aws-cognito'
 import type * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
 import * as iam from 'aws-cdk-lib/aws-iam'
 import * as lambda from 'aws-cdk-lib/aws-lambda'
@@ -13,6 +14,8 @@ import { siteHosts, siteNames } from './naming.js'
 export interface JobsFunctionProps {
   config: DeployConfig
   linkTable: dynamodb.ITable
+  statsTable: dynamodb.ITable
+  userPool: cognito.IUserPool
 }
 
 export class JobsFunction extends Construct {
@@ -21,7 +24,7 @@ export class JobsFunction extends Construct {
 
   constructor(scope: Construct, id: string, props: JobsFunctionProps) {
     super(scope, id)
-    const { config, linkTable } = props
+    const { config, linkTable, statsTable, userPool } = props
     const functionName = siteNames(config.domain).jobsFunction
     const hosts = siteHosts(config.domain, config.subdomains)
 
@@ -52,7 +55,10 @@ export class JobsFunction extends Construct {
       role: this.role,
       environment: {
         TABLE_NAME: linkTable.tableName,
+        STATS_TABLE_NAME: statsTable.tableName,
         SETTINGS: JSON.stringify(settingsFromConfig(config, hosts)),
+        USER_POOL_ID: userPool.userPoolId,
+        ADMIN_GOOGLE_SUB: config.adminGoogleSub,
       },
       bundling: {
         format: lambdaNode.OutputFormat.ESM,
@@ -69,6 +75,35 @@ export class JobsFunction extends Construct {
       new iam.PolicyStatement({
         actions: ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:Scan', 'dynamodb:UpdateItem'],
         resources: [linkTable.tableArn],
+      }),
+    )
+    this.role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: [
+          'dynamodb:PutItem',
+          'dynamodb:DeleteItem',
+          'dynamodb:ConditionCheckItem',
+          'dynamodb:BatchWriteItem',
+        ],
+        resources: [linkTable.tableArn],
+      }),
+    )
+    this.role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['dynamodb:Query'],
+        resources: [`${linkTable.tableArn}/index/gsi1`],
+      }),
+    )
+    this.role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['dynamodb:Query', 'dynamodb:BatchWriteItem'],
+        resources: [statsTable.tableArn],
+      }),
+    )
+    this.role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['cognito-idp:ListUsers', 'cognito-idp:AdminDeleteUser'],
+        resources: [userPool.userPoolArn],
       }),
     )
   }

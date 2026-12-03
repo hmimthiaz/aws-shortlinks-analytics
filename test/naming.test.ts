@@ -45,12 +45,14 @@ describe('siteNames', () => {
       jobsFunction: 'shortlinks-example-com-jobs',
       recheckFunction: 'shortlinks-example-com-recheck',
       recheckSchedule: 'shortlinks-example-com-recheck',
+      cleanupSchedule: 'shortlinks-example-com-cleanup',
       appSiteStack: 'shortlinks-example-com-admin',
       appFunction: 'shortlinks-example-com-admin-api',
       appAcl: 'shortlinks-example-com-admin-acl',
       userPool: 'shortlinks-example-com-users',
       userPoolClient: 'shortlinks-example-com-admin-web',
       googleOAuthSecret: 'shortlinks-example-com/google-oauth',
+      addressKeySecret: 'shortlinks-example-com/address-key',
       webRiskSecret: 'shortlinks-example-com/web-risk',
       accessLogGroup: '/aws/vendedlogs/shortlinks-example-com/redirect-access',
       recheckFailedAlarm: 'shortlinks-example-com-recheck-failed',
@@ -112,12 +114,14 @@ describe('app site names', () => {
       names.userPool,
       names.userPoolClient,
       names.googleOAuthSecret,
+      names.addressKeySecret,
     ]
     for (const name of appNames) {
       expect(name.length).toBeLessThanOrEqual(64)
     }
     expect(names.appSiteStack.length).toBe(56)
     expect(names.googleOAuthSecret.length).toBe(63)
+    expect(names.addressKeySecret.length).toBe(62)
   })
 })
 

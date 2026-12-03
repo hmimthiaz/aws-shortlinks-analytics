@@ -8,6 +8,7 @@ export interface IdClaims {
   email: string
   emailVerified: boolean
   googleSub: string | null
+  hd: string | null
 }
 
 export interface AdminIdentity {
@@ -27,10 +28,18 @@ const identitiesSchema = z.array(
   z.looseObject({ providerName: z.string(), userId: z.string().regex(/^\d{1,255}$/) }),
 )
 
-function googleSubOf(identities: unknown): string | null {
+export function googleSubOf(identities: unknown): string | null {
   const parsed = identitiesSchema.safeParse(identities)
   if (!parsed.success) return null
   return parsed.data.find((identity) => identity.providerName === 'Google')?.userId ?? null
+}
+
+const HD_PATTERN = /^[a-z0-9.-]{1,253}$/
+
+function hdOf(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const hd = value.toLowerCase()
+  return HD_PATTERN.test(hd) ? hd : null
 }
 
 export function createIdTokenVerifier(
@@ -53,6 +62,7 @@ export function createIdTokenVerifier(
         email: claims.email,
         emailVerified: claims.email_verified === true || claims.email_verified === 'true',
         googleSub: googleSubOf(payload.identities),
+        hd: hdOf(payload['custom:hd']),
       }
     } catch (error) {
       if (error instanceof FetchError) throw error

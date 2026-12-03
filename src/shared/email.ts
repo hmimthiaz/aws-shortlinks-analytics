@@ -15,3 +15,7 @@ export function normaliseEmail(email: string): string {
   if (local === '' || domain === '') throw new Error('Invalid email')
   return `${local}@${domain}`
 }
+
+export function emailDomain(emailNorm: string): string {
+  return emailNorm.slice(emailNorm.lastIndexOf('@') + 1)
+}

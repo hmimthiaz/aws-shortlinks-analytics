@@ -29,6 +29,8 @@ export class AppCognito extends Construct {
       selfSignUpEnabled: false,
       // Mutable because Cognito rewrites mapped attributes at every federated sign-in.
       standardAttributes: { email: { required: true, mutable: true } },
+      // Google's hosted domain for Workspace accounts. Custom attributes can never be removed.
+      customAttributes: { hd: new cognito.StringAttribute({ mutable: true }) },
       accountRecovery: cognito.AccountRecovery.NONE,
       featurePlan: cognito.FeaturePlan.LITE,
       removalPolicy: cdk.RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
@@ -44,6 +46,8 @@ export class AppCognito extends Construct {
       attributeMapping: {
         email: cognito.ProviderAttribute.GOOGLE_EMAIL,
         emailVerified: cognito.ProviderAttribute.GOOGLE_EMAIL_VERIFIED,
+        // CDK passes custom keys through verbatim, so the key carries the custom: prefix.
+        custom: { 'custom:hd': cognito.ProviderAttribute.other('hd') },
       },
     })
 

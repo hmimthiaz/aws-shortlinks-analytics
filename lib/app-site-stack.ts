@@ -6,7 +6,10 @@ import * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
 import * as logs from 'aws-cdk-lib/aws-logs'
 import * as route53 from 'aws-cdk-lib/aws-route53'
 import * as targets from 'aws-cdk-lib/aws-route53-targets'
+import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager'
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment'
+import * as scheduler from 'aws-cdk-lib/aws-scheduler'
+import * as schedulerTargets from 'aws-cdk-lib/aws-scheduler-targets'
 import type { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { AppCognito } from './app-cognito.js'
@@ -38,14 +41,41 @@ export class AppSiteStack extends cdk.Stack {
 
     this.cognito = new AppCognito(this, 'Auth', { config, certificate: authCertificate })
     const linkTable = dynamodb.Table.fromTableName(this, 'Links', names.table)
+    const statsTable = dynamodb.Table.fromTableName(this, 'Stats', names.statsTable)
     this.api = new AppFunction(this, 'Api', {
       config,
       linkTable,
-      statsTable: dynamodb.Table.fromTableName(this, 'Stats', names.statsTable),
+      statsTable,
       userPoolId: this.cognito.userPool.userPoolId,
       userPoolClientId: this.cognito.client.userPoolClientId,
     })
-    this.jobs = new JobsFunction(this, 'Jobs', { config, linkTable })
+    this.jobs = new JobsFunction(this, 'Jobs', {
+      config,
+      linkTable,
+      statsTable,
+      userPool: this.cognito.userPool,
+    })
+    new scheduler.Schedule(this, 'CleanupSchedule', {
+      scheduleName: names.cleanupSchedule,
+      schedule: scheduler.ScheduleExpression.cron({
+        minute: '0',
+        hour: String(config.limits.cleanupHourLocal),
+        timeZone: cdk.TimeZone.of(config.timeZone),
+      }),
+      target: new schedulerTargets.LambdaInvoke(this.jobs.fn, {
+        input: scheduler.ScheduleTargetInput.fromObject({ mode: 'cleanup' }),
+      }),
+    })
+    const addressKey = new secretsmanager.Secret(this, 'AddressKey', {
+      secretName: names.addressKeySecret,
+      description: 'Key for the keyed hash of invited and rejected email addresses',
+      generateSecretString: { passwordLength: 64, excludePunctuation: true },
+      removalPolicy: cdk.RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
+    })
+    for (const fn of [this.api.fn, this.jobs.fn]) {
+      addressKey.grantRead(fn)
+      fn.addEnvironment('ADDRESS_KEY_SECRET', names.addressKeySecret)
+    }
     this.pages = new SiteBucket(this, 'Pages')
 
     this.distribution = new cloudfront.Distribution(this, 'Distribution', {

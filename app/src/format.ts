@@ -10,12 +10,34 @@ const ERROR_TEXTS: Record<string, string> = {
   not_found: 'Link not found.',
   unavailable: 'Temporarily unavailable. Try again in a minute.',
   invalid_cursor: 'The list changed. Reload the page.',
+  cannot_request: "You can't send a request now.",
+  cannot_restore: "This account can't be restored.",
+  link_not_deleted: 'This link is not deleted.',
+  already_member: "You're already a member.",
+  request_not_pending: 'This request was already decided or has expired.',
+  blocked: 'This person is blocked.',
+  already_blocked: 'Already blocked.',
+  not_blocked: 'Not blocked.',
+  already_deleted: 'Already deleted.',
+  no_safety_hold: 'This link has no safety hold.',
 }
 
 const MESSAGE_CODES = new Set([
   'invalid_destination',
   'invalid_code',
   'link_refused',
+  'link_limit',
+  'edit_cooldown',
+  'link_locked',
+  'cannot_invite',
+  'no_invites_left',
+  'invites_off',
+  'mail_failed',
+  'invite_not_open',
+  'invite_invalid',
+  'restore_expired',
+  'link_deleted',
+  'cannot_target_self',
   'check_unavailable',
   'daily_limit',
   'check_busy',
@@ -27,6 +49,7 @@ const MESSAGE_CODES = new Set([
   'entry_not_draft',
   'entry_active',
   'preview_pending',
+  'blocklist_hold',
 ])
 
 export function errorText(status: number, body: unknown): string {
@@ -46,15 +69,25 @@ export function statsQuery(from: string, to: string): string {
   return text ? `?${text}` : ''
 }
 
-export function statusText(link: {
+export function linkStateLabel(link: {
   status: string
-  safetyDisabled?: unknown
-  adminDisabled?: boolean
   ownerDisabled?: boolean
+  adminDisabled?: boolean
+  safetyDisabled?: { notice: string }
+  deletedAt?: string
 }): string {
-  if (link.status === 'removed') return 'deleted'
-  if (link.safetyDisabled) return 'blocked by a safety check'
-  if (link.adminDisabled) return 'disabled by admin'
-  if (link.ownerDisabled) return 'disabled'
-  return link.status
+  if (link.deletedAt) return 'Deleted'
+  if (link.safetyDisabled) return `Disabled for safety: ${link.safetyDisabled.notice}`
+  if (link.adminDisabled) return 'Disabled by the admin'
+  if (link.status === 'removed') return 'Removed'
+  if (link.ownerDisabled) return 'Disabled'
+  return 'Active'
+}
+
+export function isLocked(link: { adminDisabled?: boolean; safetyDisabled?: unknown }): boolean {
+  return Boolean(link.adminDisabled || link.safetyDisabled)
+}
+
+export function invitesSummary(c: { pending: number; available: number }): string {
+  return `Invites: ${c.pending} pending, ${c.available} available`
 }

@@ -1,0 +1,163 @@
+import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
+import { GetCommand, PutCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb'
+import { describe, expect, it, vi } from 'vitest'
+import type { DocSend } from '../functions/app/dynamo.js'
+import { dynamoRequestStore, type RequestItem } from '../functions/app/request-store.js'
+
+const NOW = Date.parse('2026-12-03T10:00:00.000Z')
+const DAY = 86_400_000
+const request: RequestItem = {
+  googleSub: '111',
+  email: 'A@x.test',
+  emailNorm: 'a@x.test',
+  reason: 'Friend of Sam',
+  state: 'pending',
+  createdAt: '2026-12-03T09:00:00.000Z',
+  expiresAt: NOW + 14 * DAY,
+  ttl: Math.ceil((NOW + 14 * DAY) / 1000),
+}
+
+function setup() {
+  const send = vi.fn<DocSend>()
+  return { send, store: dynamoRequestStore('data', send) }
+}
+
+describe('request store', () => {
+  it('gets a request consistently without key attributes', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({
+      Item: {
+        pk: 'REQUEST#111',
+        sk: 'REQUEST',
+        gsi1pk: 'REQUESTS#pending',
+        gsi1sk: 'x',
+        ...request,
+      },
+    })
+    expect(await store.get('111')).toEqual(request)
+    const command = send.mock.calls[0]![0] as GetCommand
+    expect(command.input).toMatchObject({
+      Key: { pk: 'REQUEST#111', sk: 'REQUEST' },
+      ConsistentRead: true,
+    })
+  })
+
+  it('puts with the overwrite-expired condition and index keys', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({})
+    expect(await store.put(request, NOW)).toBe(true)
+    const command = send.mock.calls[0]![0] as PutCommand
+    expect(command.input).toMatchObject({
+      Item: {
+        pk: 'REQUEST#111',
+        sk: 'REQUEST',
+        gsi1pk: 'REQUESTS#pending',
+        gsi1sk: '2026-12-03T09:00:00.000Z#111',
+        ...request,
+      },
+      ConditionExpression: 'attribute_not_exists(pk) OR expiresAt <= :now',
+      ExpressionAttributeValues: { ':now': NOW },
+    })
+  })
+
+  it('answers false on a put conflict and rethrows other errors', async () => {
+    const { send, store } = setup()
+    send.mockRejectedValueOnce(
+      new ConditionalCheckFailedException({ message: 'no', $metadata: {} }),
+    )
+    expect(await store.put(request, NOW)).toBe(false)
+    send.mockRejectedValueOnce(new Error('boom'))
+    await expect(store.put(request, NOW)).rejects.toThrow('boom')
+  })
+
+  it('lists a state newest first with a page size', async () => {
+    const { send, store } = setup()
+    const next = { pk: 'p', sk: 's', gsi1pk: 'REQUESTS#pending', gsi1sk: 'g' }
+    send.mockResolvedValueOnce({ Items: [{ pk: 'a', ...request }], LastEvaluatedKey: next })
+    expect(await store.listByState('pending')).toEqual({ requests: [request], nextKey: next })
+    const command = send.mock.calls[0]![0] as QueryCommand
+    expect(command.input).toMatchObject({
+      IndexName: 'gsi1',
+      ExpressionAttributeValues: { ':pk': 'REQUESTS#pending' },
+      ScanIndexForward: false,
+    })
+    expect(command.input.Limit).toBeGreaterThan(0)
+  })
+
+  it('reads an address item consistently', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Item: { pk: 'ADDR#d', sk: 'ADDR', memoryUntil: 5 } })
+    expect(await store.getAddr('d')).toEqual({ memoryUntil: 5 })
+    const command = send.mock.calls[0]![0] as GetCommand
+    expect(command.input).toMatchObject({ Key: { pk: 'ADDR#d', sk: 'ADDR' }, ConsistentRead: true })
+  })
+
+  it('builds the four approve items', () => {
+    const { store } = setup()
+    const items = store.approveItems(request, NOW)
+    expect(items).toHaveLength(4)
+    expect(items[0]).toEqual({
+      Delete: {
+        TableName: 'data',
+        Key: { pk: 'REQUEST#111', sk: 'REQUEST' },
+        ConditionExpression: '#st = :pending AND expiresAt > :now',
+        ExpressionAttributeNames: { '#st': 'state' },
+        ExpressionAttributeValues: { ':pending': 'pending', ':now': NOW },
+      },
+    })
+    expect(items[1]!.Put).toMatchObject({
+      Item: {
+        pk: 'MEMBER#111',
+        sk: 'PROFILE',
+        status: 'active',
+        via: 'request',
+        joinedAt: '2026-12-03T10:00:00.000Z',
+      },
+      ConditionExpression: 'attribute_not_exists(pk)',
+    })
+    expect(items[2]!.ConditionCheck).toEqual({
+      TableName: 'data',
+      Key: { pk: 'BLOCK#SUB#111', sk: 'BLOCK' },
+      ConditionExpression: 'attribute_not_exists(pk)',
+    })
+    expect(items[3]!.ConditionCheck).toEqual({
+      TableName: 'data',
+      Key: { pk: 'BLOCK#EMAIL#a@x.test', sk: 'BLOCK' },
+      ConditionExpression: 'attribute_not_exists(pk)',
+    })
+  })
+
+  it('builds the two reject items with the longest address ttl', () => {
+    const { store } = setup()
+    const until = NOW + 30 * DAY
+    const items = store.rejectItems(request, 'dig', { memoryUntil: NOW + 90 * DAY }, until, NOW)
+    expect(items[0]!.Update).toMatchObject({
+      Key: { pk: 'REQUEST#111', sk: 'REQUEST' },
+      UpdateExpression:
+        'SET #st = :rejected, decidedAt = :nowIso, expiresAt = :until, #ttl = :ttl, gsi1pk = :gpk',
+      ConditionExpression: '#st = :pending',
+      ExpressionAttributeValues: {
+        ':rejected': 'rejected',
+        ':pending': 'pending',
+        ':until': until,
+        ':ttl': Math.ceil(until / 1000),
+        ':gpk': 'REQUESTS#rejected',
+      },
+    })
+    expect(items[1]!.Update).toEqual({
+      TableName: 'data',
+      Key: { pk: 'ADDR#dig', sk: 'ADDR' },
+      UpdateExpression: 'SET rejectedUntil = :until, #ttl = :ttl',
+      ExpressionAttributeNames: { '#ttl': 'ttl' },
+      ExpressionAttributeValues: { ':until': until, ':ttl': Math.ceil((NOW + 90 * DAY) / 1000) },
+    })
+  })
+
+  it('sends items as one transaction', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({})
+    await store.transact(store.approveItems(request, NOW))
+    const command = send.mock.calls[0]![0] as TransactWriteCommand
+    expect(command.input.TransactItems).toHaveLength(4)
+  })
+})

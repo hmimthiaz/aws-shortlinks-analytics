@@ -1,13 +1,25 @@
+import { renderAccount } from './account-view.js'
+import { renderAdminBlocks } from './admin-blocks-view.js'
+import { renderAdminLinks } from './admin-links-view.js'
+import { renderAdminMember } from './admin-member-view.js'
+import { renderAdminMembers } from './admin-members-view.js'
+import { renderAdminRequests } from './admin-requests-view.js'
 import { api } from './api.js'
 import { renderBlocklist } from './blocklist-view.js'
 import { clear, h } from './dom.js'
+import { errorText } from './format.js'
+import { captureInvite, clearInvite, pendingInvite, shouldAccept } from './invite-capture.js'
+import { renderInvites } from './invites-view.js'
 import { renderEditLink, renderNewLink } from './link-form-view.js'
 import { renderLinks } from './links-view.js'
+import { parseMe, type Me } from './me.js'
 import { parseRoute } from './route.js'
+import { renderState } from './state-view.js'
 import { renderStats } from './stats-view.js'
 
 const app = document.getElementById('app')
 let viewSlot: HTMLElement | undefined
+let currentMe: Me | undefined
 
 function field(body: unknown, name: string): unknown {
   return typeof body === 'object' && body !== null
@@ -35,70 +47,182 @@ function signOutControls(): HTMLElement[] {
   return [button, alert]
 }
 
-async function render(view: HTMLElement, root: HTMLElement): Promise<void> {
+async function render(view: HTMLElement, root: HTMLElement, me: Me): Promise<void> {
   const onSignedOut = (): void => {
     if (view.isConnected) void boot(root)
   }
   const route = parseRoute(location.hash)
+  if (route.name.startsWith('admin') && !me.isAdmin) {
+    await renderLinks(view, me, onSignedOut)
+    return
+  }
   switch (route.name) {
     case 'list':
-      await renderLinks(view, onSignedOut)
+      await renderLinks(view, me, onSignedOut)
       break
     case 'new':
-      await renderNewLink(view, onSignedOut)
+      await renderNewLink(view, me, onSignedOut)
       break
     case 'blocklist':
       await renderBlocklist(view, onSignedOut)
       break
+    case 'invites':
+      await renderInvites(view, me, onSignedOut)
+      break
+    case 'account':
+      await renderAccount(view, me, onSignedOut)
+      break
     case 'edit':
-      await renderEditLink(view, onSignedOut, route.code)
+      await renderEditLink(view, me, onSignedOut, route.code)
       break
     case 'stats':
       await renderStats(view, onSignedOut, route.code)
+      break
+    case 'adminLinks':
+      await renderAdminLinks(view, onSignedOut)
+      break
+    case 'adminRequests':
+      await renderAdminRequests(view, onSignedOut, route.state)
+      break
+    case 'adminMembers':
+      await renderAdminMembers(view, onSignedOut, route.status)
+      break
+    case 'adminMember':
+      await renderAdminMember(view, onSignedOut, route.sub)
+      break
+    case 'adminBlocks':
+      await renderAdminBlocks(view, onSignedOut)
       break
   }
 }
 
 function showRoute(root: HTMLElement): void {
-  if (!viewSlot) return
+  if (!viewSlot || !currentMe) return
   const view = h('div')
   viewSlot.replaceChildren(view)
-  void render(view, root)
+  void render(view, root, currentMe)
+}
+
+function memberNav(): HTMLElement {
+  return h(
+    'nav',
+    {},
+    h('a', { href: '#/' }, 'Links'),
+    ' ',
+    h('a', { href: '#/new' }, 'New link'),
+    ' ',
+    h('a', { href: '#/invites' }, 'Invites'),
+    ' ',
+    h('a', { href: '#/account' }, 'Account'),
+  )
+}
+
+function adminNav(): HTMLElement {
+  return h(
+    'nav',
+    {},
+    h('a', { href: '#/admin/links' }, 'All links'),
+    ' ',
+    h('a', { href: '#/admin/requests' }, 'Requests'),
+    ' ',
+    h('a', { href: '#/admin/members' }, 'Members'),
+    ' ',
+    h('a', { href: '#/admin/blocks' }, 'Blocks'),
+    ' ',
+    h('a', { href: '#/blocklist' }, 'Blocklist'),
+  )
+}
+
+function signedInHeader(email: string): HTMLElement[] {
+  return [h('p', {}, `Signed in as ${email}`), ...signOutControls()]
+}
+
+function unavailable(page: HTMLElement): void {
+  page.append(h('p', {}, 'Temporarily unavailable. Reload in a minute.'))
+}
+
+function showSignIn(page: HTMLElement, invited: boolean): void {
+  if (location.search.includes('signin=failed')) {
+    page.append(h('p', {}, 'Sign-in failed. Try again.'))
+  }
+  if (invited) {
+    page.append(
+      h('p', {}, "You've been invited. Sign in with the Google account for the invited address."),
+    )
+  }
+  page.append(h('a', { href: '/api/auth/login' }, 'Sign in with Google'))
+}
+
+async function acceptInvite(
+  token: string,
+): Promise<{ reboot: boolean; notice?: string; keep?: boolean }> {
+  const res = await api('/api/invites/accept', { method: 'POST', body: { token } })
+  const code = field(res.body, 'error')
+  if (res.status === 200) return { reboot: true }
+  if (res.status === 409 && code === 'already_member') return { reboot: false }
+  if (res.status === 409 && code === 'invite_invalid') {
+    const message = field(res.body, 'message')
+    return { reboot: false, notice: typeof message === 'string' ? message : 'Invalid invite.' }
+  }
+  return { reboot: false, notice: errorText(res.status, res.body), keep: true }
 }
 
 async function boot(root: HTMLElement): Promise<void> {
   viewSlot = undefined
+  currentMe = undefined
   const page = h('div')
   root.replaceChildren(page)
+  if (captureInvite(location.hash, window.sessionStorage)) history.replaceState(null, '', '/#/')
   const res = await api('/api/me')
   if (!page.isConnected) return
-  const email = field(res.body, 'email')
-  const emailText = typeof email === 'string' ? email : ''
-  if (res.status === 200) {
-    viewSlot = h('div')
-    page.append(h('p', {}, `Signed in as ${emailText}`), ...signOutControls(), viewSlot)
-    showRoute(root)
-  } else if (res.status === 403 && field(res.body, 'error') === 'not_approved') {
-    page.append(h('h1', {}, 'Not approved yet'), h('p', {}, emailText))
-    const googleSub = field(res.body, 'googleSub')
-    if (typeof googleSub === 'string' && /^\d+$/.test(googleSub)) {
-      page.append(
-        h(
-          'p',
-          {},
-          `Your Google account ID is ${googleSub}: add it to deploy.json as adminGoogleSub and deploy again.`,
-        ),
-      )
-    }
+  const invite = pendingInvite(window.sessionStorage)
+  if (res.status === 403 && field(res.body, 'error') === 'not_approved') {
+    page.append(h('p', {}, 'Your sign-in has no Google account ID. Sign out and sign in again.'))
     page.append(...signOutControls())
-  } else if (res.status === 0 || res.status >= 500) {
-    page.append(h('p', {}, 'Temporarily unavailable. Reload in a minute.'))
-  } else {
-    if (location.search.includes('signin=failed')) {
-      page.append(h('p', {}, 'Sign-in failed. Try again.'))
-    }
-    page.append(h('a', { href: '/api/auth/login' }, 'Sign in with Google'))
+    return
   }
+  if (res.status === 0 || res.status >= 500) {
+    unavailable(page)
+    return
+  }
+  const me = res.status === 200 ? parseMe(res.body) : undefined
+  if (!me) {
+    showSignIn(page, invite !== undefined)
+    return
+  }
+  let notice: string | undefined
+  if (invite) {
+    if (shouldAccept(me)) {
+      const result = await acceptInvite(invite)
+      if (!page.isConnected) return
+      if (!result.keep) clearInvite(window.sessionStorage)
+      if (result.reboot) {
+        void boot(root)
+        return
+      }
+      notice = result.notice
+    } else {
+      clearInvite(window.sessionStorage)
+    }
+  }
+  if (me.state === 'member') {
+    viewSlot = h('div')
+    currentMe = me
+    page.append(
+      ...signedInHeader(me.email),
+      memberNav(),
+      ...(me.isAdmin ? [adminNav()] : []),
+      viewSlot,
+    )
+    showRoute(root)
+    return
+  }
+  const view = h('div')
+  if (notice) view.append(h('p', { role: 'alert' }, notice))
+  page.append(...signedInHeader(me.email), view)
+  renderState(view, me, () => {
+    void boot(root)
+  })
 }
 
 if (app) {

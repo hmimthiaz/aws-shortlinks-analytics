@@ -1,13 +1,28 @@
 import { describe, expect, it, vi } from 'vitest'
+import { loadConfig } from '../config/load.js'
 import { createApi } from '../functions/app/api.js'
+import type { IdClaims } from '../functions/app/id-token.js'
 import type { BlocklistEntry } from '../src/check/blocklist.js'
+import type { InviteStore } from '../functions/app/invite-store.js'
+import type { RequestStore } from '../functions/app/request-store.js'
+import { disabledMailer } from '../src/shared/mailer.js'
+import { settingsFromConfig } from '../src/shared/settings.js'
 
-const claims = {
+const claims: IdClaims = {
   sub: 'sub-1',
   email: 'ops@example.com',
   emailVerified: true,
   googleSub: '1234567890',
+  hd: null,
 }
+const actor = {
+  claims,
+  googleSub: '1234567890',
+  emailNorm: 'ops@example.com',
+  isAdmin: true,
+  state: 'member' as const,
+}
+const config = loadConfig('test/fixtures/deploy.json')
 const NOW = '2026-12-02T06:00:00.000Z'
 const ID = 'abcdefghijkl'
 
@@ -38,18 +53,39 @@ function setup() {
   }
   const startJob = vi.fn().mockResolvedValue(undefined)
   const api = createApi({
-    links: { create: vi.fn(), get: vi.fn(), list: vi.fn(), update: vi.fn(), remove: vi.fn() },
+    links: {
+      create: vi.fn(),
+      get: vi.fn(),
+      list: vi.fn(),
+      listByOwner: vi.fn(),
+      update: vi.fn(),
+      clearSafety: vi.fn(),
+      softDelete: vi.fn(),
+      restore: vi.fn(),
+    },
+    quota: { reserveLink: vi.fn(), releaseLink: vi.fn() },
     readDays: vi.fn(),
     checkLink: vi.fn(),
     blocklist,
     startJob,
+    requests: { get: vi.fn() } as unknown as RequestStore,
+    invites: {
+      counts: vi.fn().mockResolvedValue({ pending: 1, available: 4 }),
+    } as unknown as InviteStore,
+    members: {} as never,
+    tableName: 'data',
+    send: vi.fn(),
+    mailer: disabledMailer(),
+    loadAddressKey: () => Promise.resolve('k'),
+    admin: { email: 'ops@example.com', googleSub: '1234567890' },
+    settings: settingsFromConfig(config, { app: `app.${config.domain}` }),
     domain: 'example.com',
     maxRedirectHops: 5,
     timeZone: 'Asia/Dubai',
     now: () => Date.parse(NOW),
   })
   const call = (method: string, path: string, body?: unknown) =>
-    api({ method, path, query: {}, body, claims })
+    api({ method, path, query: {}, body, claims, actor })
   return { blocklist, startJob, call }
 }
 

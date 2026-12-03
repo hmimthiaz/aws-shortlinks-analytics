@@ -1,14 +1,17 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
-import { errorText, shortUrl, statusText } from './format.js'
+import { errorText, isLocked, linkStateLabel, shortUrl } from './format.js'
+import type { Me } from './me.js'
 
 interface LinkView {
   code: string
   status: string
   destination?: string
-  safetyDisabled?: { notice?: string }
+  safetyDisabled?: { notice: string }
   adminDisabled?: boolean
   ownerDisabled?: boolean
+  deletedAt?: string
+  restoreUntil?: string
   lastCheckedAt?: string
   redirectChain?: string[]
 }
@@ -27,7 +30,7 @@ function pending(
   button.textContent = on ? busyLabel : label
 }
 
-export function renderNewLink(root: HTMLElement, onSignedOut: () => void): Promise<void> {
+export function renderNewLink(root: HTMLElement, me: Me, onSignedOut: () => void): Promise<void> {
   clear(root)
   const alert = h('p', { role: 'alert' })
   const destination = h('input', { type: 'url', name: 'destination', required: '' })
@@ -37,7 +40,7 @@ export function renderNewLink(root: HTMLElement, onSignedOut: () => void): Promi
     'form',
     {},
     h('label', {}, 'Destination', destination),
-    h('label', {}, 'Custom code (optional)', code),
+    ...(me.isAdmin ? [h('label', {}, 'Custom code (optional)', code)] : []),
     submit,
   )
   form.addEventListener('submit', (event) => {
@@ -48,7 +51,7 @@ export function renderNewLink(root: HTMLElement, onSignedOut: () => void): Promi
       const payload: { destination: string; code?: string } = {
         destination: (destination as HTMLInputElement).value,
       }
-      if (code.value) payload.code = code.value
+      if (me.isAdmin && code.value) payload.code = code.value
       const res = await api('/api/links', { method: 'POST', body: payload })
       pending(submit, 'Create', false)
       if (res.status === 401) {
@@ -73,6 +76,7 @@ export function renderNewLink(root: HTMLElement, onSignedOut: () => void): Promi
 
 export async function renderEditLink(
   root: HTMLElement,
+  me: Me,
   onSignedOut: () => void,
   code: string,
 ): Promise<void> {
@@ -116,15 +120,61 @@ export async function renderEditLink(
     after(linkOf(result.body))
   }
 
+  function drawDeleted(): void {
+    const restore = h('button', { type: 'button' }, 'Restore') as HTMLButtonElement
+    restore.addEventListener('click', () => {
+      void (async () => {
+        clear(alert)
+        pending(restore, 'Restore', true)
+        const result = await api(`${path}/restore`, { method: 'POST' })
+        pending(restore, 'Restore', false)
+        if (result.status === 401) {
+          onSignedOut()
+          return
+        }
+        if (result.status !== 200) {
+          alert.textContent = errorText(result.status, result.body)
+          return
+        }
+        link = linkOf(result.body)
+        draw()
+      })()
+    })
+    view.append(
+      h('p', {}, `Deleted. Restore until ${(link.restoreUntil ?? '').slice(0, 10)}.`),
+      h('p', {}, restore),
+    )
+  }
+
   function draw(): void {
     clear(view)
+    if (link.deletedAt) {
+      drawDeleted()
+      return
+    }
+    const hold = link.safetyDisabled
+    if (me.isAdmin && hold) {
+      const clearHold = h('button', { type: 'button' }, 'Clear safety hold') as HTMLButtonElement
+      clearHold.addEventListener('click', () => {
+        if (!confirm(`Clear the safety hold on ${link.code}?`)) return
+        void mutate(clearHold, 'Clear safety hold', 'PATCH', { clearSafety: true }, (updated) => {
+          link = updated
+          draw()
+        })
+      })
+      view.append(h('p', {}, hold.notice), h('p', {}, clearHold))
+    }
+    if (isLocked(link) && !me.isAdmin) {
+      view.append(
+        h('p', {}, linkStateLabel(link)),
+        h('p', {}, `Contact ${me.contactEmail} if you think this is a mistake.`),
+      )
+      return
+    }
     view.append(
       h('p', {}, `Short URL: ${shortUrl(link.code, location.hostname)}`),
-      h('p', {}, `Status: ${statusText(link)}`),
+      h('p', {}, `Status: ${linkStateLabel(link)}`),
     )
-    if (link.safetyDisabled?.notice) {
-      view.append(h('p', {}, `Notice: ${link.safetyDisabled.notice}`))
-    }
     if (link.lastCheckedAt) view.append(h('p', {}, `Last checked: ${link.lastCheckedAt}`))
     if (link.redirectChain && link.redirectChain.length > 1) {
       view.append(h('p', {}, `Redirects: ${link.redirectChain.join(' → ')}`))
@@ -171,7 +221,8 @@ export async function renderEditLink(
     })
     const remove = h('button', { type: 'button' }, 'Delete') as HTMLButtonElement
     remove.addEventListener('click', () => {
-      if (!confirm(`Delete ${link.code}? The code can never be used again.`)) return
+      if (!confirm(`Delete ${link.code}? You can restore it from the Deleted section for a while.`))
+        return
       void mutate(remove, 'Delete', 'DELETE', undefined, () => {
         if (root.isConnected) location.hash = '#/'
       })

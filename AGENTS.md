@@ -15,6 +15,8 @@ Step Functions, Athena). Open source (MIT).
 - No IP addresses stored; referrer domain only.
 - Outbound requests to users' URLs only through the fetcher Lambda (no AWS permissions, public addresses only); Web Risk use stays under config's daily limits.
 - Renames never change deployed identity: `test/stack-identity.test.ts` pins every stack's logical IDs and physical names; list a planned change in its `PLANNED_CHANGES` and never regenerate its fixture.
+- Person records (members, requests, blocks, invites) are keyed on the Google account ID from the ID token, never the Cognito sub.
+- Every member route checks ownership on the server; another member's link, stats or invite answers 404, never 403.
 
 ## Commands
 

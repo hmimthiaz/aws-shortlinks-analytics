@@ -162,6 +162,7 @@ describe('AppFunction', () => {
         'dynamodb:Scan',
         'dynamodb:Query',
         'dynamodb:DeleteItem',
+        'dynamodb:ConditionCheckItem',
         'lambda:InvokeFunction',
         'secretsmanager:GetSecretValue',
       ]),
@@ -179,10 +180,11 @@ describe('AppFunction', () => {
       } else if (action.startsWith('secretsmanager:')) {
         expect(json).toContain('secret:shortlinks-example-com/web-risk-??????')
       } else if (action === 'dynamodb:Query') {
-        expect(json).not.toContain('/index/')
-        if (!json.includes('table/shortlinks-example-com-stats')) {
-          expect(json).toContain('table/shortlinks-example-com-data"')
-        }
+        expect(
+          json.includes('table/shortlinks-example-com-stats') ||
+            json.includes('table/shortlinks-example-com-data"') ||
+            json.includes('table/shortlinks-example-com-data/index/gsi1"'),
+        ).toBe(true)
       } else {
         expect(json).toContain('table/shortlinks-example-com-data')
         expect(json).not.toContain('-stats')

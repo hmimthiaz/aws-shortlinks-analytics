@@ -36,12 +36,14 @@ export interface SiteNames {
   jobsFunction: string
   recheckFunction: string
   recheckSchedule: string
+  cleanupSchedule: string
   appSiteStack: string
   appFunction: string
   appAcl: string
   userPool: string
   userPoolClient: string
   googleOAuthSecret: string
+  addressKeySecret: string
   webRiskSecret: string
   accessLogGroup: string
   recheckFailedAlarm: string
@@ -83,12 +85,14 @@ export function siteNames(domain: string): SiteNames {
     jobsFunction: `${prefix}-jobs`,
     recheckFunction: `${prefix}-recheck`,
     recheckSchedule: `${prefix}-recheck`,
+    cleanupSchedule: `${prefix}-cleanup`,
     appSiteStack: `${prefix}-admin`,
     appFunction: `${prefix}-admin-api`,
     appAcl: `${prefix}-admin-acl`,
     userPool: `${prefix}-users`,
     userPoolClient: `${prefix}-admin-web`,
     googleOAuthSecret: `${prefix}/google-oauth`,
+    addressKeySecret: `${prefix}/address-key`,
     webRiskSecret: `${prefix}/web-risk`,
   }
   const tooLong = Object.values(names).filter((n) => n.length > 64)

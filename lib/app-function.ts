@@ -8,6 +8,7 @@ import * as logs from 'aws-cdk-lib/aws-logs'
 import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
+import { INDEX_NAME } from '../src/shared/table-keys.js'
 import { siteHosts, siteNames } from './naming.js'
 
 export interface AppFunctionProps {
@@ -98,6 +99,18 @@ export class AppFunction extends Construct {
       new iam.PolicyStatement({
         actions: ['dynamodb:Query', 'dynamodb:DeleteItem'],
         resources: [linkTable.tableArn],
+      }),
+    )
+    this.role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['dynamodb:ConditionCheckItem'],
+        resources: [linkTable.tableArn],
+      }),
+    )
+    this.role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['dynamodb:Query'],
+        resources: [`${linkTable.tableArn}/index/${INDEX_NAME}`],
       }),
     )
     this.role.addToPolicy(

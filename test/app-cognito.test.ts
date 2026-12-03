@@ -37,7 +37,10 @@ describe('AppCognito', () => {
         UserPoolName: 'shortlinks-example-com-users',
         UserPoolTier: 'LITE',
         AdminCreateUserConfig: { AllowAdminCreateUserOnly: true },
-        Schema: [{ Mutable: true, Name: 'email', Required: true }],
+        Schema: Match.arrayWith([
+          { Mutable: true, Name: 'email', Required: true },
+          Match.objectLike({ Name: 'hd', AttributeDataType: 'String', Mutable: true }),
+        ]),
         AccountRecoverySetting: { RecoveryMechanisms: [{ Name: 'admin_only', Priority: 1 }] },
       },
     })
@@ -48,7 +51,11 @@ describe('AppCognito', () => {
     template.hasResourceProperties('AWS::Cognito::UserPoolIdentityProvider', {
       ProviderName: 'Google',
       ProviderType: 'Google',
-      AttributeMapping: { email: 'email', email_verified: 'email_verified' },
+      AttributeMapping: Match.objectEquals({
+        email: 'email',
+        email_verified: 'email_verified',
+        'custom:hd': 'hd',
+      }),
       ProviderDetails: Match.objectEquals({
         client_id:
           '{{resolve:secretsmanager:shortlinks-example-com/google-oauth:SecretString:clientId::}}',

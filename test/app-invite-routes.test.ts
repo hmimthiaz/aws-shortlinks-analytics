@@ -1,0 +1,330 @@
+import { describe, expect, it, vi } from 'vitest'
+import { loadConfig } from '../config/load.js'
+import type { Actor } from '../functions/app/actor.js'
+import { createApi } from '../functions/app/api.js'
+import type { IdClaims } from '../functions/app/id-token.js'
+import type { InviteItem, InviteStore, SendResult } from '../functions/app/invite-store.js'
+import type { MemberItem } from '../functions/app/member-store.js'
+import type { RequestStore } from '../functions/app/request-store.js'
+import type { MailMessage } from '../src/shared/mailer.js'
+import { normaliseEmail } from '../src/shared/email.js'
+import { settingsFromConfig } from '../src/shared/settings.js'
+
+const NOW = Date.parse('2026-12-03T10:00:00.000Z')
+const DAY = 86_400_000
+const TOKEN = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE'
+const INVITE_ID = 'VtX6czP210fbQsI5QH5dpMMvTHnzXQkrE0_TWkAtnFw'
+const config = loadConfig('test/fixtures/deploy.json')
+const base = settingsFromConfig(config, { app: `app.${config.domain}` })
+const ADMIN = { email: 'ops@example.com', googleSub: '1234567890' }
+
+const claims: IdClaims = {
+  sub: 'sub-2',
+  email: 'Me@x.test',
+  emailVerified: true,
+  googleSub: '555',
+  hd: null,
+}
+
+function actorOf(isAdmin = false, member?: Partial<MemberItem>): Actor {
+  const c = isAdmin ? { ...claims, email: ADMIN.email, googleSub: ADMIN.googleSub } : claims
+  return {
+    claims: c,
+    googleSub: c.googleSub!,
+    emailNorm: isAdmin ? ADMIN.email : 'me@x.test',
+    isAdmin,
+    state: 'member',
+    ...(member ? { member: member as MemberItem } : {}),
+  }
+}
+
+function invite(over: Partial<InviteItem> = {}): InviteItem {
+  return {
+    inviteId: 'id1',
+    inviterSub: '555',
+    email: 'a@x.test',
+    addr: 'secret-addr',
+    slot: '00',
+    sentAt: '2026-12-03T09:00:00.000Z',
+    expiresAt: NOW + DAY,
+    state: 'open',
+    ttl: 1,
+    ...over,
+  }
+}
+
+function setup(over: { invitesEnabled?: boolean; emailsEnabled?: boolean } = {}) {
+  const sent = invite({ inviteId: INVITE_ID, email: 'johnsmith@gmail.com' })
+  const invites = {
+    send: vi.fn().mockResolvedValue({ ok: true, invite: sent } satisfies SendResult),
+    withdraw: vi.fn().mockResolvedValue(undefined),
+    listByInviter: vi.fn().mockResolvedValue({ invites: [invite()] }),
+    counts: vi.fn().mockResolvedValue({ pending: 1, available: 4 }),
+    get: vi.fn().mockResolvedValue(undefined),
+    accept: vi.fn().mockResolvedValue({ ok: true }),
+  }
+  const mailer = { send: vi.fn<(message: MailMessage) => Promise<void>>().mockResolvedValue() }
+  const api = createApi({
+    links: {
+      create: vi.fn(),
+      get: vi.fn(),
+      list: vi.fn(),
+      listByOwner: vi.fn(),
+      update: vi.fn(),
+      clearSafety: vi.fn(),
+      softDelete: vi.fn(),
+      restore: vi.fn(),
+    },
+    quota: { reserveLink: vi.fn(), releaseLink: vi.fn() },
+    readDays: vi.fn(),
+    checkLink: vi.fn(),
+    blocklist: {} as never,
+    startJob: vi.fn(),
+    requests: { get: vi.fn() } as unknown as RequestStore,
+    invites: invites as unknown as InviteStore,
+    members: {} as never,
+    tableName: 'data',
+    send: vi.fn(),
+    mailer,
+    loadAddressKey: () => Promise.resolve('k'),
+    admin: ADMIN,
+    settings: { ...base, invitesEnabled: true, emailsEnabled: true, ...over },
+    domain: 'example.com',
+    maxRedirectHops: 5,
+    timeZone: 'Asia/Dubai',
+    now: () => NOW,
+    randomToken: () => TOKEN,
+  })
+  const call = (
+    method: string,
+    path: string,
+    extra: { body?: unknown; query?: Record<string, string>; actor?: Actor } = {},
+  ) => {
+    const actor = extra.actor ?? actorOf()
+    return api({
+      method,
+      path,
+      query: extra.query ?? {},
+      body: extra.body,
+      claims: actor.claims,
+      actor,
+    })
+  }
+  return { invites, mailer, call }
+}
+
+interface Body {
+  error?: string
+  message?: string
+  invite?: Record<string, unknown>
+  items?: Record<string, unknown>[]
+  invites?: unknown
+}
+const parse = (result: { body?: string }) => JSON.parse(result.body ?? '') as Body
+const post = (email: string) => ({ body: { email } })
+
+describe('invite routes', () => {
+  it('refuses while a switch is off or the member has invites off', async () => {
+    for (const over of [{ invitesEnabled: false }, { emailsEnabled: false }]) {
+      const { invites, call } = setup(over)
+      const res = await call('POST', '/api/invites', post('b@x.test'))
+      expect([res.statusCode, parse(res).error]).toEqual([403, 'invites_off'])
+      expect(invites.send).not.toHaveBeenCalled()
+    }
+    const { invites, call } = setup()
+    const off = await call('POST', '/api/invites', {
+      ...post('b@x.test'),
+      actor: actorOf(false, { invitesOff: 'admin' }),
+    })
+    expect([off.statusCode, parse(off).error]).toEqual([403, 'invites_off'])
+    const admin = await call('POST', '/api/invites', { ...post('b@x.test'), actor: actorOf(true) })
+    expect(admin.statusCode).toBe(201)
+    expect(invites.send).toHaveBeenCalledWith(expect.objectContaining({ isAdmin: true }))
+  })
+
+  it('sends with the hashed token and mails the link', async () => {
+    const { invites, mailer, call } = setup()
+    const res = await call('POST', '/api/invites', {
+      ...post('John.Smith@gmail.com'),
+      actor: actorOf(false, { extraInvites: 2 }),
+    })
+    expect(res.statusCode).toBe(201)
+    expect(invites.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inviteId: INVITE_ID,
+        emailNorm: 'johnsmith@gmail.com',
+        slots: base.limits.openInvitesPerMember + 2,
+        isAdmin: false,
+      }),
+    )
+    const message = mailer.send.mock.calls[0]![0]
+    expect(message.to).toBe('johnsmith@gmail.com')
+    expect(message.text).toContain(`https://app.example.com/#/invite/${TOKEN}`)
+    expect(message.tags?.kind).toBe('invite')
+    expect(res.body).not.toContain('addr')
+    expect(res.body).not.toContain('inviterSub')
+  })
+
+  it('maps store refusals and bad input', async () => {
+    const { invites, call } = setup()
+    const own = await call('POST', '/api/invites', post('ME@x.test'))
+    expect([own.statusCode, parse(own).error]).toEqual([409, 'cannot_invite'])
+    const bodies: string[] = []
+    for (const reason of ['address_refused', 'blocked']) {
+      invites.send.mockResolvedValueOnce({ ok: false, reason })
+      const res = await call('POST', '/api/invites', post('b@x.test'))
+      expect(res.statusCode).toBe(409)
+      bodies.push(res.body ?? '')
+    }
+    expect(bodies[0]).toBe(bodies[1])
+    expect(parse({ body: bodies[0] })).toEqual({
+      error: 'cannot_invite',
+      message: "We can't invite this address.",
+    })
+    invites.send.mockResolvedValueOnce({ ok: false, reason: 'no_slot' })
+    const full = await call('POST', '/api/invites', post('b@x.test'))
+    expect([full.statusCode, parse(full).error]).toEqual([409, 'no_invites_left'])
+    invites.send.mockResolvedValueOnce({ ok: false, reason: 'inviter_not_allowed' })
+    const notAllowed = await call('POST', '/api/invites', post('b@x.test'))
+    expect([notAllowed.statusCode, parse(notAllowed).error]).toEqual([403, 'invites_off'])
+    expect((await call('POST', '/api/invites', post('x'))).statusCode).toBe(400)
+    const extra = await call('POST', '/api/invites', { body: { email: 'b@x.test', more: 1 } })
+    expect(extra.statusCode).toBe(400)
+  })
+
+  it('withdraws the invite when the mail fails', async () => {
+    const { invites, mailer, call } = setup()
+    mailer.send.mockRejectedValueOnce(new Error('ses down'))
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const res = await call('POST', '/api/invites', post('b@x.test'))
+    spy.mockRestore()
+    expect([res.statusCode, parse(res).error]).toEqual([503, 'mail_failed'])
+    expect(invites.withdraw).toHaveBeenCalledOnce()
+    expect(invites.withdraw).toHaveBeenCalledWith(INVITE_ID)
+  })
+
+  it('lists the actor own invites and shows past-due open ones as expired', async () => {
+    const { invites, call } = setup()
+    invites.listByInviter.mockResolvedValue({
+      invites: [invite(), invite({ inviteId: 'id2', expiresAt: NOW - 1 })],
+    })
+    const res = await call('GET', '/api/invites')
+    expect(invites.listByInviter).toHaveBeenCalledWith('555', undefined)
+    const body = parse(res)
+    expect(body.items?.map((i) => i.state)).toEqual(['open', 'expired'])
+    expect(body.invites).toEqual({ pending: 1, available: 4 })
+    expect(res.body).not.toContain('secret-addr')
+    const admin = await call('GET', '/api/invites', { actor: actorOf(true) })
+    expect(parse(admin).invites).toBeNull()
+    const bad = await call('GET', '/api/invites', { query: { cursor: '!!' } })
+    expect([bad.statusCode, parse(bad).error]).toEqual([400, 'invalid_cursor'])
+  })
+})
+
+describe('invite accept', () => {
+  const INVALID = {
+    error: 'invite_invalid',
+    message: "This invite can't be used. Ask the person who invited you for a new one.",
+  }
+  const accepting = (over: Partial<IdClaims> = {}, state: Actor['state'] = 'stranger'): Actor => {
+    const c = { ...claims, googleSub: '777', ...over }
+    return {
+      claims: c,
+      googleSub: '777',
+      emailNorm: normaliseEmail(c.email),
+      isAdmin: false,
+      state,
+    }
+  }
+  const acceptCall = (call: ReturnType<typeof setup>['call'], actor: Actor, body?: unknown) =>
+    call('POST', '/api/invites/accept', { body: body ?? { token: TOKEN }, actor })
+
+  function withInvite(over: Partial<InviteItem> = {}) {
+    const ctx = setup()
+    ctx.invites.get.mockResolvedValue(invite({ inviteId: INVITE_ID, ...over }))
+    return ctx
+  }
+
+  it('accepts a Gmail invite and passes the inviter check for a member inviter', async () => {
+    const { invites, call } = withInvite({ email: 'johnsmith@gmail.com' })
+    const actor = accepting({ email: 'John.Smith+x@googlemail.com', emailVerified: true, hd: null })
+    const res = await acceptCall(call, actor)
+    expect([res.statusCode, JSON.parse(res.body ?? '')]).toEqual([200, { state: 'member' }])
+    expect(invites.get).toHaveBeenCalledWith(INVITE_ID)
+    expect(invites.accept).toHaveBeenCalledWith(
+      expect.objectContaining({ inviteId: INVITE_ID }),
+      { googleSub: '777', email: 'John.Smith+x@googlemail.com', emailNorm: 'johnsmith@gmail.com' },
+      NOW,
+      true,
+    )
+  })
+
+  it('skips the inviter check for the config admin and maps store refusals', async () => {
+    const { invites, call } = withInvite({ email: 'me@x.test', inviterSub: ADMIN.googleSub })
+    const actor = accepting({ hd: 'x.test' })
+    expect((await acceptCall(call, actor)).statusCode).toBe(200)
+    expect(invites.accept.mock.calls[0]![3]).toBe(false)
+    invites.accept.mockResolvedValueOnce({ ok: false, reason: 'invite_invalid' })
+    const refused = await acceptCall(call, actor)
+    expect([refused.statusCode, parse(refused)]).toEqual([409, INVALID])
+    invites.accept.mockResolvedValueOnce({ ok: false, reason: 'already_member' })
+    expect(parse(await acceptCall(call, actor)).error).toBe('already_member')
+  })
+
+  it('requires the Workspace hosted domain for non-Gmail addresses', async () => {
+    const { invites, call } = withInvite({ email: 'jane@company.ae' })
+    const ok = await acceptCall(call, accepting({ email: 'jane@company.ae', hd: 'company.ae' }))
+    expect(ok.statusCode).toBe(200)
+    for (const hd of [null, 'other.ae']) {
+      const res = await acceptCall(call, accepting({ email: 'jane@company.ae', hd }))
+      expect([res.statusCode, parse(res)]).toEqual([409, INVALID])
+    }
+    expect(invites.accept).toHaveBeenCalledOnce()
+  })
+
+  it('refuses every mismatch with one identical body before writing', async () => {
+    const workspace = { email: 'jane@company.ae', hd: 'company.ae' }
+    const cases: [Partial<InviteItem> | undefined, Partial<IdClaims>][] = [
+      [{ email: 'jane@company.ae' }, { ...workspace, email: 'jane2@company.ae' }],
+      [{ email: 'jane@company.ae' }, { ...workspace, emailVerified: false }],
+      [{ email: 'jane@company.ae', state: 'accepted' }, workspace],
+      [{ email: 'jane@company.ae', expiresAt: NOW }, workspace],
+      [undefined, workspace],
+    ]
+    const bodies = new Set<string>()
+    for (const [over, claimOver] of cases) {
+      const { invites, call } = over ? withInvite(over) : setup()
+      const res = await acceptCall(call, accepting(claimOver))
+      expect(res.statusCode).toBe(409)
+      expect(parse(res)).toEqual(INVALID)
+      expect(invites.accept).not.toHaveBeenCalled()
+      bodies.add(res.body ?? '')
+    }
+    expect(bodies.size).toBe(1)
+  })
+
+  it('answers by actor state', async () => {
+    const { invites, call } = withInvite({ email: 'me@x.test' })
+    for (const state of ['member', 'deleted'] as const) {
+      const res = await acceptCall(call, accepting({ hd: 'x.test' }, state))
+      expect([res.statusCode, parse(res)]).toEqual([
+        409,
+        { error: 'already_member', message: "You're already a member." },
+      ])
+    }
+    const blocked = await acceptCall(call, accepting({ hd: 'x.test' }, 'blocked'))
+    expect([blocked.statusCode, parse(blocked)]).toEqual([409, INVALID])
+    expect(invites.get).not.toHaveBeenCalled()
+    const pending = await acceptCall(call, accepting({ hd: 'x.test' }, 'pending'))
+    expect(pending.statusCode).toBe(200)
+  })
+
+  it('rejects a malformed body', async () => {
+    const { invites, call } = withInvite()
+    for (const body of [{ token: 'short' }, { token: TOKEN, more: 1 }]) {
+      const res = await acceptCall(call, accepting(), body)
+      expect([res.statusCode, parse(res).error]).toEqual([400, 'invalid_request'])
+    }
+    expect(invites.get).not.toHaveBeenCalled()
+  })
+})

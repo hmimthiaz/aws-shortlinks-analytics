@@ -52,7 +52,17 @@ describe('createIdTokenVerifier', () => {
       email: 'Ops@Example.com',
       emailVerified: true,
       googleSub: '1234567890',
+      hd: null,
     })
+  })
+
+  it.each([
+    ['a mixed-case domain', 'Example.COM', 'example.com'],
+    ['absent', undefined, null],
+    ['a value with a space', 'a b', null],
+    ['not a string', 42, null],
+  ])('reads custom:hd when it is %s', async (_label, hd, expected) => {
+    expect((await verify(sign({ 'custom:hd': hd })))?.hd).toBe(expected)
   })
 
   it('accepts email_verified as a string', async () => {
@@ -126,6 +136,7 @@ const claims: IdClaims = {
   email: 'Ops@Example.com',
   emailVerified: true,
   googleSub: '1234567890',
+  hd: null,
 }
 
 describe('isAdmin', () => {

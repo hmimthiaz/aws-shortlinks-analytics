@@ -1,15 +1,18 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
-import { errorText, statusText } from './format.js'
+import { errorText, linkStateLabel } from './format.js'
+import type { Me } from './me.js'
 
 interface LinkView {
   code: string
   status: string
   createdAt: string
   destination?: string
-  safetyDisabled?: unknown
+  safetyDisabled?: { notice: string }
   adminDisabled?: boolean
   ownerDisabled?: boolean
+  deletedAt?: string
+  restoreUntil?: string
 }
 
 interface ListBody {
@@ -18,26 +21,67 @@ interface ListBody {
 }
 
 function row(link: LinkView): HTMLElement {
-  const removed = link.status === 'removed'
-  const tr = h(
+  return h(
     'tr',
-    removed ? { class: 'removed' } : {},
+    {},
     h('td', {}, h('a', { href: `#/links/${encodeURIComponent(link.code)}` }, link.code)),
     h('td', {}, link.destination ?? ''),
-    h('td', {}, statusText(link)),
+    h('td', {}, linkStateLabel(link)),
     h('td', {}, link.createdAt.slice(0, 10)),
     h('td', {}, h('a', { href: `#/links/${encodeURIComponent(link.code)}/stats` }, 'Stats')),
   )
-  return tr
 }
 
-export async function renderLinks(root: HTMLElement, onSignedOut: () => void): Promise<void> {
+export async function renderLinks(
+  root: HTMLElement,
+  me: Me,
+  onSignedOut: () => void,
+): Promise<void> {
   clear(root)
   const alert = h('p', { role: 'alert' })
   const tbody = h('tbody')
+  const deletedBody = h('tbody')
   const more = h('button', { type: 'button' }, 'Load more') as HTMLButtonElement
   more.hidden = true
   let cursor: string | null = null
+
+  function deletedRow(link: LinkView): HTMLElement {
+    const restore = h('button', { type: 'button' }, 'Restore') as HTMLButtonElement
+    restore.addEventListener('click', () => {
+      void (async () => {
+        clear(alert)
+        restore.disabled = true
+        const res = await api(`/api/links/${encodeURIComponent(link.code)}/restore`, {
+          method: 'POST',
+        })
+        restore.disabled = false
+        if (res.status === 401) {
+          onSignedOut()
+          return
+        }
+        if (res.status !== 200) {
+          alert.textContent = errorText(res.status, res.body)
+          return
+        }
+        reset()
+        await load()
+      })()
+    })
+    return h(
+      'tr',
+      {},
+      h('td', {}, link.code),
+      h('td', {}, link.destination ?? ''),
+      h('td', {}, `Restore until ${(link.restoreUntil ?? '').slice(0, 10)}`),
+      h('td', {}, restore),
+    )
+  }
+
+  function reset(): void {
+    clear(tbody)
+    clear(deletedBody)
+    cursor = null
+  }
 
   async function load(): Promise<void> {
     more.disabled = true
@@ -57,7 +101,10 @@ export async function renderLinks(root: HTMLElement, onSignedOut: () => void): P
       return
     }
     const body = res.body as ListBody
-    for (const link of body.items) tbody.append(row(link))
+    for (const link of body.items) {
+      if (link.deletedAt) deletedBody.append(deletedRow(link))
+      else tbody.append(row(link))
+    }
     cursor = body.nextCursor
     more.hidden = cursor === null
   }
@@ -68,15 +115,7 @@ export async function renderLinks(root: HTMLElement, onSignedOut: () => void): P
 
   root.append(
     h('h1', {}, 'Links'),
-    h(
-      'p',
-      {},
-      h('a', { href: '#/new' }, 'New link'),
-      ' ',
-      h('a', { href: '#/blocklist' }, 'Blocklist'),
-    ),
     alert,
-    h('p', {}, 'Links are listed in storage order, not by date.'),
     h(
       'table',
       {},
@@ -95,6 +134,8 @@ export async function renderLinks(root: HTMLElement, onSignedOut: () => void): P
       ),
       tbody,
     ),
+    h('h2', {}, 'Deleted'),
+    h('table', {}, deletedBody),
     more,
   )
   await load()

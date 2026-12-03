@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { errorText, shortUrl, statsQuery, statusText } from '../app/src/format.js'
+import {
+  errorText,
+  invitesSummary,
+  isLocked,
+  linkStateLabel,
+  shortUrl,
+  statsQuery,
+} from '../app/src/format.js'
 
 describe('shortUrl', () => {
   it('drops the first hostname label', () => {
@@ -56,14 +63,43 @@ describe('errorText for link safety', () => {
   })
 })
 
-describe('statusText', () => {
-  it('maps the flags', () => {
-    expect(statusText({ status: 'removed' })).toBe('deleted')
-    expect(statusText({ status: 'disabled', safetyDisabled: {}, ownerDisabled: true })).toBe(
-      'blocked by a safety check',
+describe('linkStateLabel', () => {
+  it('picks the first matching state', () => {
+    expect(linkStateLabel({ status: 'disabled', deletedAt: 'x', ownerDisabled: true })).toBe(
+      'Deleted',
     )
-    expect(statusText({ status: 'disabled', adminDisabled: true })).toBe('disabled by admin')
-    expect(statusText({ status: 'disabled', ownerDisabled: true })).toBe('disabled')
-    expect(statusText({ status: 'active' })).toBe('active')
+    expect(
+      linkStateLabel({ status: 'disabled', safetyDisabled: { notice: 'Listed by Web Risk' } }),
+    ).toBe('Disabled for safety: Listed by Web Risk')
+    expect(linkStateLabel({ status: 'disabled', adminDisabled: true })).toBe(
+      'Disabled by the admin',
+    )
+    expect(linkStateLabel({ status: 'disabled', ownerDisabled: true })).toBe('Disabled')
+    expect(linkStateLabel({ status: 'active' })).toBe('Active')
+    expect(linkStateLabel({ status: 'removed' })).toBe('Removed')
+  })
+})
+
+describe('isLocked', () => {
+  it('is true for admin or safety disables', () => {
+    expect(isLocked({ adminDisabled: true })).toBe(true)
+    expect(isLocked({ safetyDisabled: {} })).toBe(true)
+    expect(isLocked({})).toBe(false)
+  })
+})
+
+describe('invitesSummary', () => {
+  it('lists pending and available', () => {
+    expect(invitesSummary({ pending: 2, available: 3 })).toBe('Invites: 2 pending, 3 available')
+  })
+})
+
+describe('errorText messages', () => {
+  it('shows server messages for edit_cooldown and cannot_invite', () => {
+    const cooldown = 'You can change this destination again after 2026-12-04T10:00:00.000Z.'
+    expect(errorText(429, { error: 'edit_cooldown', message: cooldown })).toBe(cooldown)
+    expect(
+      errorText(409, { error: 'cannot_invite', message: "We can't invite this address." }),
+    ).toBe("We can't invite this address.")
   })
 })

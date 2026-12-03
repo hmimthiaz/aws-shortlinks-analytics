@@ -152,3 +152,107 @@ describe('AppSiteStack', () => {
     template.resourceCountIs('AWS::DynamoDB::Table', 0)
   })
 })
+
+describe('address key secret', () => {
+  const NAME = 'shortlinks-example-com/address-key'
+
+  function secret(): { id: string; body: Record<string, unknown> } {
+    const found = Object.entries(template.findResources('AWS::SecretsManager::Secret'))
+    expect(found).toHaveLength(1)
+    const [id, body] = found[0] as [string, Record<string, unknown>]
+    return { id, body }
+  }
+
+  it('is generated and retained', () => {
+    const { body } = secret()
+    const props = body.Properties as {
+      Name: string
+      GenerateSecretString: unknown
+    }
+    expect(props.Name).toBe(NAME)
+    expect(props.GenerateSecretString).toMatchObject({
+      PasswordLength: 64,
+      ExcludePunctuation: true,
+    })
+    expect(body.DeletionPolicy).toBe('RetainExceptOnCreate')
+    expect(body.UpdateReplacePolicy).toBe('Retain')
+  })
+
+  it('is readable by the app and jobs functions with the name in their env', () => {
+    const { id } = secret()
+    const roles = template.findResources('AWS::IAM::Policy', {
+      Properties: {
+        PolicyDocument: {
+          Statement: Match.arrayWith([
+            Match.objectLike({
+              Action: ['secretsmanager:DescribeSecret', 'secretsmanager:GetSecretValue'],
+              Resource: { Ref: id },
+            }),
+          ]),
+        },
+      },
+    })
+    expect(Object.keys(roles)).toHaveLength(2)
+    const withEnv = template.findResources('AWS::Lambda::Function', {
+      Properties: {
+        Environment: { Variables: Match.objectLike({ ADDRESS_KEY_SECRET: NAME }) },
+      },
+    })
+    expect(Object.keys(withEnv)).toHaveLength(2)
+  })
+})
+
+describe('cleanup schedule', () => {
+  function jobsFunctionId(): string {
+    const found = template.findResources('AWS::Lambda::Function', {
+      Properties: { FunctionName: 'shortlinks-example-com-jobs' },
+    })
+    expect(Object.keys(found)).toHaveLength(1)
+    return Object.keys(found)[0]!
+  }
+
+  it('invokes the jobs function daily in cleanup mode', () => {
+    template.hasResourceProperties('AWS::Scheduler::Schedule', {
+      Name: 'shortlinks-example-com-cleanup',
+      ScheduleExpression: 'cron(0 3 * * ? *)',
+      ScheduleExpressionTimezone: 'Asia/Dubai',
+      Target: Match.objectLike({
+        Arn: { 'Fn::GetAtt': [jobsFunctionId(), 'Arn'] },
+        Input: '{"mode":"cleanup"}',
+      }),
+    })
+  })
+
+  it('lets the jobs role list and delete users on the pool only', () => {
+    const poolId = Object.keys(template.findResources('AWS::Cognito::UserPool'))[0]!
+    const policies = Object.values(
+      template.findResources('AWS::IAM::Policy') as Record<
+        string,
+        { Properties: { PolicyDocument: { Statement: { Action: unknown; Resource: unknown }[] } } }
+      >,
+    ).flatMap((p) => p.Properties.PolicyDocument.Statement)
+    const cognitoStatements = policies.filter((s) =>
+      JSON.stringify(s.Action).includes('cognito-idp:'),
+    )
+    expect(cognitoStatements).toEqual([
+      {
+        Action: ['cognito-idp:AdminDeleteUser', 'cognito-idp:ListUsers'],
+        Effect: 'Allow',
+        Resource: { 'Fn::GetAtt': [poolId, 'Arn'] },
+      },
+    ])
+  })
+
+  it('gives the jobs function the pool id and admin sub', () => {
+    const poolId = Object.keys(template.findResources('AWS::Cognito::UserPool'))[0]!
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      FunctionName: 'shortlinks-example-com-jobs',
+      Environment: {
+        Variables: Match.objectLike({
+          USER_POOL_ID: { Ref: poolId },
+          ADMIN_GOOGLE_SUB: config.adminGoogleSub,
+        }),
+      },
+    })
+  })
+})

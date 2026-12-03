@@ -1,28 +1,34 @@
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Actor } from '../functions/app/actor.js'
 import { createHandler, type AppDeps } from '../functions/app/handler.js'
 import { json, type Result } from '../functions/app/http.js'
-import type { AdminIdentity, IdClaims } from '../functions/app/id-token.js'
+import type { IdClaims } from '../functions/app/id-token.js'
 
 const ADMIN_CLAIMS: IdClaims = {
   sub: 'sub-1',
   email: 'OPS@example.com',
   emailVerified: true,
   googleSub: '1234567890',
+  hd: null,
 }
-const OTHER_CLAIMS: IdClaims = {
-  sub: 'sub-2',
-  email: 'someone@else.test',
-  emailVerified: true,
-  googleSub: '555',
-}
-const ADMIN: AdminIdentity = { email: 'ops@example.com', googleSub: '1234567890' }
 
-function setup(claims: IdClaims = ADMIN_CLAIMS, admin: AdminIdentity = ADMIN) {
+function actorOf(claims: IdClaims): Actor | undefined {
+  if (claims.googleSub === null) return undefined
+  return {
+    claims,
+    googleSub: claims.googleSub,
+    emailNorm: claims.email.toLowerCase(),
+    isAdmin: true,
+    state: 'member',
+  }
+}
+
+function setup(claims: IdClaims = ADMIN_CLAIMS) {
   const route = (name: string) => vi.fn(() => Promise.resolve(json(200, { route: name })))
   const deps = {
-    admin,
     verifyIdToken: vi.fn((token: string) => Promise.resolve(token === 'good' ? claims : null)),
+    resolveActor: vi.fn((c: IdClaims) => Promise.resolve(actorOf(c))),
     auth: {
       login: vi.fn(() => json(200, { route: 'login' })),
       callback: route('callback'),
@@ -125,54 +131,39 @@ describe('request gate', () => {
     expect(deps.api).not.toHaveBeenCalled()
   })
 
-  it('admin claims reach the API', async () => {
+  it('resolved claims reach the API with their actor', async () => {
     const { deps, handle } = setup()
     const result = await handle(event('GET', '/api/links', { cookie: GOOD }))
     expect(body(result)).toEqual({ route: 'api' })
+    expect(deps.resolveActor).toHaveBeenCalledWith(ADMIN_CLAIMS)
     expect(deps.api).toHaveBeenCalledWith({
       method: 'GET',
       path: '/api/links',
       query: {},
       body: undefined,
       claims: ADMIN_CLAIMS,
+      actor: actorOf(ADMIN_CLAIMS),
     })
   })
 })
 
-describe('not approved', () => {
-  it('another account gets 403 without googleSub', async () => {
-    const { deps, handle } = setup(OTHER_CLAIMS)
-    const links = await handle(event('GET', '/api/links', { cookie: GOOD }))
-    expect(links.statusCode).toBe(403)
-    expect(body(links)).toEqual({ error: 'not_approved' })
-    const me = await handle(event('GET', '/api/me', { cookie: GOOD }))
-    expect(me.statusCode).toBe(403)
-    expect(body(me)).toEqual({ error: 'not_approved', email: 'someone@else.test' })
+describe('no actor', () => {
+  it('claims without a Google sub get 403 with their email on every route', async () => {
+    const { deps, handle } = setup({ ...ADMIN_CLAIMS, googleSub: null })
+    for (const path of ['/api/me', '/api/links']) {
+      const result = await handle(event('GET', path, { cookie: GOOD }))
+      expect(result.statusCode).toBe(403)
+      expect(body(result)).toEqual({ error: 'not_approved', email: 'OPS@example.com' })
+    }
     expect(deps.api).not.toHaveBeenCalled()
   })
 
-  it('admin email with a different Google sub sees its own sub on /api/me', async () => {
-    const { deps, handle } = setup({ ...ADMIN_CLAIMS, googleSub: '999' })
-    const links = await handle(event('GET', '/api/links', { cookie: GOOD }))
-    expect(links.statusCode).toBe(403)
-    expect(deps.api).not.toHaveBeenCalled()
-    const me = await handle(event('GET', '/api/me', { cookie: GOOD }))
-    expect(me.statusCode).toBe(403)
-    expect(body(me)).toEqual({ error: 'not_approved', email: 'OPS@example.com', googleSub: '999' })
-  })
-
-  it('admin email without a Google identity gets no googleSub', async () => {
-    const { handle } = setup({ ...ADMIN_CLAIMS, googleSub: null })
-    const me = await handle(event('GET', '/api/me', { cookie: GOOD }))
-    expect(me.statusCode).toBe(403)
-    expect(body(me)).toEqual({ error: 'not_approved', email: 'OPS@example.com' })
-  })
-
-  it('unverified admin email gets no googleSub', async () => {
-    const { handle } = setup({ ...ADMIN_CLAIMS, emailVerified: false })
-    const me = await handle(event('GET', '/api/me', { cookie: GOOD }))
-    expect(me.statusCode).toBe(403)
-    expect(body(me)).toEqual({ error: 'not_approved', email: 'OPS@example.com' })
+  it('checks CSRF before verifying or resolving', async () => {
+    const { deps, handle } = setup({ ...ADMIN_CLAIMS, googleSub: null })
+    const result = await handle(event('POST', '/api/links', { cookie: GOOD }))
+    expect(body(result)).toEqual({ error: 'csrf_header_missing' })
+    expect(deps.verifyIdToken).not.toHaveBeenCalled()
+    expect(deps.resolveActor).not.toHaveBeenCalled()
   })
 })
 
@@ -193,6 +184,7 @@ describe('writes', () => {
       query: {},
       body: { destination: 'https://x.test' },
       claims: ADMIN_CLAIMS,
+      actor: actorOf(ADMIN_CLAIMS),
     })
   })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normaliseEmail } from '../src/shared/email.js'
+import { emailDomain, normaliseEmail } from '../src/shared/email.js'
 
 describe('normaliseEmail', () => {
   it('folds gmail dots, plus tags and case', () => {
@@ -17,5 +17,12 @@ describe('normaliseEmail', () => {
 
   it.each(['+x@gmail.com', 'nobody', 'x@'])('rejects %s', (email) => {
     expect(() => normaliseEmail(email)).toThrow('Invalid email')
+  })
+})
+
+describe('emailDomain', () => {
+  it('returns the part after the last @', () => {
+    expect(emailDomain('jane@example.com')).toBe('example.com')
+    expect(emailDomain('a@b@c.org')).toBe('c.org')
   })
 })
