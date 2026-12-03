@@ -152,3 +152,26 @@ describe('countQuery', () => {
     expect(inputOf(send, 1).ExclusiveStartKey).toEqual({ pk: 'P', sk: 'K0' })
   })
 })
+
+describe('empty expression maps', () => {
+  it('never sends an empty ExpressionAttributeNames map', async () => {
+    const inputs: Record<string, unknown>[] = []
+    const send = ((command: { input: Record<string, unknown> }) => {
+      inputs.push(command.input)
+      return Promise.resolve({ Items: [] })
+    }) as unknown as Parameters<typeof queryBatch>[0]
+    const filter = andFilters({ expression: 'attribute_exists(safetyDisabled)' })
+    await queryBatch(
+      send,
+      {
+        TableName: 't',
+        KeyConditionExpression: 'gsi1pk = :pk',
+        ExpressionAttributeValues: { ':pk': 'OWNER#1' },
+      },
+      filter,
+      ['pk', 'sk'],
+    )
+    expect(inputs[0]).not.toHaveProperty('ExpressionAttributeNames')
+    expect(inputs[0]).toMatchObject({ ExpressionAttributeValues: { ':pk': 'OWNER#1' } })
+  })
+})

@@ -46,13 +46,19 @@ export type BaseQuery = Omit<
   'FilterExpression' | 'Limit' | 'ExclusiveStartKey' | 'Select'
 >
 
+// DynamoDB rejects an empty ExpressionAttributeNames or ExpressionAttributeValues map.
+function nonEmpty<T>(key: string, map: Record<string, T>): Record<string, Record<string, T>> {
+  return Object.keys(map).length > 0 ? { [key]: map } : {}
+}
+
 function withFilter(input: BaseQuery, filter: Filter | undefined): QueryCommandInput {
   if (!filter) return { ...input }
+  const { ExpressionAttributeNames, ExpressionAttributeValues, ...rest } = input
   return {
-    ...input,
+    ...rest,
     FilterExpression: filter.expression,
-    ExpressionAttributeNames: { ...input.ExpressionAttributeNames, ...filter.names },
-    ExpressionAttributeValues: { ...input.ExpressionAttributeValues, ...filter.values },
+    ...nonEmpty('ExpressionAttributeNames', { ...ExpressionAttributeNames, ...filter.names }),
+    ...nonEmpty('ExpressionAttributeValues', { ...ExpressionAttributeValues, ...filter.values }),
   }
 }
 
