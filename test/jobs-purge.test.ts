@@ -25,9 +25,9 @@ const TABLE = 'shortlinks-example-com-data'
 const STATS = 'shortlinks-example-com-stats'
 const RECOVERY_DAYS = 7
 const TOMBSTONE =
-  'SET #s = :removed, updatedAt = :nowIso REMOVE destination, ownerId, ownerDisabled, ' +
+  'SET #s = :removed, updatedAt = :nowIso, #search = :search REMOVE destination, ownerId, ownerDisabled, ' +
   'adminDisabled, safetyDisabled, deletedAt, redirectChain, lastCheckedAt, lastClickedOn, ' +
-  'destinationEditedAt, disabledReason, gsi1pk, gsi1sk'
+  'destinationEditedAt, disabledReason, gsi1pk, gsi1sk, clicks'
 
 type Input = Record<string, unknown>
 interface Call {
@@ -161,7 +161,11 @@ describe('purgeLink', () => {
     expect(tomb.input).toMatchObject({
       UpdateExpression: TOMBSTONE,
       ConditionExpression: 'attribute_exists(purging)',
-      ExpressionAttributeValues: { ':removed': 'removed', ':nowIso': new Date(NOW).toISOString() },
+      ExpressionAttributeValues: {
+        ':removed': 'removed',
+        ':nowIso': new Date(NOW).toISOString(),
+        ':search': 'abc1234',
+      },
     })
     expect(query.input).toMatchObject({
       TableName: STATS,

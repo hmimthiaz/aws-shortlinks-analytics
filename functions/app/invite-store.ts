@@ -22,10 +22,12 @@ import {
   requestKey,
   slotKey,
 } from '../../src/shared/table-keys.js'
+import { searchText } from '../../src/shared/search.js'
 import { DAY_MS } from '../../src/shared/time.js'
 import type { DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
 import { PAGE_ITEMS } from './link-store.js'
+import { andFilters, queryBatch, searchFilter, type Filter } from './list-query.js'
 import { memberMark, memberPut, type MemberItem, type TransactItem } from './member-store.js'
 import type { AddrItem } from './request-store.js'
 
@@ -82,11 +84,44 @@ export interface InviteStore {
     inviterCheck: boolean,
   ): Promise<AcceptResult>
   get(inviteId: string): Promise<InviteItem | undefined>
+  // Without options: one raw page. With options: a filtered batch.
   listByInviter(
     sub: string,
     startKey?: IndexPageKey,
+    options?: InviteListOptions,
   ): Promise<{ invites: InviteItem[]; nextKey?: IndexPageKey }>
   counts(sub: string, slots: number, now: number): Promise<{ pending: number; available: number }>
+}
+
+export interface InviteListOptions {
+  state?: 'waiting' | 'accepted' | 'expired'
+  q?: string
+  // Epoch milliseconds.
+  now: number
+}
+
+const INVITE_KEY_NAMES = ['pk', 'sk', 'gsi1pk', 'gsi1sk'] as const
+
+function stateFilter(options: InviteListOptions): Filter | undefined {
+  const names = { '#st': 'state' }
+  switch (options.state) {
+    case 'waiting':
+      return {
+        expression: '#st = :open AND expiresAt > :now',
+        names,
+        values: { ':open': 'open', ':now': options.now },
+      }
+    case 'accepted':
+      return { expression: '#st = :accepted', names, values: { ':accepted': 'accepted' } }
+    case 'expired':
+      return {
+        expression: '#st = :expired OR (#st = :open AND expiresAt <= :now)',
+        names,
+        values: { ':expired': 'expired', ':open': 'open', ':now': options.now },
+      }
+    default:
+      return undefined
+  }
 }
 
 interface SlotItem {
@@ -95,7 +130,7 @@ interface SlotItem {
   expiresAt?: number
 }
 
-const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk']
+const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk', 'search']
 const SLOT_PREFIX = 'SLOT#'
 const INVITE_TTL_GRACE_S = 30 * 86_400
 
@@ -103,6 +138,12 @@ function toInvite(item: Record<string, unknown>): InviteItem {
   const invite = { ...item }
   for (const name of KEY_ATTRIBUTES) delete invite[name]
   return invite as unknown as InviteItem
+}
+
+export function inviteSearchFields(invite: Pick<InviteItem, 'sentTo' | 'email'>): {
+  search: string
+} {
+  return { search: searchText(invite.sentTo ?? invite.email) }
 }
 
 function slotBusy(item: SlotItem, now: number): boolean {
@@ -190,6 +231,7 @@ export function dynamoInviteStore(
           ...inviteKey(invite.inviteId),
           ...inviteIndexKey(invite.inviterSub, invite.sentAt, invite.inviteId),
           ...invite,
+          ...inviteSearchFields(invite),
         },
         ConditionExpression: 'attribute_not_exists(pk)',
       },
@@ -501,9 +543,9 @@ export function dynamoInviteStore(
         Update: {
           TableName: tableName,
           Key: inviteKey(invite.inviteId),
-          UpdateExpression: 'SET #st = :accepted, acceptedBy = :sub REMOVE email, sentTo',
+          UpdateExpression: 'SET #st = :accepted, acceptedBy = :sub REMOVE email, sentTo, #search',
           ConditionExpression: '#st = :open AND expiresAt > :now AND email = :email',
-          ExpressionAttributeNames: { '#st': 'state' },
+          ExpressionAttributeNames: { '#st': 'state', '#search': 'search' },
           ExpressionAttributeValues: {
             ':accepted': 'accepted',
             ':sub': member.googleSub,
@@ -570,9 +612,9 @@ export function dynamoInviteStore(
       Update: {
         TableName: tableName,
         Key: inviteKey(inviteId),
-        UpdateExpression: 'SET #st = :to REMOVE email, sentTo',
+        UpdateExpression: 'SET #st = :to REMOVE email, sentTo, #search',
         ConditionExpression: condition,
-        ExpressionAttributeNames: { '#st': 'state' },
+        ExpressionAttributeNames: { '#st': 'state', '#search': 'search' },
         ExpressionAttributeValues: {
           ':to': to,
           ':open': 'open',
@@ -643,7 +685,26 @@ export function dynamoInviteStore(
     accept,
     get,
 
-    async listByInviter(sub, startKey) {
+    async listByInviter(sub, startKey, options) {
+      if (options) {
+        const { items, nextKey } = await queryBatch(
+          send,
+          {
+            TableName: tableName,
+            IndexName: INDEX_NAME,
+            KeyConditionExpression: 'gsi1pk = :pk',
+            ExpressionAttributeValues: { ':pk': inviteIndexKey(sub, '', '').gsi1pk },
+            ScanIndexForward: false,
+          },
+          andFilters(stateFilter(options), searchFilter(options.q)),
+          INVITE_KEY_NAMES,
+          startKey && { ...startKey },
+        )
+        return {
+          invites: items.map(toInvite),
+          ...(nextKey ? { nextKey: nextKey as unknown as IndexPageKey } : {}),
+        }
+      }
       const out = await send(
         new QueryCommand({
           TableName: tableName,

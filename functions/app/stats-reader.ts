@@ -2,6 +2,7 @@ import { QueryCommand } from '@aws-sdk/lib-dynamodb'
 import { addDays, isCalendarDate, localDate } from '../stats/day-window.js'
 import { topWithOther } from '../stats/fold.js'
 import { dayTotalsKey, OTHER_KEY, type DayTotals } from '../../src/shared/day-totals.js'
+import { STATS_RUN_TIMES } from '../../src/shared/stats-schedule.js'
 import type { DocSend } from './dynamo.js'
 
 const DEFAULT_RANGE_DAYS = 30
@@ -42,6 +43,8 @@ export interface StatsSummary {
   from: string
   to: string
   days: DaySummary[]
+  updatedAt?: string
+  runTimes: readonly string[]
   totals: {
     clicks: number
     bots: number
@@ -73,10 +76,12 @@ export function summarize(
   const days: DaySummary[] = []
   let clicks = 0
   let bots = 0
+  let updatedAt: string | undefined
   for (let date = from; date <= to; date = addDays(date, 1)) {
     const item = byDate.get(date)
     days.push({ date, clicks: item?.clicks ?? 0, bots: item?.bots ?? 0 })
     if (!item) continue
+    if (updatedAt === undefined || item.updatedAt > updatedAt) updatedAt = item.updatedAt
     clicks += item.clicks
     bots += item.bots
     for (const dim of Object.keys(sums) as MapDim[]) {
@@ -90,6 +95,8 @@ export function summarize(
     from,
     to,
     days,
+    ...(updatedAt === undefined ? {} : { updatedAt }),
+    runTimes: STATS_RUN_TIMES,
     totals: {
       clicks,
       bots,

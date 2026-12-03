@@ -3,10 +3,10 @@ import { loadConfig } from '../config/load.js'
 import type { Actor } from '../functions/app/actor.js'
 import { createApi, type ApiRequest } from '../functions/app/api.js'
 import type { IdClaims } from '../functions/app/id-token.js'
-import { encodeIndexCursor } from '../functions/app/index-cursor.js'
-import { encodeCursor, type LinkView } from '../functions/app/link-store.js'
+import { encodeAllLinksCursor, encodeIndexCursor } from '../functions/app/index-cursor.js'
+import type { LinkView } from '../functions/app/link-store.js'
 import { linkKey } from '../src/shared/link-item.js'
-import { linkIndexKey } from '../src/shared/table-keys.js'
+import { allLinksIndexKey, linkIndexKey } from '../src/shared/table-keys.js'
 import type { InviteStore } from '../functions/app/invite-store.js'
 import type { RequestStore } from '../functions/app/request-store.js'
 import { disabledMailer } from './helpers/mailer.js'
@@ -57,8 +57,8 @@ function setup() {
   const links = {
     create: vi.fn(),
     get: vi.fn().mockResolvedValue({ ...view('abc'), ownerId: claims.googleSub }),
-    list: vi.fn(),
-    listByOwner: vi.fn(),
+    ownerLinks: vi.fn(),
+    allLinks: vi.fn(),
     update: vi.fn(),
     clearSafety: vi.fn(),
     softDelete: vi.fn(),
@@ -83,6 +83,8 @@ function setup() {
     addresses: ['https://example.org/'],
     chain: ['example.org/'],
   })
+  const members = { profiles: vi.fn().mockResolvedValue(new Map()) }
+  const requests = { get: vi.fn(), countByState: vi.fn().mockResolvedValue(2) }
   const api = createApi({
     links: links,
     quota,
@@ -90,14 +92,14 @@ function setup() {
     checkLink,
     blocklist,
     startJob,
-    requests: { get: vi.fn() } as unknown as RequestStore,
+    requests: requests as unknown as RequestStore,
     invites: {
       counts: vi.fn().mockResolvedValue({ pending: 1, available: 4 }),
       get: vi.fn().mockResolvedValue(undefined),
     } as unknown as InviteStore,
-    members: {} as never,
+    members: members as never,
     tableName: 'data',
-    send: vi.fn(),
+    send: vi.fn().mockResolvedValue({}),
     mailer: disabledMailer(),
     loadAddressKey: () => Promise.resolve('k'),
     admin: ADMIN,
@@ -123,7 +125,7 @@ function setup() {
       ...extra,
     })
   }
-  return { links, quota, readDays, checkLink, blocklist, startJob, call }
+  return { links, members, requests, quota, readDays, checkLink, blocklist, startJob, call }
 }
 
 const parse = (result: { body?: string }) =>
@@ -203,10 +205,51 @@ describe('app api', () => {
     expect(parse(admin)).toHaveProperty('invitesOpen', false)
   })
 
+  it('sends settings and links today to members and pending requests to the admin', async () => {
+    const { call, requests } = setup()
+    const member = parse(
+      await call('GET', '/api/me', { claims: STRANGER, actor: actorFor(STRANGER) }),
+    )
+    expect(member).toMatchObject({
+      settings: { linksPerUserPerDay: settings.limits.linksPerUserPerDay },
+      linksToday: 0,
+    })
+    expect(member).not.toHaveProperty('pendingRequests')
+    const admin = parse(await call('GET', '/api/me'))
+    expect(admin).toMatchObject({ pendingRequests: 2 })
+    expect(admin).toHaveProperty('settings')
+    expect(requests.countByState).toHaveBeenCalledWith('pending', Date.UTC(2026, 11, 2, 6))
+    expect(admin).not.toHaveProperty('linksToday')
+    const stranger = parse(
+      await call('GET', '/api/me', {
+        claims: STRANGER,
+        actor: actorFor(STRANGER, { state: 'stranger' }),
+      }),
+    )
+    expect(stranger).not.toHaveProperty('settings')
+    expect(stranger).not.toHaveProperty('linksToday')
+    expect(stranger).not.toHaveProperty('pendingRequests')
+    expect(Object.keys(member.settings as object).sort()).toEqual(
+      [
+        'timeZone',
+        'linksPerUserPerDay',
+        'openInvitesPerMember',
+        'inviteExpiryDays',
+        'deletedLinkRecoveryDays',
+        'deletedAccountRecoveryDays',
+        'editCooldownHours',
+        'recheckIntervalDays',
+        'maxRedirectHops',
+        'pendingRequestDays',
+        'rejectionCooldownDays',
+      ].sort(),
+    )
+  })
+
   it('gates routes by actor state and role', async () => {
     const { links, call } = setup()
-    links.list.mockResolvedValue({ links: [] })
-    links.listByOwner.mockResolvedValue({ links: [] })
+    links.allLinks.mockResolvedValue({ links: [] })
+    links.ownerLinks.mockResolvedValue({ links: [] })
     const stranger = { claims: STRANGER, actor: actorFor(STRANGER, { state: 'stranger' }) }
     const strangerAdmin = await call('GET', '/api/admin/links', stranger)
     expect([strangerAdmin.statusCode, parse(strangerAdmin).error]).toEqual([404, 'not_found'])
@@ -228,7 +271,7 @@ describe('app api', () => {
     const member = { claims: STRANGER, actor: actorFor(STRANGER) }
     const memberLinks = await call('GET', '/api/links', member)
     expect(memberLinks.statusCode).toBe(200)
-    expect(links.listByOwner).toHaveBeenCalledWith('555')
+    expect(links.ownerLinks).toHaveBeenCalledWith('555', {}, undefined)
     const memberAdminLinks = await call('GET', '/api/admin/links', member)
     expect(memberAdminLinks.statusCode).toBe(404)
     const memberBlocklist = await call('GET', '/api/admin/blocklist', member)
@@ -248,9 +291,9 @@ describe('app api', () => {
       const res = await call(method, path, member)
       expect([path, res.statusCode, parse(res).error]).toEqual([path, 404, 'not_found'])
     }
-    expect(links.list).not.toHaveBeenCalled()
+    expect(links.allLinks).not.toHaveBeenCalled()
     expect((await call('GET', '/api/admin/links')).statusCode).toBe(200)
-    expect(links.list).toHaveBeenCalledWith()
+    expect(links.allLinks).toHaveBeenCalledWith({}, undefined)
   })
 
   it('answers 405 for a write to /api/me', async () => {
@@ -258,48 +301,117 @@ describe('app api', () => {
     expect((await call('POST', '/api/me')).statusCode).toBe(405)
   })
 
-  it('lists one page and encodes the next cursor', async () => {
+  const allKey = (code: string) => ({
+    ...linkKey(code),
+    ...allLinksIndexKey('2026-12-01T00:00:00.000Z', code),
+  })
+  const ownKey = (owner: string) => ({
+    ...linkKey('bbb'),
+    ...linkIndexKey(owner, '2026-12-01T00:00:00.000Z', 'bbb'),
+  })
+
+  it('lists one All links page and encodes the next cursor', async () => {
     const { links, call } = setup()
     const [a, b] = [view('aaa'), view('bbb')]
-    links.list.mockResolvedValue({ links: [a, b], nextKey: linkKey('bbb') })
+    links.allLinks.mockResolvedValue({ links: [a, b], nextKey: allKey('bbb') })
     const res = await call('GET', '/api/admin/links')
-    expect(links.list).toHaveBeenCalledWith()
+    expect(links.allLinks).toHaveBeenCalledWith({}, undefined)
     expect(res.statusCode).toBe(200)
-    expect(parse(res)).toEqual({ items: [a, b], nextCursor: encodeCursor(linkKey('bbb')) })
-    links.list.mockResolvedValue({ links: [a] })
+    expect(parse(res)).toEqual({ items: [a, b], nextCursor: encodeAllLinksCursor(allKey('bbb')) })
+    links.allLinks.mockResolvedValue({ links: [a] })
     expect(parse(await call('GET', '/api/admin/links')).nextCursor).toBeNull()
     expect((await call('POST', '/api/admin/links')).statusCode).toBe(405)
   })
 
-  it('passes a decoded cursor and rejects a bad one', async () => {
+  it('maps All links params and a cursor, and rejects a wrong cursor', async () => {
     const { links, call } = setup()
-    links.list.mockResolvedValue({ links: [] })
-    await call('GET', '/api/admin/links', { query: { cursor: encodeCursor(linkKey('bbb')) } })
-    expect(links.list).toHaveBeenCalledWith({ pk: 'LINK#bbb', sk: 'LINK' })
-    links.list.mockClear()
-    const res = await call('GET', '/api/admin/links', { query: { cursor: 'bad!' } })
-    expect(res.statusCode).toBe(400)
-    expect(parse(res).error).toBe('invalid_cursor')
-    expect(links.list).not.toHaveBeenCalled()
+    links.allLinks.mockResolvedValue({ links: [] })
+    await call('GET', '/api/admin/links', {
+      query: { status: 'hold', q: 'Doc', cursor: encodeAllLinksCursor(allKey('bbb')) },
+    })
+    expect(links.allLinks).toHaveBeenCalledWith({ status: 'hold', q: 'doc' }, allKey('bbb'))
+    links.allLinks.mockClear()
+    for (const cursor of ['bad!', encodeIndexCursor(ownKey('999'))]) {
+      const res = await call('GET', '/api/admin/links', { query: { cursor } })
+      expect([res.statusCode, parse(res).error]).toEqual([400, 'invalid_cursor'])
+    }
+    const bad = await call('GET', '/api/admin/links', { query: { status: 'nope' } })
+    expect([bad.statusCode, parse(bad).error]).toEqual([400, 'invalid_request'])
+    expect(links.allLinks).not.toHaveBeenCalled()
+  })
+
+  it('filters All links by deleted, but not a member own list', async () => {
+    const { links, call } = setup()
+    links.allLinks.mockResolvedValue({ links: [] })
+    await call('GET', '/api/admin/links', { query: { status: 'deleted' } })
+    expect(links.allLinks).toHaveBeenCalledWith({ status: 'deleted' }, undefined)
+    const own = await call('GET', '/api/links', { query: { status: 'deleted' } })
+    expect([own.statusCode, parse(own).error]).toEqual([400, 'invalid_request'])
+  })
+
+  it('adds the owner profile to All links items with one profiles call', async () => {
+    const { links, members, call } = setup()
+    const [a, b, c, d] = [view('aaa'), view('bbb'), view('ccc'), view('ddd')]
+    a.ownerId = '1'
+    b.ownerId = '1'
+    c.ownerId = '2'
+    links.allLinks.mockResolvedValue({ links: [a, b, c, d] })
+    members.profiles.mockResolvedValue(new Map([['1', { email: 'one@example.com', name: 'One' }]]))
+    const items = parse(await call('GET', '/api/admin/links')).items as Record<string, unknown>[]
+    expect(members.profiles).toHaveBeenCalledTimes(1)
+    expect(members.profiles).toHaveBeenCalledWith(['1', '2'])
+    expect(items.map((item) => item.owner)).toEqual([
+      { email: 'one@example.com', name: 'One' },
+      { email: 'one@example.com', name: 'One' },
+      undefined,
+      undefined,
+    ])
+    expect(items[2]).not.toHaveProperty('owner')
+    links.allLinks.mockResolvedValue({ links: [d] })
+    members.profiles.mockClear()
+    await call('GET', '/api/admin/links')
+    expect(members.profiles).not.toHaveBeenCalled()
+  })
+
+  it('maps own-list params and never adds an owner', async () => {
+    const { links, members, call } = setup()
+    const a = view('aaa')
+    a.ownerId = '1234567890'
+    links.ownerLinks.mockResolvedValue({ links: [a] })
+    const res = await call('GET', '/api/links', { query: { status: 'paused', q: 'Doc' } })
+    expect(links.ownerLinks).toHaveBeenCalledWith(
+      '1234567890',
+      { status: 'paused', q: 'doc' },
+      undefined,
+    )
+    expect(parse(res).items).toEqual([a])
+    await call('GET', '/api/links', { query: { deleted: '1' } })
+    expect(links.ownerLinks).toHaveBeenLastCalledWith('1234567890', { deleted: true }, undefined)
+    expect(members.profiles).not.toHaveBeenCalled()
+  })
+
+  it('rejects a bad own-list status or search', async () => {
+    const { links, call } = setup()
+    for (const query of [{ status: 'nope' }, { q: 'a' }, { deleted: '0' }]) {
+      const res = await call('GET', '/api/links', { query })
+      expect([res.statusCode, parse(res).error]).toEqual([400, 'invalid_request'])
+    }
+    expect(links.ownerLinks).not.toHaveBeenCalled()
   })
 
   it('accepts an own-links cursor only for the actor partition', async () => {
     const { links, call } = setup()
-    links.listByOwner.mockResolvedValue({ links: [] })
-    const key = (owner: string) => ({
-      ...linkKey('bbb'),
-      ...linkIndexKey(owner, '2026-12-01T00:00:00.000Z', 'bbb'),
-    })
+    links.ownerLinks.mockResolvedValue({ links: [] })
     const other = await call('GET', '/api/links', {
-      query: { cursor: encodeIndexCursor(key('999')) },
+      query: { cursor: encodeIndexCursor(ownKey('999')) },
     })
     expect([other.statusCode, parse(other).error]).toEqual([400, 'invalid_cursor'])
-    expect(links.listByOwner).not.toHaveBeenCalled()
+    expect(links.ownerLinks).not.toHaveBeenCalled()
     const own = await call('GET', '/api/links', {
-      query: { cursor: encodeIndexCursor(key('1234567890')) },
+      query: { cursor: encodeIndexCursor(ownKey('1234567890')) },
     })
     expect(own.statusCode).toBe(200)
-    expect(links.listByOwner).toHaveBeenCalledWith('1234567890', key('1234567890'))
+    expect(links.ownerLinks).toHaveBeenCalledWith('1234567890', {}, ownKey('1234567890'))
   })
 
   it('creates a link with and without a custom code', async () => {

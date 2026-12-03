@@ -1,7 +1,15 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
-import { errorText, invitesSummary, type InviteView } from './format.js'
-import type { Me } from './me.js'
+import { errorText, type InviteView } from './format.js'
+import { busy } from './ui/busy.js'
+import { applyServerError, field, formAlert } from './ui/field.js'
+import { icon } from './ui/icons.js'
+import { pageHeader, statTiles } from './ui/page.js'
+import { emptyCard, inviteRow } from './ui/rows.js'
+import { emailError } from './ui/rules.js'
+import { toast } from './ui/toast.js'
+import type { ViewContext } from './view.js'
+import { memberSettings } from './me.js'
 
 interface InvitesBody {
   items: InviteView[]
@@ -10,90 +18,163 @@ interface InvitesBody {
   invitesOpen: boolean
 }
 
-function date(iso: string): string {
-  return iso.slice(0, 10)
-}
+const CARD = 'card bg-base-100 border border-base-300'
 
-function row(invite: InviteView): HTMLElement {
-  return h(
-    'tr',
-    {},
-    h('td', {}, invite.email ?? '—'),
-    h('td', {}, invite.state),
-    h('td', {}, date(invite.sentAt)),
-    h('td', {}, date(invite.expiresAt)),
-    h('td', {}, invite.acceptedBy ?? ''),
-  )
-}
-
-export async function renderInvites(
-  root: HTMLElement,
-  me: Me,
-  onSignedOut: () => void,
-): Promise<void> {
+export async function renderInvites(root: HTMLElement, ctx: ViewContext): Promise<void> {
+  const { me, onSignedOut } = ctx
+  const { timeZone, openInvitesPerMember, inviteExpiryDays } = memberSettings(me)
   clear(root)
-  const alert = h('p', { role: 'alert' })
-  const summary = h('p')
+
+  const quotaSlot = h('div')
   const formSlot = h('div')
-  const tbody = h('tbody')
-  const more = h('button', { type: 'button' }, 'Load more') as HTMLButtonElement
-  more.hidden = true
+  const listSlot = h('div')
+  const alert = formAlert()
+  const more = h(
+    'button',
+    { type: 'button', class: 'btn btn-sm btn-block mt-3 hidden' },
+    'Load more',
+  ) as HTMLButtonElement
+  const list = h('ul')
   let cursor: string | null = null
+  let shown = 0
+  let formDrawn = false
 
-  function reset(): void {
-    clear(tbody)
-    cursor = null
-  }
-
-  function drawForm(open: boolean): void {
-    clear(formSlot)
-    if (!open) {
-      formSlot.append(h('p', {}, 'Invites are switched off.'))
+  function drawQuota(invites: InvitesBody['invites']): void {
+    clear(quotaSlot)
+    if (me.isAdmin) {
+      quotaSlot.append(
+        h(
+          'div',
+          { role: 'alert', class: 'alert alert-soft mb-6' },
+          icon('infinity'),
+          h('span', {}, 'As admin, your invites have no limit.'),
+        ),
+      )
       return
     }
-    const email = h('input', {
+    if (!invites) return
+    quotaSlot.append(
+      h(
+        'div',
+        { class: 'mb-6' },
+        statTiles(
+          [
+            {
+              label: 'Available',
+              value: String(invites.available),
+              desc: `of ${openInvitesPerMember} open invites`,
+            },
+            {
+              label: 'Waiting for reply',
+              value: String(invites.pending),
+              desc: 'A slot frees up when an invite is accepted or expires',
+            },
+          ],
+          'grid grid-cols-2 gap-3',
+        ),
+      ),
+    )
+  }
+
+  function drawOff(): void {
+    clear(formSlot)
+    formSlot.append(
+      h(
+        'div',
+        { role: 'alert', class: 'alert alert-info alert-soft mb-6' },
+        icon('info'),
+        h('span', {}, 'Invites are switched off.'),
+      ),
+    )
+  }
+
+  function drawForm(): void {
+    clear(formSlot)
+    const input = h('input', {
       type: 'email',
-      name: 'email',
-      id: 'invite-email',
-      required: '',
+      class: 'grow',
+      placeholder: 'friend@gmail.com',
+      autocomplete: 'off',
     }) as HTMLInputElement
-    const send = h('button', { type: 'submit' }, 'Send invite') as HTMLButtonElement
+    const emailField = field({
+      id: 'invite-email',
+      label: 'Their email',
+      help: `Must be a Google account (Gmail or Google Workspace). The invite expires after ${inviteExpiryDays} days.`,
+      control: input,
+      validate: emailError,
+    })
+    const wrap = h('label', { class: 'input w-full' }, icon('mail', 'opacity-50'))
+    emailField.root.replaceChild(wrap, input)
+    wrap.append(input)
+    const send = h(
+      'button',
+      { type: 'submit', class: 'btn btn-primary btn-sm sm:mt-8' },
+      icon('send'),
+      'Send invite',
+    ) as HTMLButtonElement
     const form = h(
       'form',
-      {},
-      h('label', { for: 'invite-email' }, "Friend's email"),
-      email,
-      h('p', {}, 'Must be a Google account (Gmail or Google Workspace)'),
-      send,
+      { class: 'card bg-base-100 border border-base-300 mb-6', novalidate: '' },
+      h(
+        'div',
+        { class: 'card-body gap-2' },
+        h('h2', { class: 'font-semibold' }, 'Invite someone'),
+        alert.el,
+        h(
+          'div',
+          { class: 'flex flex-col sm:flex-row gap-2 sm:items-start' },
+          h('div', { class: 'flex-1' }, emailField.root),
+          send,
+        ),
+      ),
     )
     form.addEventListener('submit', (event) => {
       event.preventDefault()
+      alert.clear()
+      if (!emailField.check()) {
+        input.focus()
+        return
+      }
       void (async () => {
-        clear(alert)
-        send.disabled = true
-        const res = await api('/api/invites', { method: 'POST', body: { email: email.value } })
-        send.disabled = false
+        const restore = busy(send, 'Sending…')
+        const sent = input.value.trim()
+        const res = await api('/api/invites', { method: 'POST', body: { email: sent } })
+        restore()
         if (res.status === 401) {
           onSignedOut()
           return
         }
-        if (res.status !== 201) {
-          alert.textContent = errorText(res.body)
+        if (res.status === 201) {
+          toast(`Invite sent to ${sent}`, 'success')
+          input.value = ''
+          emailField.clearError()
+          await load(true)
           return
         }
-        email.value = ''
-        reset()
-        await load()
+        const body = res.body as { error?: string }
+        if (res.status === 403 && body.error === 'invites_off') {
+          drawOff()
+          return
+        }
+        const handled = applyServerError(res.body, {
+          already_member: { field: emailField, text: 'This person is already a member.' },
+          cannot_invite: { field: emailField, text: "We can't invite this address." },
+          no_invites_left: { field: emailField, text: errorText(res.body) },
+          daily_limit: { field: emailField, text: errorText(res.body) },
+          invalid_request: { field: emailField, text: 'Enter a valid email address.' },
+        })
+        if (!handled) alert.show(errorText(res.body))
       })()
     })
     formSlot.append(form)
   }
 
-  async function load(): Promise<void> {
+  async function load(first: boolean): Promise<void> {
     more.disabled = true
-    clear(alert)
-    const path: string =
-      cursor === null ? '/api/invites' : `/api/invites?cursor=${encodeURIComponent(cursor)}`
+    const path =
+      first || cursor === null
+        ? '/api/invites'
+        : `/api/invites?cursor=${encodeURIComponent(cursor)}`
     const res = await api(path)
     more.disabled = false
     if (res.status === 401) {
@@ -101,52 +182,69 @@ export async function renderInvites(
       return
     }
     if (res.status !== 200) {
-      alert.textContent = errorText(res.body)
+      toast(errorText(res.body), 'error')
       return
     }
     const body = res.body as InvitesBody
-    if (cursor === null) {
-      summary.textContent = me.isAdmin
-        ? 'Your invites have no limit.'
-        : body.invites
-          ? invitesSummary(body.invites)
-          : ''
-      drawForm(body.invitesOpen)
+    if (first) {
+      clear(list)
+      shown = 0
+      drawQuota(body.invites)
+      if (!body.invitesOpen) {
+        drawOff()
+        formDrawn = false
+      } else if (!formDrawn) {
+        drawForm()
+        formDrawn = true
+      }
     }
-    for (const invite of body.items) tbody.append(row(invite))
+    for (const invite of body.items) list.append(inviteRow(invite, timeZone, me.isAdmin))
+    shown += body.items.length
     cursor = body.nextCursor
-    more.hidden = cursor === null
+    more.classList.toggle('hidden', cursor === null)
+    clear(listSlot)
+    listSlot.append(
+      shown === 0
+        ? emptyCard(
+            'mail-plus',
+            'No invites sent yet',
+            'Invites you send appear here with their status.',
+          )
+        : h(
+            'div',
+            { class: CARD },
+            list,
+            h(
+              'div',
+              {
+                class:
+                  'border-t border-base-300 px-4 py-3 flex items-center justify-between text-xs text-base-content/60',
+              },
+              h(
+                'span',
+                { class: 'flex items-center gap-1' },
+                icon('info'),
+                `Invites can’t be cancelled; they expire after ${inviteExpiryDays} days.`,
+              ),
+            ),
+          ),
+      more,
+    )
   }
 
   more.addEventListener('click', () => {
-    void load()
+    void load(false)
   })
 
   root.append(
-    h('h1', {}, 'Invites'),
-    summary,
-    alert,
+    pageHeader({
+      title: 'Invites',
+      description: `${me.domain} is invite only. Invite people you know; they sign in with Google to join.`,
+    }),
+    quotaSlot,
     formSlot,
-    h(
-      'table',
-      {},
-      h(
-        'thead',
-        {},
-        h(
-          'tr',
-          {},
-          h('th', {}, 'Email'),
-          h('th', {}, 'State'),
-          h('th', {}, 'Sent'),
-          h('th', {}, 'Expires'),
-          h('th', {}, 'Accepted by'),
-        ),
-      ),
-      tbody,
-    ),
-    more,
-    h('p', {}, "Invites can't be cancelled; they expire after a few days."),
+    h('h2', { class: 'font-semibold mb-3' }, 'Sent invites'),
+    listSlot,
   )
-  await load()
+  await load(true)
 }

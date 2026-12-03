@@ -1,19 +1,8 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
-import {
-  GetCommand,
-  PutCommand,
-  QueryCommand,
-  ScanCommand,
-  UpdateCommand,
-} from '@aws-sdk/lib-dynamodb'
+import { GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
 import type { DocSend } from '../functions/app/dynamo.js'
-import {
-  decodeCursor,
-  dynamoLinkStore,
-  encodeCursor,
-  type TableKey,
-} from '../functions/app/link-store.js'
+import { dynamoLinkStore, linkIndexFields } from '../functions/app/link-store.js'
 import { linkKey } from '../src/shared/link-item.js'
 import type { SafetyHold } from '../src/shared/link-state.js'
 
@@ -27,12 +16,6 @@ function setup(newCode?: () => string) {
 
 function item(code: string, destination = 'https://x.test/') {
   return { ...linkKey(code), code, destination, status: 'active', createdAt: NOW }
-}
-
-function enc(value: unknown): string {
-  return Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString(
-    'base64url',
-  )
 }
 
 const CHECKED = { redirectChain: ['x.test/'], lastCheckedAt: NOW }
@@ -65,6 +48,9 @@ describe('create', () => {
         createdAt: NOW,
         gsi1pk: 'OWNER#1234567890',
         gsi1sk: '2026-12-02T10:00:00.000Z#my-link',
+        search: 'my-link https://x.test/',
+        gsi2pk: 'LINK',
+        gsi2sk: '2026-12-02T10:00:00.000Z#my-link',
       },
       ConditionExpression: 'attribute_not_exists(pk)',
     })
@@ -152,126 +138,6 @@ describe('get', () => {
   })
 })
 
-describe('list', () => {
-  it('follows LastEvaluatedKey in Scan order', async () => {
-    const { send, store } = setup()
-    const key = linkKey('bbb')
-    send
-      .mockResolvedValueOnce({ Items: [item('ccc'), item('bbb')], LastEvaluatedKey: key })
-      .mockResolvedValueOnce({ Items: [item('aaa')] })
-    const page = await store.list()
-    expect(page.links.map((l) => l.code)).toEqual(['ccc', 'bbb', 'aaa'])
-    expect(page.nextKey).toBeUndefined()
-    expect(send).toHaveBeenCalledTimes(2)
-    const [first, second] = send.mock.calls.map(([c]) => c)
-    expect(first).toBeInstanceOf(ScanCommand)
-    expect(first!.input).toEqual({
-      TableName: 'links',
-      FilterExpression: 'sk = :link',
-      ExpressionAttributeValues: { ':link': 'LINK' },
-      Limit: 100,
-    })
-    expect(second!.input).toMatchObject({ Limit: 98, ExclusiveStartKey: key })
-  })
-
-  it('starts after the given key', async () => {
-    const { send, store } = setup()
-    send.mockResolvedValue({ Items: [] })
-    await store.list(linkKey('abc'))
-    expect(send.mock.calls[0]![0].input).toMatchObject({
-      ExclusiveStartKey: { pk: 'LINK#abc', sk: 'LINK' },
-    })
-  })
-
-  it('stops at 100 items with a nextKey', async () => {
-    const { send, store } = setup()
-    const key = linkKey('zzz')
-    send.mockResolvedValue({
-      Items: Array.from({ length: 100 }, (_, i) => item(`code${i}`)),
-      LastEvaluatedKey: key,
-    })
-    const page = await store.list()
-    expect(page.links).toHaveLength(100)
-    expect(page.nextKey).toEqual(key)
-    expect(send).toHaveBeenCalledTimes(1)
-  })
-
-  it('stops after five empty Scans', async () => {
-    const { send, store } = setup()
-    let n = 0
-    send.mockImplementation(() =>
-      Promise.resolve({
-        Items: [],
-        LastEvaluatedKey: linkKey(`k${(n += 1)}aa`),
-      }),
-    )
-    const page = await store.list()
-    expect(send).toHaveBeenCalledTimes(5)
-    expect(page.links).toHaveLength(0)
-    expect(page.nextKey).toEqual(linkKey('k5aa'))
-  })
-
-  it('returns a non-link LastEvaluatedKey as nextKey and continues from it', async () => {
-    const { send, store } = setup()
-    const key = { pk: 'USER#abc', sk: 'PROFILE' }
-    send.mockResolvedValueOnce({
-      Items: Array.from({ length: 100 }, (_, i) => item(`code${i}`)),
-      LastEvaluatedKey: key,
-    })
-    const page = await store.list()
-    expect(page.nextKey).toEqual(key)
-    const cursor = decodeCursor(encodeCursor(page.nextKey!))
-    send.mockResolvedValueOnce({ Items: [item('aaa')] })
-    const next = await store.list(cursor)
-    expect(next.links.map((l) => l.code)).toEqual(['aaa'])
-    expect(send.mock.calls[1]![0].input).toMatchObject({ ExclusiveStartKey: key })
-  })
-
-  it('bounds the page by bytes', async () => {
-    const { send, store } = setup()
-    const big = 'x'.repeat(600_000)
-    send.mockResolvedValue({ Items: [item('aaa', big), item('bbb', big), item('ccc', big)] })
-    const page = await store.list()
-    expect(page.links).toHaveLength(1)
-    expect(page.nextKey).toEqual({ pk: 'LINK#aaa', sk: 'LINK' })
-  })
-})
-
-describe('cursor', () => {
-  it('round-trips', () => {
-    expect(decodeCursor(encodeCursor(linkKey('abc')))).toEqual(linkKey('abc'))
-    const other = { pk: 'USER#abc', sk: 'PROFILE' }
-    expect(decodeCursor(encodeCursor(other))).toEqual(other)
-  })
-
-  it('accepts the longest keys', () => {
-    const key = { pk: '\u0001'.repeat(200), sk: '\u0001'.repeat(100) }
-    expect(decodeCursor(encodeCursor(key))).toEqual(key)
-  })
-
-  it.each([
-    ['empty', ''],
-    ['not base64url', '!!'],
-    ['too long', 'a'.repeat(2424)],
-    ['bad base64url json', 'a'],
-    ['bad json', enc('{')],
-    ['empty pk', enc({ pk: '', sk: 'LINK' })],
-    ['empty sk', enc({ pk: 'LINK#abc', sk: '' })],
-    ['over-long pk', enc({ pk: 'p'.repeat(201), sk: 'LINK' })],
-    ['over-long sk', enc({ pk: 'LINK#abc', sk: 's'.repeat(101) })],
-    ['non-string pk', enc({ pk: 1, sk: 'LINK' })],
-    ['missing sk', enc({ pk: 'LINK#abc' })],
-    ['extra key', enc({ pk: 'LINK#abc', sk: 'LINK', x: 1 })],
-  ])('rejects %s', (_name, text) => {
-    expect(decodeCursor(text)).toBeUndefined()
-  })
-
-  it('typechecks keys', () => {
-    const key: TableKey = linkKey('abc')
-    expect(encodeCursor(key)).toMatch(/^[A-Za-z0-9_-]+$/)
-  })
-})
-
 describe('update', () => {
   const OWNERS = ['g1', 's1', 'seed-script']
   const ALL_ABSENT =
@@ -298,15 +164,16 @@ describe('update', () => {
       TableName: 'links',
       Key: linkKey('abc'),
       UpdateExpression:
-        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, ' +
+        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, #search = :search, ' +
         'redirectChain = :chain, lastCheckedAt = :checked',
       ConditionExpression: PLAIN,
-      ExpressionAttributeNames: { '#s': 'status' },
+      ExpressionAttributeNames: { '#s': 'status', '#search': 'search' },
       ReturnValues: 'ALL_NEW',
       ExpressionAttributeValues: {
         ':now': NOW,
         ':removed': 'removed',
         ':destination': 'https://x.test/',
+        ':search': 'abc https://x.test/',
         ':chain': ['x.test/'],
         ':checked': NOW,
       },
@@ -324,13 +191,15 @@ describe('update', () => {
       TableName: 'links',
       Key: linkKey('abc'),
       UpdateExpression:
-        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now',
+        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, ' +
+        '#search = :search',
       ConditionExpression: PLAIN,
-      ExpressionAttributeNames: { '#s': 'status' },
+      ExpressionAttributeNames: { '#s': 'status', '#search': 'search' },
       ExpressionAttributeValues: {
         ':now': NOW,
         ':removed': 'removed',
         ':destination': 'https://x.test/',
+        ':search': 'abc https://x.test/',
       },
       ReturnValues: 'ALL_NEW',
     })
@@ -506,7 +375,7 @@ describe('update', () => {
     })
     expect(input()).toMatchObject({
       UpdateExpression:
-        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, ' +
+        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, #search = :search, ' +
         '#s = :status, ownerDisabled = :true REMOVE disabledReason',
       ConditionExpression:
         `${ALL_ABSENT} AND ownerId = :owner AND (attribute_not_exists(destinationEditedAt) OR ` +
@@ -549,37 +418,146 @@ describe('update', () => {
   })
 })
 
-describe('listByOwner', () => {
-  it('queries the owner index newest first and passes the cursor', async () => {
+function queryInput(send: ReturnType<typeof setup>['send']) {
+  return (send.mock.calls[0]![0] as QueryCommand).input
+}
+
+const HOLD = 'attribute_exists(safetyDisabled) AND attribute_not_exists(deletedAt)'
+
+describe('ownerLinks', () => {
+  it('queries the owner index newest first and hides deleted links by default', async () => {
     const { send, store } = setup()
-    const nextKey = { ...linkKey('abc'), gsi1pk: 'OWNER#g1', gsi1sk: `${NOW}#abc` }
-    send.mockResolvedValue({
-      Items: [{ ...item('abc'), gsi1pk: 'OWNER#g1', gsi1sk: `${NOW}#abc`, purging: true }],
-      LastEvaluatedKey: nextKey,
-    })
-    const page = await store.listByOwner('g1', nextKey)
+    send.mockResolvedValue({})
+    expect(await store.ownerLinks('g1', {})).toEqual({ links: [] })
     const command = send.mock.calls[0]![0]
     expect(command).toBeInstanceOf(QueryCommand)
-    expect(command.input).toEqual({
+    expect(command.input).toMatchObject({
       TableName: 'links',
       IndexName: 'gsi1',
       KeyConditionExpression: 'gsi1pk = :pk',
       ExpressionAttributeValues: { ':pk': 'OWNER#g1' },
       ScanIndexForward: false,
       Limit: 100,
-      ExclusiveStartKey: nextKey,
+      FilterExpression: '(attribute_not_exists(deletedAt))',
     })
-    expect(page).toEqual({
-      links: [{ code: 'abc', destination: 'https://x.test/', status: 'active', createdAt: NOW }],
-      nextKey,
+    expect(command.input).not.toHaveProperty('ExclusiveStartKey')
+  })
+
+  it('lists only deleted links when deleted is true', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValue({})
+    await store.ownerLinks('g1', { deleted: true })
+    expect(queryInput(send).FilterExpression).toBe('(attribute_exists(deletedAt))')
+  })
+
+  it('joins the deleted, status and search clauses', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValue({})
+    await store.ownerLinks('g1', { status: 'hold', q: 'abc', deleted: false })
+    const input = queryInput(send)
+    expect(input.FilterExpression).toBe(
+      `(attribute_not_exists(deletedAt)) AND (${HOLD}) AND (contains(#search, :q))`,
+    )
+    expect(input.ExpressionAttributeNames).toEqual({ '#search': 'search' })
+    expect(input.ExpressionAttributeValues).toEqual({ ':pk': 'OWNER#g1', ':q': 'abc' })
+  })
+
+  it('passes the start key and returns the owner index next key', async () => {
+    const { send, store } = setup()
+    const startKey = { ...linkKey('abc'), gsi1pk: 'OWNER#g1', gsi1sk: `${NOW}#abc` }
+    const last = { ...linkKey('def'), gsi1pk: 'OWNER#g1', gsi1sk: `${NOW}#def` }
+    send.mockResolvedValue({ Items: [item('def')], LastEvaluatedKey: last })
+    send.mockResolvedValueOnce({
+      Items: Array.from({ length: 25 }, (_, i) => ({
+        ...item(`c${i}`),
+        gsi1pk: 'OWNER#g1',
+        gsi1sk: `${NOW}#c${i}`,
+      })),
+      LastEvaluatedKey: last,
+    })
+    const page = await store.ownerLinks('g1', {}, startKey)
+    expect(queryInput(send).ExclusiveStartKey).toEqual(startKey)
+    expect(page.links).toHaveLength(25)
+    expect(page.nextKey).toEqual(last)
+  })
+})
+
+describe('allLinks', () => {
+  it('queries the All links index newest first with no filter', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValue({})
+    expect(await store.allLinks({})).toEqual({ links: [] })
+    const command = send.mock.calls[0]![0]
+    expect(command).toBeInstanceOf(QueryCommand)
+    expect(command.input).toEqual({
+      TableName: 'links',
+      IndexName: 'gsi2',
+      KeyConditionExpression: 'gsi2pk = :pk',
+      ExpressionAttributeValues: { ':pk': 'LINK' },
+      ScanIndexForward: false,
+      Limit: 25,
     })
   })
 
-  it('omits the start key and nextKey on the first and last page', async () => {
+  it.each([
+    ['active', '#s = :active', { '#s': 'status' }, { ':active': 'active' }],
+    [
+      'paused',
+      '#s = :disabled AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(adminDisabled) AND attribute_not_exists(deletedAt)',
+      { '#s': 'status' },
+      { ':disabled': 'disabled' },
+    ],
+    ['hold', HOLD, undefined, {}],
+    [
+      'admin',
+      'attribute_exists(adminDisabled) AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(deletedAt)',
+      undefined,
+      {},
+    ],
+    [
+      'removed',
+      '#s = :removed AND attribute_not_exists(deletedAt) AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(adminDisabled)',
+      { '#s': 'status' },
+      { ':removed': 'removed' },
+    ],
+    ['deleted', 'attribute_exists(deletedAt)', undefined, {}],
+  ] as const)('filters status %s', async (status, expression, names, values) => {
     const { send, store } = setup()
     send.mockResolvedValue({})
-    expect(await store.listByOwner('g1')).toEqual({ links: [] })
-    expect(send.mock.calls[0]![0].input).not.toHaveProperty('ExclusiveStartKey')
+    await store.allLinks({ status })
+    const input = queryInput(send)
+    expect(input.FilterExpression).toBe(`(${expression})`)
+    expect(input.ExpressionAttributeValues).toEqual({ ':pk': 'LINK', ...values })
+    if (names) expect(input.ExpressionAttributeNames).toEqual(names)
+    else expect(input.ExpressionAttributeNames ?? {}).not.toHaveProperty('#s')
+  })
+
+  it('strips key attributes and returns the All links next key', async () => {
+    const { send, store } = setup()
+    const rows = Array.from({ length: 26 }, (_, i) => ({
+      ...item(`c${i}`),
+      gsi1pk: 'OWNER#g1',
+      gsi1sk: `${NOW}#c${i}`,
+      gsi2pk: 'LINK',
+      gsi2sk: `${NOW}#c${i}`,
+      search: `c${i} https://x.test/`,
+      purging: true,
+    }))
+    send.mockResolvedValue({ Items: rows })
+    const page = await store.allLinks({ q: 'x.test' })
+    expect(page.links).toHaveLength(25)
+    expect(page.links[0]).toEqual({
+      code: 'c0',
+      destination: 'https://x.test/',
+      status: 'active',
+      createdAt: NOW,
+    })
+    expect(page.nextKey).toEqual({
+      ...linkKey('c24'),
+      gsi2pk: 'LINK',
+      gsi2sk: `${NOW}#c24`,
+    })
+    expect(queryInput(send).FilterExpression).toBe('(contains(#search, :q))')
   })
 })
 
@@ -696,5 +674,15 @@ describe('restore', () => {
     const input = send.mock.calls[0]![0].input as { ExpressionAttributeValues: object }
     expect(input.ExpressionAttributeValues).toMatchObject({ ':status': 'active' })
     expect(input.ExpressionAttributeValues).not.toHaveProperty(':owner')
+  })
+})
+
+describe('linkIndexFields', () => {
+  it('builds the search text and all-links keys', () => {
+    expect(linkIndexFields('abc', undefined, 'T')).toEqual({
+      search: 'abc',
+      gsi2pk: 'LINK',
+      gsi2sk: 'T#abc',
+    })
   })
 })

@@ -62,6 +62,7 @@ function setup(
     restoreSelfDeleted: vi.fn(unused),
     setAdminFields: vi.fn(unused),
     listByStatus: vi.fn(unused),
+    countByStatus: vi.fn(unused),
     putBlock: vi.fn(unused),
     deleteBlock: vi.fn(unused),
     listBlocks: vi.fn(unused),

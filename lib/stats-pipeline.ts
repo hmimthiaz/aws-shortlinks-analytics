@@ -11,6 +11,7 @@ import * as tasks from 'aws-cdk-lib/aws-stepfunctions-tasks'
 import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { ACCESS_LOG_PREFIX, type AccessLogStore } from './access-log-store.js'
+import { FULL_RUN_HOUR, SHORT_RUN_HOURS, STATS_MINUTE } from '../src/shared/stats-schedule.js'
 import { siteNames } from './naming.js'
 import type { StatsFunctions } from './stats-functions.js'
 import { RESULTS_PREFIX, type StatsStore } from './stats-store.js'
@@ -198,12 +199,20 @@ export class StatsPipeline extends Construct {
       })
     new scheduler.Schedule(this, 'FullSchedule', {
       scheduleName: names.statsFullSchedule,
-      schedule: scheduler.ScheduleExpression.cron({ minute: '15', hour: '2', timeZone }),
+      schedule: scheduler.ScheduleExpression.cron({
+        minute: String(STATS_MINUTE),
+        hour: String(FULL_RUN_HOUR),
+        timeZone,
+      }),
       target: startTarget('full'),
     })
     new scheduler.Schedule(this, 'ShortSchedule', {
       scheduleName: names.statsShortSchedule,
-      schedule: scheduler.ScheduleExpression.cron({ minute: '15', hour: '8,14,20', timeZone }),
+      schedule: scheduler.ScheduleExpression.cron({
+        minute: String(STATS_MINUTE),
+        hour: SHORT_RUN_HOURS.join(','),
+        timeZone,
+      }),
       target: startTarget('short'),
     })
 

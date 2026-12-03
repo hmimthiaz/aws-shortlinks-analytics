@@ -3,23 +3,30 @@ import { h } from './dom.js'
 import { errorText } from './format.js'
 import type { Me } from './me.js'
 
+const TITLE = 'text-xl font-semibold'
+
 function date(iso: string | undefined): string {
   return iso ? iso.slice(0, 10) : ''
 }
 
 function requestForm(me: Me, reboot: () => void): HTMLElement {
-  const alert = h('p', { role: 'alert' })
+  const alert = h('p', { role: 'alert', class: 'text-error text-sm' })
   const area = h('textarea', {
     id: 'request-reason',
     maxlength: String(me.requestReasonMaxChars),
     required: '',
+    class: 'textarea w-full',
   }) as HTMLTextAreaElement
-  const counter = h('p', {}, `0 / ${me.requestReasonMaxChars}`)
-  const button = h('button', { type: 'submit' }, 'Ask to join') as HTMLButtonElement
+  const counter = h('p', { class: 'label' }, `0 / ${me.requestReasonMaxChars}`)
+  const button = h(
+    'button',
+    { type: 'submit', class: 'btn btn-primary' },
+    'Ask to join',
+  ) as HTMLButtonElement
   const form = h(
     'form',
-    {},
-    h('label', { for: 'request-reason' }, 'Why do you want to join?'),
+    { class: 'fieldset' },
+    h('label', { for: 'request-reason', class: 'fieldset-legend' }, 'Why do you want to join?'),
     area,
     counter,
     button,
@@ -46,8 +53,12 @@ function requestForm(me: Me, reboot: () => void): HTMLElement {
 }
 
 function restoreButton(reboot: () => void): HTMLElement[] {
-  const alert = h('p', { role: 'alert' })
-  const button = h('button', { type: 'button' }, 'Restore my account') as HTMLButtonElement
+  const alert = h('p', { role: 'alert', class: 'text-error text-sm' })
+  const button = h(
+    'button',
+    { type: 'button', class: 'btn btn-primary' },
+    'Restore my account',
+  ) as HTMLButtonElement
   button.addEventListener('click', () => {
     void (async () => {
       alert.textContent = ''
@@ -68,7 +79,7 @@ export function renderState(view: HTMLElement, me: Me, reboot: () => void): void
   const nodes: HTMLElement[] = []
   switch (me.state) {
     case 'stranger':
-      nodes.push(h('h1', {}, `${me.domain} is invite only`))
+      nodes.push(h('h1', { class: TITLE }, `${me.domain} is invite only`))
       if (me.adminSetup) {
         nodes.push(
           h(
@@ -88,22 +99,30 @@ export function renderState(view: HTMLElement, me: Me, reboot: () => void): void
       }
       break
     case 'pending':
-      nodes.push(h('h1', {}, 'Request sent'), h('p', {}, 'Your request is waiting for approval.'))
+      nodes.push(
+        h('h1', { class: TITLE }, 'Request sent'),
+        h('p', {}, 'Your request is waiting for approval.'),
+      )
       break
     case 'rejected':
       nodes.push(
-        h('h1', {}, 'Not approved'),
+        h('h1', { class: TITLE }, 'Not approved'),
         h('p', {}, `You can ask again after ${date(me.retryAfter)}.`),
       )
       break
     case 'blocked':
       nodes.push(
-        h('h1', {}, 'Your account is blocked'),
-        h('p', {}, 'Contact ', h('a', { href: `mailto:${me.contactEmail}` }, me.contactEmail)),
+        h('h1', { class: TITLE }, 'Your account is blocked'),
+        h(
+          'p',
+          {},
+          'Contact ',
+          h('a', { href: `mailto:${me.contactEmail}`, class: 'link' }, me.contactEmail),
+        ),
       )
       break
     case 'deleted':
-      nodes.push(h('h1', {}, 'Your account is deleted'))
+      nodes.push(h('h1', { class: TITLE }, 'Your account is deleted'))
       if (me.restoreUntil && Date.parse(me.restoreUntil) > Date.now()) {
         nodes.push(
           h('p', {}, `You can restore it until ${date(me.restoreUntil)}.`),

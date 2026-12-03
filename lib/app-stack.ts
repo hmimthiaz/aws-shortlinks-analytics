@@ -20,7 +20,7 @@ import { SiteBucket } from './site-bucket.js'
 import { StatsFunctions } from './stats-functions.js'
 import { StatsPipeline } from './stats-pipeline.js'
 import { StatsStore } from './stats-store.js'
-import { INDEX_NAME } from '../src/shared/table-keys.js'
+import { ALL_LINKS_INDEX, INDEX_NAME } from '../src/shared/table-keys.js'
 
 const THROTTLES_THRESHOLD = 10
 
@@ -62,6 +62,12 @@ export class AppStack extends cdk.Stack {
       indexName: INDEX_NAME,
       partitionKey: { name: 'gsi1pk', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'gsi1sk', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
+    })
+    this.table.addGlobalSecondaryIndex({
+      indexName: ALL_LINKS_INDEX,
+      partitionKey: { name: 'gsi2pk', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'gsi2sk', type: dynamodb.AttributeType.STRING },
       projectionType: dynamodb.ProjectionType.ALL,
     })
 

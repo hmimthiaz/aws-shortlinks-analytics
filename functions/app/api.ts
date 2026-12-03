@@ -17,18 +17,26 @@ import type { DocSend } from './dynamo.js'
 import { errorResult, json, type Result } from './http.js'
 import { adminEmailMatches, type AdminIdentity, type IdClaims } from './id-token.js'
 import type { StartJob } from './jobs-client.js'
-import { decodeIndexCursor, encodeIndexCursor, type IndexPageKey } from './index-cursor.js'
 import {
-  decodeCursor,
-  encodeCursor,
+  decodeAllLinksCursor,
+  decodeIndexCursor,
+  encodeAllLinksCursor,
+  encodeIndexCursor,
+  type AllLinksPageKey,
+  type IndexPageKey,
+} from './index-cursor.js'
+import {
+  ALL_LINK_FILTERS,
+  LINK_FILTERS,
   type LinkPatch,
   type LinkStore,
   type LinkView,
   type MemberGuard,
-  type TableKey,
   type UpdateResult,
 } from './link-store.js'
+import { qParam } from './list-query.js'
 import type { MemberQuota } from './member-quota.js'
+import { linksToday } from './member-activity.js'
 import type { MemberStore } from './member-store.js'
 import { ACCEPT_PATH, createInviteRoutes, inviteSlots, invitesOpen } from './invite-routes.js'
 import type { InviteStore } from './invite-store.js'
@@ -136,7 +144,7 @@ const isLocked = (link: LinkView): boolean =>
   link.safetyDisabled !== undefined || link.adminDisabled !== undefined
 
 export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
-  const { links, settings } = deps
+  const { links, members, settings } = deps
   const { limits } = settings
   const nowIso = (): string => new Date(deps.now()).toISOString()
   const linkDeleted = (): Result => errorResult(409, 'link_deleted', 'Restore this link first.')
@@ -160,25 +168,60 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
     })
   }
 
+  const ownListQuery = z.object({
+    status: z.enum(LINK_FILTERS).optional(),
+    q: qParam.optional(),
+    deleted: z.literal('1').optional(),
+    cursor: z.string().optional(),
+  })
+  const allListQuery = ownListQuery
+    .omit({ deleted: true })
+    .extend({ status: z.enum(ALL_LINK_FILTERS).optional() })
+
   async function listAll(query: ApiRequest['query']): Promise<Result> {
-    let startKey: TableKey | undefined
-    if (query.cursor) {
-      startKey = decodeCursor(query.cursor)
-      if (!startKey) return errorResult(400, 'invalid_cursor')
+    const parsed = allListQuery.safeParse(query)
+    if (!parsed.success) return errorResult(400, 'invalid_request')
+    const { cursor, status, q } = parsed.data
+    let startKey: AllLinksPageKey | undefined
+    if (cursor) {
+      startKey = decodeAllLinksCursor(cursor)
+      if (!startKey || startKey.gsi2pk !== 'LINK') return errorResult(400, 'invalid_cursor')
     }
-    return page(startKey ? await links.list(startKey) : await links.list(), encodeCursor)
+    const result = await links.allLinks(
+      { ...(status ? { status } : {}), ...(q ? { q } : {}) },
+      startKey,
+    )
+    const ownerIds = [...new Set(result.links.flatMap((link) => link.ownerId ?? []))]
+    let profiles: Awaited<ReturnType<MemberStore['profiles']>> = new Map()
+    if (ownerIds.length > 0) profiles = await members.profiles(ownerIds)
+    const items = result.links.map((link) => {
+      const view = present(link)
+      const owner = link.ownerId === undefined ? undefined : profiles.get(link.ownerId)
+      return owner ? { ...view, owner } : view
+    })
+    return json(200, {
+      items,
+      nextCursor: result.nextKey ? encodeAllLinksCursor(result.nextKey) : null,
+    })
   }
 
   async function listOwn(req: ApiRequest): Promise<Result> {
+    const parsed = ownListQuery.safeParse(req.query)
+    if (!parsed.success) return errorResult(400, 'invalid_request')
+    const { cursor, status, q, deleted } = parsed.data
+    const sub = req.actor.googleSub
     let startKey: IndexPageKey | undefined
-    if (req.query.cursor) {
-      startKey = decodeIndexCursor(req.query.cursor)
-      if (!startKey || startKey.gsi1pk !== linkIndexKey(req.actor.googleSub, '', '').gsi1pk) {
+    if (cursor) {
+      startKey = decodeIndexCursor(cursor)
+      if (!startKey || startKey.gsi1pk !== linkIndexKey(sub, '', '').gsi1pk) {
         return errorResult(400, 'invalid_cursor')
       }
     }
-    const sub = req.actor.googleSub
-    const result = startKey ? await links.listByOwner(sub, startKey) : await links.listByOwner(sub)
+    const result = await links.ownerLinks(
+      sub,
+      { ...(status ? { status } : {}), ...(q ? { q } : {}), ...(deleted ? { deleted: true } : {}) },
+      startKey,
+    )
     return page(result, encodeIndexCursor)
   }
 
@@ -369,6 +412,24 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
             ),
           }
         : {}
+    const activity =
+      actor.state === 'member' && !actor.isAdmin
+        ? {
+            linksToday: await linksToday(
+              {
+                tableName: deps.tableName,
+                send: deps.send,
+                timeZone: deps.timeZone,
+                now: deps.now,
+              },
+              actor.googleSub,
+            ),
+          }
+        : {}
+    const pending = actor.isAdmin
+      ? { pendingRequests: await deps.requests.countByState('pending', deps.now()) }
+      : {}
+    const { limits } = settings
     const adminSetup =
       adminEmailMatches(claims, deps.admin.email) && claims.googleSub !== deps.admin.googleSub
     return json(200, {
@@ -382,7 +443,26 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       contactEmail: settings.contactEmail,
       requestReasonMaxChars: settings.limits.requestReasonMaxChars,
       requestsOpen: settings.invitesEnabled,
+      ...(actor.state === 'member'
+        ? {
+            settings: {
+              timeZone: settings.timeZone,
+              linksPerUserPerDay: limits.linksPerUserPerDay,
+              openInvitesPerMember: limits.openInvitesPerMember,
+              inviteExpiryDays: limits.inviteExpiryDays,
+              deletedLinkRecoveryDays: limits.deletedLinkRecoveryDays,
+              deletedAccountRecoveryDays: limits.deletedAccountRecoveryDays,
+              editCooldownHours: limits.editCooldownHours,
+              recheckIntervalDays: limits.recheckIntervalDays,
+              maxRedirectHops: limits.maxRedirectHops,
+              pendingRequestDays: limits.pendingRequestDays,
+              rejectionCooldownDays: limits.rejectionCooldownDays,
+            },
+          }
+        : {}),
       ...counts,
+      ...activity,
+      ...pending,
       ...(actor.state === 'member' ? { invitesOpen: invitesOpen(settings, actor) } : {}),
       ...(actor.retryAfter === undefined ? {} : { retryAfter: iso(actor.retryAfter) }),
       ...(actor.restoreUntil === undefined ? {} : { restoreUntil: iso(actor.restoreUntil) }),

@@ -164,9 +164,9 @@ describe('AppFunction', () => {
         'logs:CreateLogStream',
         'logs:PutLogEvents',
         'dynamodb:GetItem',
+        'dynamodb:BatchGetItem',
         'dynamodb:PutItem',
         'dynamodb:UpdateItem',
-        'dynamodb:Scan',
         'dynamodb:Query',
         'dynamodb:DeleteItem',
         'dynamodb:ConditionCheckItem',
@@ -194,13 +194,28 @@ describe('AppFunction', () => {
         expect(
           json.includes('table/shortlinks-example-com-stats') ||
             json.includes('table/shortlinks-example-com-data"') ||
-            json.includes('table/shortlinks-example-com-data/index/gsi1"'),
+            json.includes('table/shortlinks-example-com-data/index/gsi1"') ||
+            json.includes('table/shortlinks-example-com-data/index/gsi2"'),
         ).toBe(true)
       } else {
         expect(json).toContain('table/shortlinks-example-com-data')
         expect(json).not.toContain('-stats')
       }
     }
+  })
+
+  it('grants dynamodb:Query on the all-links index gsi2', () => {
+    const roleId = appFunction(template).Properties.Role['Fn::GetAtt'][0]!
+    const statements = Object.values(
+      template.findResources('AWS::IAM::Policy') as Record<string, Resource>,
+    )
+      .filter((p) => JSON.stringify(p.Properties).includes(`"Ref":"${roleId}"`))
+      .flatMap((p) => p.Properties.PolicyDocument.Statement)
+    const gsi2 = statements.filter((s) =>
+      JSON.stringify(s.Resource).includes('table/shortlinks-example-com-data/index/gsi2"'),
+    )
+    expect(gsi2).toHaveLength(1)
+    expect(gsi2[0]!.Action).toBe('dynamodb:Query')
   })
 
   it('grants ses:SendEmail on the mail identity and configuration set only', () => {

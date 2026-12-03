@@ -5,11 +5,8 @@ export interface InviteView {
   sentAt: string
   expiresAt: string
   acceptedBy?: string
-}
-
-export function shortUrl(code: string, hostname: string): string {
-  const labels = hostname.split('.')
-  return `https://${labels.slice(1).join('.')}/${code}`
+  // Admin routes send { email, name }; the member route sends only { name }, for active members.
+  acceptedByProfile?: { email?: string; name?: string }
 }
 
 const ERROR_TEXTS: Record<string, string> = {
@@ -80,25 +77,35 @@ export function statsQuery(from: string, to: string): string {
   return text ? `?${text}` : ''
 }
 
-export function linkStateLabel(link: {
-  status: string
-  ownerDisabled?: boolean
-  adminDisabled?: boolean
-  safetyDisabled?: { notice: string }
-  deletedAt?: string
-}): string {
-  if (link.deletedAt) return 'Deleted'
-  if (link.safetyDisabled) return `Disabled for safety: ${link.safetyDisabled.notice}`
-  if (link.adminDisabled) return 'Disabled by the admin'
-  if (link.status === 'removed') return 'Removed'
-  if (link.ownerDisabled) return 'Disabled'
-  return 'Active'
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function zoneParts(iso: string, options: Intl.DateTimeFormatOptions, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, ...options }).formatToParts(
+    new Date(iso),
+  )
+  return (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((part) => part.type === type)?.value ?? ''
 }
 
-export function isLocked(link: { adminDisabled?: boolean; safetyDisabled?: unknown }): boolean {
-  return Boolean(link.adminDisabled || link.safetyDisabled)
+export function formatDate(iso: string, timeZone: string): string {
+  const part = zoneParts(iso, { day: 'numeric', month: 'numeric', year: 'numeric' }, timeZone)
+  return `${Number(part('day'))} ${MONTHS[Number(part('month')) - 1] ?? ''} ${part('year')}`
 }
 
-export function invitesSummary(c: { pending: number; available: number }): string {
-  return `Invites: ${c.pending} pending, ${c.available} available`
+export function formatDateTime(iso: string, timeZone: string): string {
+  const part = zoneParts(
+    iso,
+    {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZoneName: 'short',
+    },
+    timeZone,
+  )
+  return `${formatDate(iso, timeZone)}, ${part('hour')}:${part('minute')} ${part('timeZoneName')}`
+}
+
+export function countText(n: number, one: string, many: string): string {
+  return `Showing ${n} ${n === 1 ? one : many}`
 }

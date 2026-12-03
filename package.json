@@ -25,6 +25,7 @@
     "bootstrap": "tsx scripts/cdk.ts bootstrap",
     "migrate:phase6": "tsx scripts/migrate-phase6.ts",
     "backfill:member-addr": "tsx scripts/backfill-member-addr.ts",
+    "backfill:search": "tsx scripts/backfill-search.ts",
     "gate": "pnpm typecheck && pnpm lint && pnpm knip && pnpm test && pnpm synth"
   },
   "dependencies": {
@@ -46,15 +47,20 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@tailwindcss/cli": "^4.3.5",
     "@types/aws-lambda": "^8.10.164",
     "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "5.1.2",
     "aws-cdk": "^2.1149.0",
     "cdk-nag": "^3.1.0",
+    "daisyui": "^5.8.3",
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "knip": "^6.50.0",
+    "lucide": "^1.86.0",
     "prettier": "^3.10.1",
+    "qrcode-generator": "^2.0.4",
+    "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",

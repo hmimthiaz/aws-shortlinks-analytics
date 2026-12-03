@@ -8,6 +8,7 @@ import { DAY_MS } from '../../src/shared/time.js'
 import type { ApiDeps, ApiRequest, Routes } from './api.js'
 import { errorResult, json, type Result } from './http.js'
 import { decodeIndexCursor, encodeIndexCursor } from './index-cursor.js'
+import { qParam } from './list-query.js'
 import { claimProfile } from './profile-refresh.js'
 import type { RequestItem, RequestStore } from './request-store.js'
 
@@ -95,10 +96,26 @@ export function createRequestRoutes(deps: RequestDeps): Routes {
       startKey = decodeIndexCursor(query.cursor)
       if (!startKey || startKey.gsi1pk !== `REQUESTS#${state}`) return invalidRequest()
     }
-    const page = await requests.listByState(state, startKey)
+    const now = deps.now()
+    const options: { q?: string; now: number } = { now }
+    if (query.q !== undefined) {
+      const q = qParam.safeParse(query.q)
+      if (!q.success) return invalidRequest()
+      options.q = q.data
+    }
+    const [page, counts] = await Promise.all([
+      requests.listByState(state, startKey, options),
+      startKey
+        ? undefined
+        : Promise.all([
+            requests.countByState('pending', now),
+            requests.countByState('rejected', now),
+          ]),
+    ])
     return json(200, {
       items: page.requests.map(view),
       nextCursor: page.nextKey ? encodeIndexCursor(page.nextKey) : null,
+      ...(counts ? { counts: { pending: counts[0], rejected: counts[1] } } : {}),
     })
   }
 

@@ -211,7 +211,7 @@ The hostnames below use the default subdomains; with `subdomains` set, use yours
 3. Deploy (`pnpm run deploy`). `adminGoogleSub` is required: if you do not know your Google account ID yet, set any digits (for example `"0"`) for this first deploy. The `auth.<domain>` certificate can take up to an hour to work after the first deploy.
 4. CloudFront console > the `app.<domain>` distribution > subscribe it to the **Free** plan. Leave the hosted zone attached to the redirect distribution's plan. The `shortlinks-<slug>-admin` stack uses only AWS-managed cache, origin request and response headers policies and its own web ACL `shortlinks-<slug>-admin-acl` (`limits.appWafRateLimitPer5Min` requests per IP per 5 minutes, default 300); keep it that way, and never rename that web ACL.
 5. If you already know your Google account ID, set `adminGoogleSub` before the first deploy and skip the second: get it from Google's OAuth Playground (`https://developers.google.com/oauthplayground`, authorize `openid` and `userinfo.email`, exchange the code, then GET `https://openidconnect.googleapis.com/v1/userinfo`; the `sub` value is the ID, the same in every app). With placeholder digits the first deploy is two deploys. Open `https://app.<domain>/` and sign in with Google as `adminEmail`: the page shows your Google account ID. Add it to `config/deploy.json` as `"adminGoogleSub": "<id>"`, run `pnpm run deploy` again, reload. Only that Google account, with a verified email equal to `adminEmail`, is the admin; any other account is a stranger until it joins and sees the screens described under "Members, requests and invites" (without an ID).
-6. Sessions: cookies only (no tokens in page script); a sign-in lasts up to 7 days; signing out revokes it. Edits reach visitors within 60 seconds. Lists load 100 links at a time ("Load more"): a person's own links newest first, the admin's "All links" in storage order, not by date.
+6. Sessions: cookies only (no tokens in page script); a sign-in lasts up to 7 days; signing out revokes it. Edits reach visitors within 60 seconds. Lists load 25 items at a time with "Load more", newest first (All links included, through the index `gsi2`: `gsi2pk = LINK`, `gsi2sk = <createdAt>#<code>`). Search and filters run on the server over everything, not just the loaded rows; a search may return fewer than 25 items with "Keep searching" when it stops at its read budget. The exception is a member's own Invites page, which loads 100 invites at a time with no search or filters.
 7. Changing the Google client secret: update the secret value, then copy it into Cognito. `update-identity-provider` replaces the whole provider-details map, and the saved map contains the client secret, so keep it in a private temporary folder. CloudFormation does not re-read an unchanged secret reference.
 
    ```sh
@@ -221,7 +221,8 @@ The hostnames below use the default subdomains; with `subdomains` set, use yours
    aws cognito-idp update-identity-provider --profile <profile> --region <region> --user-pool-id <pool id> --provider-name Google --provider-details "file://$d/provider.json"
    rm -rf "$d"
    ```
-8. Names and pictures: each sign-in maps the Google name and profile picture address to the user pool's standard `name` and `picture` attributes; the app keeps them on the member record (and a pending request) from the latest sign-in, name cleaned and capped at 100 characters, picture only from `https://*.googleusercontent.com`. The app shows them in the header, on the Account page and on the admin's Members, Requests and Blocks pages and a member's "invited by"; the browser loads the picture from Google without a referrer and shows initials if it fails. The image is never copied. Members who joined earlier get theirs at their next sign-in.
+8. Names and pictures: each sign-in maps the Google name and profile picture address to the user pool's standard `name` and `picture` attributes; the app keeps them on the member record (and a pending request) from the latest sign-in, name cleaned and capped at 100 characters, picture only from `https://*.googleusercontent.com`. The app shows them in the header, on the Account page and on the admin's Members, Requests and Blocks pages and a member's "invited by". On an accepted invite the admin sees who joined by email and name; a member sees only the name of the person who joined, and only while that person is an active member, never their email; the browser loads the picture from Google without a referrer and shows initials if it fails. The image is never copied. Members who joined earlier get theirs at their next sign-in.
+9. Look and feel: daisyUI themes nord (light) and halloween (dark). Appearance in the user menu is System (follows the device, including macOS Auto), Light or Dark, and is saved in the browser only. QR codes for short links are made in the browser (PNG and SVG), and scans count as clicks.
 
 ### Members, requests and invites
 
@@ -273,7 +274,7 @@ To rotate, write the new key to the file the same way, then run `aws secretsmana
 - An address entry blocks that page and everything below that path (query, fragment, http/https and `www.` ignored; `/abc123` does not block `/abc1234`).
 - Public suffixes (`com`, `co.uk`, …) and `<domain>` with its subdomains are refused; platform suffixes such as `github.io` need a confirmation.
 - Adding shows a draft with how many links it would disable (counted in the background by `shortlinks-<slug>-jobs`). Confirm (available once the count shows) disables matching links in the background in two passes `blocklistCacheSeconds` apart; visitors see "link removed" within about 2 minutes.
-- Removing an entry does not re-enable links: it moves to Removed, where "Re-enable the links it disabled" stays available. A link another active entry also matches stays blocked under that entry.
+- Removing an entry does not re-enable links: it moves to Removed, where "Re-enable the links it disabled" stays available when it disabled any. A link another active entry also matches stays blocked under that entry.
 - The jobs Lambda role has these AWS permissions: on the data table `GetItem`, `Query`, `Scan`, `UpdateItem`, `PutItem`, `DeleteItem`, `ConditionCheckItem` and `BatchWriteItem`, plus `Query` on its `gsi1` index; on the stats table `Query` and `BatchWriteItem` (purge); on the user pool `cognito-idp:ListUsers` and `cognito-idp:AdminDeleteUser` (cleanup and purge of sign-in records); `ses:SendEmail` on the mail identity and the configuration set `shortlinks-<slug>-mail`; `secretsmanager:GetSecretValue` and `secretsmanager:DescribeSecret` on the secret `shortlinks-<slug>/address-key`; and writing to its own log group. Re-enable lists the blocklist with a Query.
 
 **Re-check.** `shortlinks-<slug>-recheck` runs daily at 02:45 in `timeZone`. Links clicked in the last `recheckLookbackDays` and not checked for `recheckIntervalDays` are re-followed (up to `recheckMaxLinksPerNight`, `recheckBatchSize` at a time, `recheckConcurrency` in parallel). A bad link is disabled with a notice and the admin is told. A Web Risk outage stops the run without disabling anything. An unreachable destination keeps its stored chain.
@@ -325,6 +326,8 @@ In time zones with daylight saving, a run time that does not exist on the spring
 What counts: requests that got a `302`. A `GET` from a browser is a click. A `HEAD` request, or a user agent that looks like a bot, link preview or HTTP library (search engines, LinkedIn, Slack, WhatsApp, X, Facebook, Telegram, Discord, Skype, Apple, curl, wget, python-requests, headless browsers), is counted separately as bots/previews. Each request is counted once (by CloudFront request id), on the day of its timestamp in your time zone. Countries, referrers and devices break down clicks only.
 
 Totals item: `pk = LINK#<code>`, `sk = DAY#<YYYY-MM-DD>`, with `clicks`, `bots`, `countries`, `referrers` (referrer domain, `-` for none) and `devices` (`mobile`, `tablet`, `desktop`, `other`); each map keeps the top 20 and adds the rest into `other`. Every run recounts its days from the raw logs and overwrites their items, so a failed short run is fixed by the next run; a failed 02:15 run needs the manual recount below. Records that arrive more than about 6 hours after a day ends are not counted. Totals are written only for links that exist and are neither removed nor deleted; each written day also moves the link's `lastClickedOn` (in the link table) forward to that day when it had clicks.
+
+Each link item also keeps `clicks`, its lifetime human clicks: the writer adds the difference between a day's new and previous count in the same transaction as the day item, so recounts never double count. The stats page shows when totals were last written and explains how numbers are counted.
 
 Recount one day by hand (dates up to today; logs are kept 13 months). Start a recount only when no other stats run is in progress (`aws stepfunctions list-executions --status-filter RUNNING ...`): an older run finishing later can overwrite newer totals. After a failed-run email from the 02:15 run, recount both of its days (yesterday and the day before) this way:
 
@@ -392,6 +395,12 @@ A deployment made before members, link safety and mail existed upgrades in this 
 
 A deployment made before the `www` redirect, the UTM tags and names and pictures existed also upgrades in two deploys, so the redirect certificate is never replaced while in use. Deploy commit `9648f6f` first, on its own: it adds a certificate for `<domain>` and `www.<domain>` beside the old one and moves the redirect distribution to it. Check `curl -sI https://www.<domain>/` answers 301, then deploy the current version, which deletes the old certificate. Deploying the current version straight away would delete a certificate still in use and fail. Then run the address backfill (step 7 above).
 
+A deployment made before the redesigned app upgrades in two deploys with a backfill between them. Deploying the current version first leaves All links, Blocked people and search empty until the backfill runs.
+
+1. Deploy commit `14b5319` on its own. It adds the index `gsi2` and starts writing search fields. Wait until `aws dynamodb describe-table --profile <profile> --region <region> --table-name shortlinks-<slug>-data --query 'Table.GlobalSecondaryIndexes[].IndexStatus'` prints two `"ACTIVE"`, and check every stack finished: `aws cloudformation describe-stacks --profile <profile> --region <region> --query 'Stacks[].[StackName,StackStatus]'` shows only `UPDATE_COMPLETE` or `CREATE_COMPLETE`. After a rollback, redeploy and rerun the backfill.
+2. Run `pnpm run backfill:search`. It is a dry run: it checks the AWS account and prints what it would update. Then run `pnpm run backfill:search --apply`. Repeat the dry run until it prints `to update 0` and `conflicts 0`. The backfill can be re-run: it sets a link's lifetime clicks only when the link has none, so a re-run never changes an existing click count. Run one more dry run right before step 3.
+3. Deploy the current version.
+
 ### Before inviting anyone
 
 - Raise the Lambda concurrency limit (Service Quotas, quota `L-B99A9384`, ask for 1,000), then set the reserved concurrencies (`appReservedConcurrency`, `fetcherReservedConcurrency`, `redirectReservedConcurrency`; their sum must fit the limit and be at most 900). A new account's limit is often 10 until AWS approves the increase, so leave them `null` until then.
@@ -411,6 +420,9 @@ While the distribution is on a flat-rate plan its web ACL cannot be removed or r
 ## License
 
 [MIT](LICENSE)
+
+Third-party licenses for the app's bundled CSS, icons and QR code library are in
+`THIRD_PARTY_NOTICES`.
 
 ## Contributing
 

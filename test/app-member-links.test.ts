@@ -179,7 +179,7 @@ describe('member link access', () => {
 
     await h.call(B, 'GET', '/api/links')
     const query = h.send.mock.calls.map(([c]) => c).find((c) => c instanceof QueryCommand)!
-    expect((query.input as unknown as Input).ExpressionAttributeValues).toEqual({
+    expect((query.input as unknown as Input).ExpressionAttributeValues).toMatchObject({
       ':pk': 'OWNER#222',
     })
 
@@ -282,7 +282,7 @@ describe('edit cooldown', () => {
     const [input] = h.inputs('link')
     expect(input).toMatchObject({
       UpdateExpression:
-        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, ' +
+        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, #search = :search, ' +
         'redirectChain = :chain, lastCheckedAt = :checked',
       ConditionExpression:
         'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(deletedAt) AND ' +

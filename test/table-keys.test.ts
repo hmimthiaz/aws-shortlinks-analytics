@@ -7,6 +7,14 @@ describe('table keys', () => {
       gsi1pk: 'OWNER#123',
       gsi1sk: '2026-12-03T10:00:00.000Z#abc',
     })
+    expect(k.allLinksIndexKey('2026-12-03T10:00:00.000Z', 'abc')).toEqual({
+      gsi2pk: 'LINK',
+      gsi2sk: '2026-12-03T10:00:00.000Z#abc',
+    })
+    expect(k.blocksIndexKey('T', 'BLOCK#SUB#9')).toEqual({
+      gsi1pk: 'BLOCKS',
+      gsi1sk: 'T#BLOCK#SUB#9',
+    })
     expect(k.memberIndexKey('active', 'T', '9')).toEqual({
       gsi1pk: 'MEMBERS#active',
       gsi1sk: 'T#9',
@@ -41,6 +49,7 @@ describe('table keys', () => {
 
   it('exposes constants and shared partition', () => {
     expect(k.INDEX_NAME).toBe('gsi1')
+    expect(k.ALL_LINKS_INDEX).toBe('gsi2')
     expect(k.memberPartition('9')).toBe(k.memberKey('9').pk)
     expect(k.linkKey('abc')).toEqual({ pk: 'LINK#abc', sk: 'LINK' })
   })

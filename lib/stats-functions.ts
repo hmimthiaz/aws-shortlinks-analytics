@@ -66,8 +66,8 @@ export class StatsFunctions extends Construct {
       },
     })
 
-    store.statsTable.grant(this.writeTotals, 'dynamodb:PutItem')
-    linkTable.grant(this.writeTotals, 'dynamodb:ConditionCheckItem', 'dynamodb:UpdateItem')
+    store.statsTable.grant(this.writeTotals, 'dynamodb:GetItem', 'dynamodb:PutItem')
+    linkTable.grant(this.writeTotals, 'dynamodb:UpdateItem')
     this.writeTotals.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ['athena:GetQueryResults'],

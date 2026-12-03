@@ -100,6 +100,21 @@ describe('summarize', () => {
     ])
   })
 
+  it('reports the latest updatedAt and the run times', () => {
+    const summary = summarize('abc', '2026-12-01', '2026-12-02', [
+      day('2026-12-01', { updatedAt: '2026-12-01T10:15:00.000Z' }),
+      day('2026-12-02', { updatedAt: '2026-12-02T04:15:00.000Z' }),
+    ])
+    expect(summary.updatedAt).toBe('2026-12-02T04:15:00.000Z')
+    expect(summary.runTimes).toEqual(['02:15', '08:15', '14:15', '20:15'])
+  })
+
+  it('omits updatedAt when no day has totals', () => {
+    const summary = summarize('abc', '2026-12-01', '2026-12-02', [])
+    expect(summary).not.toHaveProperty('updatedAt')
+    expect(summary.runTimes).toHaveLength(4)
+  })
+
   it('folds 25 referrers into 20 plus other', () => {
     const keys = Array.from({ length: 25 }, (_, i) => `r${String(i).padStart(2, '0')}`)
     const summary = summarize('abc', '2026-12-01', '2026-12-02', [

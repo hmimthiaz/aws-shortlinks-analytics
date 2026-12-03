@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { parseMe, type Me } from '../app/src/me.js'
+import { memberSettings, parseMe, type Me } from '../app/src/me.js'
 import { renderState } from '../app/src/state-view.js'
 
 class FakeNode {
@@ -55,6 +55,19 @@ const stranger = {
   contactEmail: 'c@example.com',
   requestReasonMaxChars: 500,
   requestsOpen: true,
+  settings: {
+    timeZone: 'Asia/Dubai',
+    linksPerUserPerDay: 20,
+    openInvitesPerMember: 5,
+    inviteExpiryDays: 3,
+    deletedLinkRecoveryDays: 7,
+    deletedAccountRecoveryDays: 7,
+    editCooldownHours: 24,
+    recheckIntervalDays: 7,
+    maxRedirectHops: 5,
+    pendingRequestDays: 14,
+    rejectionCooldownDays: 30,
+  },
 }
 
 function screen(overrides: Record<string, unknown>): FakeNode {
@@ -78,6 +91,23 @@ describe('parseMe', () => {
     expect(named).toMatchObject({ name: 'Ann Lee', picture: 'https://lh3.googleusercontent.com/a' })
     expect(parseMe({ ...stranger, name: 7 })).toBeUndefined()
     expect(parseMe({ ...stranger, picture: {} })).toBeUndefined()
+  })
+
+  it('takes settings as optional except for a member, and checks the optional counters', () => {
+    const noSettings: Record<string, unknown> = { ...stranger }
+    delete noSettings.settings
+    const parsed = parseMe(noSettings)
+    expect(parsed).toBeDefined()
+    expect(parsed).not.toHaveProperty('settings')
+    expect(memberSettings(parsed!).timeZone).toBe('UTC')
+    expect(parseMe({ ...noSettings, state: 'member' })).toBeUndefined()
+    expect(memberSettings(parseMe({ ...stranger, state: 'member' })!)).toEqual(stranger.settings)
+    expect(
+      parseMe({ ...stranger, settings: { ...stranger.settings, timeZone: 4 } }),
+    ).toBeUndefined()
+    expect(parseMe({ ...stranger, settings: null })).toBeUndefined()
+    expect(parseMe({ ...stranger, linksToday: '3' })).toBeUndefined()
+    expect(parseMe({ ...stranger, pendingRequests: 2 })?.pendingRequests).toBe(2)
   })
 
   it('rejects bad bodies', () => {

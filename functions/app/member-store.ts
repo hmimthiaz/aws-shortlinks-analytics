@@ -1,10 +1,10 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import {
+  BatchGetCommand,
   DeleteCommand,
   GetCommand,
   PutCommand,
   QueryCommand,
-  ScanCommand,
   UpdateCommand,
   type TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb'
@@ -12,6 +12,7 @@ import {
   addrKey,
   blockByEmailKey,
   blockBySubKey,
+  blocksIndexKey,
   INDEX_NAME,
   memberIndexKey,
   memberKey,
@@ -19,9 +20,17 @@ import {
   type MemberStatus,
 } from '../../src/shared/table-keys.js'
 import type { Profile } from '../../src/shared/profile.js'
+import { nameSearchOf, searchText } from '../../src/shared/search.js'
 import type { DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
-import { PAGE_ITEMS, type TableKey } from './link-store.js'
+import { PAGE_ITEMS } from './link-store.js'
+import { andFilters, countQuery, queryBatch, searchFilter } from './list-query.js'
+
+export const MEMBER_VIAS = ['invite', 'request', 'admin', 'migration'] as const
+export interface MemberListOptions {
+  via?: (typeof MEMBER_VIAS)[number]
+  q?: string
+}
 
 export interface MemberItem {
   googleSub: string
@@ -46,7 +55,7 @@ export interface MemberItem {
   // Seconds: the sign-in the name and picture came from.
   profileAt?: number
 }
-type PersonProfile = Profile & { email: string }
+type PersonProfile = Profile & { email: string; status?: MemberStatus }
 type DeletedBy = 'admin' | 'self'
 export type BlockKind = 'sub' | 'email'
 export interface BlockItem {
@@ -83,17 +92,42 @@ export interface MemberStore {
   listByStatus(
     status: MemberStatus,
     startKey?: IndexPageKey,
+    options?: MemberListOptions,
   ): Promise<{ members: MemberItem[]; nextKey?: IndexPageKey }>
+  countByStatus(status: MemberStatus): Promise<number>
   getBlock(kind: BlockKind, value: string): Promise<BlockItem | undefined>
   putBlock(block: BlockItem): Promise<boolean>
   deleteBlock(kind: BlockKind, value: string): Promise<boolean>
-  listBlocks(startKey?: TableKey): Promise<{ blocks: BlockItem[]; nextKey?: TableKey }>
+  listBlocks(
+    options: { kind?: BlockKind; q?: string },
+    startKey?: IndexPageKey,
+  ): Promise<{ blocks: BlockItem[]; nextKey?: IndexPageKey }>
   // Keeps the profile from the latest sign-in; an older one or a missing member is ignored.
   updateProfile(googleSub: string, profile: Profile, authTime: number): Promise<void>
   profiles(subs: string[]): Promise<Map<string, PersonProfile>>
 }
 
-const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk']
+const MEMBER_KEY_NAMES = ['pk', 'sk', 'gsi1pk', 'gsi1sk']
+// BatchGetItem reads at most 100 keys a call; unread keys are retried with a short backoff.
+const PROFILE_BATCH = 100
+const PROFILE_ATTEMPTS = 4
+const PROFILE_RETRY_MS = 50
+const MEMBER_STATUSES: readonly string[] = ['active', 'blocked', 'deleted']
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function personProfile(item: Record<string, unknown>): PersonProfile | undefined {
+  if (typeof item.googleSub !== 'string' || typeof item.email !== 'string') return undefined
+  return {
+    email: item.email,
+    ...(typeof item.name === 'string' ? { name: item.name } : {}),
+    ...(typeof item.picture === 'string' ? { picture: item.picture } : {}),
+    ...(MEMBER_STATUSES.includes(String(item.status))
+      ? { status: item.status as MemberStatus }
+      : {}),
+  }
+}
+const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk', 'search', 'nameSearch']
 
 function toMember(item: Record<string, unknown>): MemberItem {
   const member = { ...item }
@@ -121,7 +155,31 @@ function blockKeyOf(block: BlockItem): ItemKey {
 function blockItem(block: BlockItem): Record<string, unknown> {
   const fields = stripUndefined(block)
   delete fields.kind
-  return { ...blockKeyOf(block), ...fields }
+  const key = blockKeyOf(block)
+  return { ...key, ...blockIndexFields(block), ...fields }
+}
+
+export function blockIndexFields(block: BlockItem): {
+  search: string
+  gsi1pk: string
+  gsi1sk: string
+} {
+  const key = blockKeyOf(block)
+  return {
+    search: searchText(block.emailNorm, block.googleSub, block.reason),
+    ...blocksIndexKey(block.createdAt, key.pk),
+  }
+}
+
+export function memberSearchFields(m: Pick<MemberItem, 'email' | 'googleSub' | 'name'>): {
+  search: string
+  nameSearch?: string
+} {
+  const nameSearch = nameSearchOf(m.name)
+  return {
+    search: searchText(m.email, m.googleSub),
+    ...(nameSearch === undefined ? {} : { nameSearch }),
+  }
 }
 
 function stripUndefined(fields: object): Record<string, unknown> {
@@ -133,6 +191,7 @@ export function profileUpdate(key: ItemKey, profile: Profile, authTime: number) 
   const sets = ['profileAt = :t']
   const removes: string[] = []
   const values: Record<string, unknown> = { ':t': authTime }
+  const nameSearch = nameSearchOf(profile.name)
   if (profile.name === undefined) removes.push('#name')
   else {
     sets.push('#name = :name')
@@ -142,6 +201,11 @@ export function profileUpdate(key: ItemKey, profile: Profile, authTime: number) 
   else {
     sets.push('picture = :picture')
     values[':picture'] = profile.picture
+  }
+  if (nameSearch === undefined) removes.push('nameSearch')
+  else {
+    sets.push('nameSearch = :nameSearch')
+    values[':nameSearch'] = nameSearch
   }
   return {
     Key: key,
@@ -198,6 +262,7 @@ export function memberPut(tableName: string, member: MemberItem): TransactItem {
         ...memberKey(member.googleSub),
         ...memberIndexKey(member.status, member.joinedAt, member.googleSub),
         ...stripUndefined(member),
+        ...memberSearchFields(member),
       },
       ConditionExpression: 'attribute_not_exists(pk)',
     },
@@ -333,7 +398,33 @@ export function dynamoMemberStore(tableName: string, send: DocSend): MemberStore
       }, undefined)
     },
 
-    async listByStatus(status, startKey) {
+    async listByStatus(status, startKey, options) {
+      if (options) {
+        const via = options.via
+          ? {
+              expression: '#via = :via',
+              names: { '#via': 'via' },
+              values: { ':via': options.via },
+            }
+          : undefined
+        const { items, nextKey } = await queryBatch(
+          send,
+          {
+            TableName: tableName,
+            IndexName: INDEX_NAME,
+            KeyConditionExpression: 'gsi1pk = :pk',
+            ExpressionAttributeValues: { ':pk': memberIndexKey(status, '', '').gsi1pk },
+            ScanIndexForward: false,
+          },
+          andFilters(via, searchFilter(options.q, true)),
+          MEMBER_KEY_NAMES,
+          startKey && { ...startKey },
+        )
+        return {
+          members: items.map(toMember),
+          ...(nextKey ? { nextKey: nextKey as unknown as IndexPageKey } : {}),
+        }
+      }
       const out = await send(
         new QueryCommand({
           TableName: tableName,
@@ -347,6 +438,19 @@ export function dynamoMemberStore(tableName: string, send: DocSend): MemberStore
       )
       const nextKey = out.LastEvaluatedKey as IndexPageKey | undefined
       return { members: (out.Items ?? []).map(toMember), ...(nextKey ? { nextKey } : {}) }
+    },
+
+    async countByStatus(status) {
+      return await countQuery(
+        send,
+        {
+          TableName: tableName,
+          IndexName: INDEX_NAME,
+          KeyConditionExpression: 'gsi1pk = :pk',
+          ExpressionAttributeValues: { ':pk': memberIndexKey(status, '', '').gsi1pk },
+        },
+        undefined,
+      )
     },
 
     async getBlock(kind, value) {
@@ -386,17 +490,30 @@ export function dynamoMemberStore(tableName: string, send: DocSend): MemberStore
       }, false)
     },
 
-    async listBlocks(startKey) {
-      const out = await send(
-        new ScanCommand({
+    async listBlocks(options, startKey) {
+      const kind = options.kind
+        ? {
+            expression: 'begins_with(pk, :kindPrefix)',
+            values: { ':kindPrefix': `BLOCK#${options.kind.toUpperCase()}#` },
+          }
+        : undefined
+      const { items, nextKey } = await queryBatch(
+        send,
+        {
           TableName: tableName,
-          FilterExpression: 'begins_with(pk, :b)',
-          ExpressionAttributeValues: { ':b': 'BLOCK#' },
-          ...(startKey ? { ExclusiveStartKey: startKey } : {}),
-        }),
+          IndexName: INDEX_NAME,
+          KeyConditionExpression: 'gsi1pk = :pk',
+          ExpressionAttributeValues: { ':pk': blocksIndexKey('', '').gsi1pk },
+          ScanIndexForward: false,
+        },
+        andFilters(kind, searchFilter(options.q)),
+        MEMBER_KEY_NAMES,
+        startKey && { ...startKey },
       )
-      const nextKey = out.LastEvaluatedKey as TableKey | undefined
-      return { blocks: (out.Items ?? []).map(toBlock), ...(nextKey ? { nextKey } : {}) }
+      return {
+        blocks: items.map(toBlock),
+        ...(nextKey ? { nextKey: nextKey as unknown as IndexPageKey } : {}),
+      }
     },
 
     async updateProfile(googleSub, profile, authTime) {
@@ -412,25 +529,32 @@ export function dynamoMemberStore(tableName: string, send: DocSend): MemberStore
 
     async profiles(subs) {
       const found = new Map<string, PersonProfile>()
-      await Promise.all(
-        [...new Set(subs)].map(async (sub) => {
+      const unique = [...new Set(subs)]
+      for (let start = 0; start < unique.length; start += PROFILE_BATCH) {
+        let keys: Record<string, unknown>[] = unique
+          .slice(start, start + PROFILE_BATCH)
+          .map((sub): Record<string, unknown> => ({ ...memberKey(sub) }))
+        for (let attempt = 0; keys.length > 0; attempt += 1) {
+          if (attempt === PROFILE_ATTEMPTS) throw new Error('member profiles left unread')
+          if (attempt > 0) await pause(PROFILE_RETRY_MS * 2 ** (attempt - 1))
           const out = await send(
-            new GetCommand({
-              TableName: tableName,
-              Key: memberKey(sub),
-              ProjectionExpression: 'googleSub, email, #name, picture',
-              ExpressionAttributeNames: { '#name': 'name' },
+            new BatchGetCommand({
+              RequestItems: {
+                [tableName]: {
+                  Keys: keys,
+                  ProjectionExpression: 'googleSub, email, #name, picture, #status',
+                  ExpressionAttributeNames: { '#name': 'name', '#status': 'status' },
+                },
+              },
             }),
           )
-          const item = out.Item
-          if (typeof item?.email !== 'string') return
-          found.set(sub, {
-            email: item.email,
-            ...(typeof item.name === 'string' ? { name: item.name } : {}),
-            ...(typeof item.picture === 'string' ? { picture: item.picture } : {}),
-          })
-        }),
-      )
+          for (const item of out.Responses?.[tableName] ?? []) {
+            const profile = personProfile(item)
+            if (profile) found.set(String(item.googleSub), profile)
+          }
+          keys = out.UnprocessedKeys?.[tableName]?.Keys ?? []
+        }
+      }
       return found
     },
   }

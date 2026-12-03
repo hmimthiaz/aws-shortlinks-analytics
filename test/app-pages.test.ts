@@ -25,4 +25,32 @@ describe('buildAppPages', () => {
     expect(js.length).toBeGreaterThan(0)
     expect(js).not.toContain('innerHTML')
   })
+
+  describe('app.css', () => {
+    const css = site.get('app.css')!
+
+    it('is compiled by Tailwind', () => {
+      expect(css.startsWith('/*! tailwindcss')).toBe(true)
+      expect(css).not.toContain('@import "tailwindcss"')
+      expect(css).not.toMatch(/@(import|plugin|source)\b/)
+    })
+
+    it('carries the nord and halloween contrast overrides', () => {
+      expect(css).toMatch(/254\.027/)
+      expect(css).toMatch(/262\.88/)
+      expect(css).toContain('halloween')
+    })
+
+    it('follows a dark OS theme', () => {
+      expect(css).toMatch(/prefers-color-scheme\s*:\s*dark/)
+    })
+
+    it('drops the old avatar rules', () => {
+      expect(css).not.toContain('.avatar-md')
+    })
+
+    it('has no data: URL the CSP would block', () => {
+      expect(css).not.toMatch(/url\(\s*["']?data:/)
+    })
+  })
 })

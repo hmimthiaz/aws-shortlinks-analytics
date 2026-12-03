@@ -4,6 +4,7 @@ import { ENTRY_KINDS, ENTRY_TYPES, parseEntry } from '../../src/check/blocklist-
 import { MAX_DESTINATION_LENGTH } from '../../src/shared/destination.js'
 import type { ApiDeps, ApiRequest } from './api.js'
 import { errorResult, json, type Result } from './http.js'
+import { qParam } from './list-query.js'
 
 type Deps = Pick<ApiDeps, 'blocklist' | 'startJob' | 'now' | 'domain'>
 
@@ -17,8 +18,72 @@ const entryBody = z.strictObject({
   confirmPrivateSuffix: z.boolean().optional(),
 })
 
+const BATCH = 25
+
+const listParams = z.object({
+  state: z.enum(['preview', 'active', 'removed']).optional(),
+  category: z.enum(ENTRY_TYPES).optional(),
+  q: qParam.optional(),
+  cursor: z.string().max(400).optional(),
+})
+const cursorShape = z.strictObject({
+  createdAt: z.string().min(1).max(100),
+  entryId: z.string().min(1).max(100),
+})
+
 const notFound = (): Result => errorResult(404, 'not_found')
 const methodNotAllowed = (): Result => errorResult(405, 'method_not_allowed')
+
+function decodeCursor(raw: string): z.infer<typeof cursorShape> | undefined {
+  try {
+    const parsed = cursorShape.safeParse(JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')))
+    return parsed.success ? parsed.data : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// Plain code-unit order, the same order the cursor filter below uses.
+function descending(a: string, b: string): number {
+  if (a === b) return 0
+  return a < b ? 1 : -1
+}
+
+async function listEntries(deps: Deps, query: ApiRequest['query']): Promise<Result> {
+  const params = listParams.safeParse(query)
+  if (!params.success) return errorResult(400, 'invalid_request')
+  const { state, category, q, cursor } = params.data
+  const after = cursor === undefined ? undefined : decodeCursor(cursor)
+  if (cursor !== undefined && !after) return errorResult(400, 'invalid_cursor')
+  const all = await deps.blocklist.list()
+  const sorted = all
+    .filter(
+      (e) =>
+        (!state || e.state === state) &&
+        (!category || e.type === category) &&
+        (!q || e.value.toLowerCase().includes(q) || e.reason.toLowerCase().includes(q)),
+    )
+    .sort((a, b) => descending(a.createdAt, b.createdAt) || descending(a.entryId, b.entryId))
+  const rest = after
+    ? sorted.filter(
+        (e) =>
+          e.createdAt < after.createdAt ||
+          (e.createdAt === after.createdAt && e.entryId < after.entryId),
+      )
+    : sorted
+  const items = rest.slice(0, BATCH)
+  const last = items[items.length - 1]
+  const nextCursor =
+    rest.length > BATCH && last
+      ? Buffer.from(JSON.stringify({ createdAt: last.createdAt, entryId: last.entryId })).toString(
+          'base64url',
+        )
+      : null
+  if (cursor !== undefined) return json(200, { items, nextCursor })
+  const counts = { preview: 0, active: 0, removed: 0 }
+  for (const e of all) counts[e.state] += 1
+  return json(200, { items, nextCursor, counts })
+}
 
 async function add(deps: Deps, req: ApiRequest): Promise<Result> {
   const parsed = entryBody.safeParse(req.body)
@@ -84,7 +149,7 @@ async function reenable(deps: Deps, id: string): Promise<Result> {
 
 export async function blocklistRoutes(deps: Deps, req: ApiRequest): Promise<Result> {
   if (req.path === '/api/admin/blocklist') {
-    if (req.method === 'GET') return json(200, { items: await deps.blocklist.list() })
+    if (req.method === 'GET') return listEntries(deps, req.query)
     return req.method === 'POST' ? add(deps, req) : methodNotAllowed()
   }
   const match = ITEM.exec(req.path)

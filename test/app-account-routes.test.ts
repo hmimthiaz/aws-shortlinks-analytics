@@ -6,6 +6,7 @@ import type { Actor } from '../functions/app/actor.js'
 import { memberBlocker } from '../functions/app/account-routes.js'
 import { createApi, type ApiRequest } from '../functions/app/api.js'
 import type { DocCommand } from '../functions/app/dynamo.js'
+import { encodeIndexCursor } from '../functions/app/index-cursor.js'
 import type { IdClaims } from '../functions/app/id-token.js'
 import type { InviteItem, InviteStore } from '../functions/app/invite-store.js'
 import type { MemberItem } from '../functions/app/member-store.js'
@@ -99,6 +100,7 @@ function setup() {
     restoreSelfDeleted: vi.fn(),
     setAdminFields: vi.fn(),
     listByStatus: vi.fn().mockResolvedValue({ members: [] }),
+    countByStatus: vi.fn().mockResolvedValue(0),
     getBlock: vi.fn(),
     putBlock: vi.fn().mockResolvedValue(true),
     deleteBlock: vi.fn().mockResolvedValue(true),
@@ -112,17 +114,18 @@ function setup() {
     counts: vi.fn().mockResolvedValue({ pending: 0, available: 5 }),
   }
   const send = vi.fn<(command: DocCommand) => Promise<object>>().mockResolvedValue({})
+  const links = {
+    create: vi.fn(),
+    get: vi.fn(),
+    ownerLinks: vi.fn().mockResolvedValue({ links: [] }),
+    allLinks: vi.fn(),
+    update: vi.fn(),
+    clearSafety: vi.fn(),
+    softDelete: vi.fn(),
+    restore: vi.fn(),
+  }
   const api = createApi({
-    links: {
-      create: vi.fn(),
-      get: vi.fn(),
-      list: vi.fn(),
-      listByOwner: vi.fn(),
-      update: vi.fn(),
-      clearSafety: vi.fn(),
-      softDelete: vi.fn(),
-      restore: vi.fn(),
-    },
+    links,
     quota: { reserveLink: vi.fn(), releaseLink: vi.fn() },
     readDays: vi.fn(),
     checkLink: vi.fn(),
@@ -152,7 +155,7 @@ function setup() {
   }
   const transactItems = (n = 0) =>
     (send.mock.calls[n]?.[0] as TransactWriteCommand).input.TransactItems ?? []
-  return { members, invites, send, call, transactItems }
+  return { members, invites, links, send, call, transactItems }
 }
 
 const parse = (result: { body?: string }) =>
@@ -595,13 +598,37 @@ describe('admin member fields and lists', () => {
     members.listByStatus.mockResolvedValue({ members: [member()], nextKey: INDEX_KEY('active') })
     const res = await call('GET', '/api/admin/members')
     expect(res.statusCode).toBe(200)
-    expect(members.listByStatus).toHaveBeenCalledWith('active', undefined)
+    expect(members.listByStatus).toHaveBeenCalledWith('active', undefined, {})
     const cursor = parse(res).nextCursor as string
-    await call('GET', '/api/admin/members', { query: { cursor } })
-    expect(members.listByStatus).toHaveBeenLastCalledWith('active', INDEX_KEY('active'))
+    members.countByStatus.mockClear()
+    const next = await call('GET', '/api/admin/members', { query: { cursor } })
+    expect(members.listByStatus).toHaveBeenLastCalledWith('active', INDEX_KEY('active'), {})
+    expect(members.countByStatus).not.toHaveBeenCalled()
+    expect(parse(next)).not.toHaveProperty('counts')
     const wrong = await call('GET', '/api/admin/members', { query: { status: 'blocked', cursor } })
     expect(outcome(wrong)).toEqual([400, 'invalid_request'])
     const bad = await call('GET', '/api/admin/members', { query: { status: 'gone' } })
+    expect(outcome(bad)).toEqual([400, 'invalid_request'])
+  })
+
+  it('maps via and q, counts the first batch and names the inviter', async () => {
+    const { members, call } = setup()
+    members.countByStatus.mockImplementation((status: string) =>
+      Promise.resolve(status === 'active' ? 3 : status === 'blocked' ? 2 : 1),
+    )
+    members.listByStatus.mockResolvedValue({ members: [member({ invitedBy: '111' })] })
+    members.profiles.mockResolvedValue(new Map([['111', { email: 'b@x.test', name: 'Bo' }]]))
+    const res = await call('GET', '/api/admin/members', { query: { q: ' Sara ', via: 'invite' } })
+    expect(members.listByStatus).toHaveBeenCalledWith('active', undefined, {
+      via: 'invite',
+      q: 'sara',
+    })
+    expect(members.profiles).toHaveBeenCalledWith(['111'])
+    expect(parse(res)).toMatchObject({
+      counts: { active: 3, blocked: 2, deleted: 1 },
+      items: [{ inviter: { email: 'b@x.test', name: 'Bo' } }],
+    })
+    const bad = await call('GET', '/api/admin/members', { query: { via: 'friend' } })
     expect(outcome(bad)).toEqual([400, 'invalid_request'])
   })
 
@@ -642,16 +669,199 @@ describe('admin member fields and lists', () => {
     ])
   })
 
-  it('shows one member with the invites they sent', async () => {
+  it('maps block list filters and rejects bad ones', async () => {
+    const { members, call } = setup()
+    const key = { pk: 'BLOCK#SUB#1', sk: 'BLOCK', gsi1pk: 'BLOCKS', gsi1sk: 'x#BLOCK#SUB#1' }
+    members.listBlocks.mockResolvedValue({ blocks: [], nextKey: key })
+    const res = await call('GET', '/api/admin/blocks', { query: { kind: 'sub', q: 'Spam' } })
+    expect(members.listBlocks).toHaveBeenCalledWith({ kind: 'sub', q: 'spam' }, undefined)
+    const cursor = parse(res).nextCursor as string
+    await call('GET', '/api/admin/blocks', { query: { cursor } })
+    expect(members.listBlocks).toHaveBeenLastCalledWith({}, key)
+    const kind = await call('GET', '/api/admin/blocks', { query: { kind: 'other' } })
+    expect(outcome(kind)).toEqual([400, 'invalid_request'])
+    const foreign = encodeIndexCursor(INDEX_KEY('active'))
+    const wrong = await call('GET', '/api/admin/blocks', { query: { cursor: foreign } })
+    expect(outcome(wrong)).toEqual([400, 'invalid_request'])
+  })
+
+  it('shows one member with their activity and no invite list', async () => {
     const { members, invites, call } = setup()
     expect((await call('GET', '/api/admin/members/111')).statusCode).toBe(404)
     members.get.mockResolvedValue(member())
-    invites.listByInviter.mockResolvedValue({ invites: [invite('i2', 'accepted')] })
     const res = await call('GET', '/api/admin/members/111')
-    expect(parse(res)).toMatchObject({
-      member: { googleSub: '111' },
-      invites: [{ inviteId: 'i2', state: 'accepted', acceptedBy: '222' }],
+    expect(parse(res)).toEqual({
+      member: member(),
+      activity: {
+        links: 0,
+        links7d: 0,
+        linksToday: 0,
+        flaggedLinks: 0,
+        invitesSent: 0,
+        invites7d: 0,
+        invitesWaiting: 0,
+        invitesAccepted: 0,
+      },
+    })
+    expect(invites.listByInviter).not.toHaveBeenCalled()
+  })
+})
+
+describe("admin member's links and invites", () => {
+  const LINK_KEY = (owner: string) => ({
+    pk: 'LINK#abc',
+    sk: 'LINK',
+    gsi1pk: `OWNER#${owner}`,
+    gsi1sk: 'x',
+  })
+  const INVITE_KEY = (inviter: string) => ({
+    pk: 'INVITE#i1',
+    sk: 'INVITE',
+    gsi1pk: `INVITER#${inviter}`,
+    gsi1sk: 'x',
+  })
+
+  it("maps the links filters and pages with the member's own cursor", async () => {
+    const { members, links, call } = setup()
+    members.get.mockResolvedValue(member())
+    links.ownerLinks.mockResolvedValue({ links: [], nextKey: LINK_KEY('111') })
+    const res = await call('GET', '/api/admin/members/111/links', { query: { status: 'hold' } })
+    expect(links.ownerLinks).toHaveBeenCalledWith(
+      '111',
+      { status: 'hold', q: undefined, deleted: false },
+      undefined,
+    )
+    const cursor = parse(res).nextCursor as string
+    expect(parse(res).items).toEqual([])
+    await call('GET', '/api/admin/members/111/links', {
+      query: { cursor, q: 'Shop', deleted: '1' },
+    })
+    expect(links.ownerLinks).toHaveBeenLastCalledWith(
+      '111',
+      { status: undefined, q: 'shop', deleted: true },
+      LINK_KEY('111'),
+    )
+  })
+
+  it('adds the restore deadline to a deleted link', async () => {
+    const { members, links, call } = setup()
+    members.get.mockResolvedValue(member())
+    const deletedAt = '2026-12-01T00:00:00.000Z'
+    links.ownerLinks.mockResolvedValue({
+      links: [{ code: 'abc', deletedAt }, { code: 'def' }],
+    })
+    const res = await call('GET', '/api/admin/members/111/links', { query: { deleted: '1' } })
+    const until = Date.parse(deletedAt) + settings.limits.deletedLinkRecoveryDays * DAY
+    expect(parse(res)).toEqual({
+      items: [
+        { code: 'abc', deletedAt, restoreUntil: new Date(until).toISOString() },
+        { code: 'def' },
+      ],
       nextCursor: null,
     })
+  })
+
+  it('rejects bad links params and a cursor from another list', async () => {
+    const { members, links, call } = setup()
+    members.get.mockResolvedValue(member())
+    const path = '/api/admin/members/111/links'
+    for (const query of [
+      { status: 'gone' },
+      { deleted: 'yes' },
+      { q: 'a' },
+      { cursor: encodeIndexCursor(LINK_KEY('222')) },
+      { cursor: 'not a cursor' },
+    ]) {
+      expect(outcome(await call('GET', path, { query }))).toEqual([400, 'invalid_request'])
+    }
+    expect(links.ownerLinks).not.toHaveBeenCalled()
+  })
+
+  it('lists the invites a member sent by state, with views against now', async () => {
+    const { members, invites, call } = setup()
+    members.get.mockResolvedValue(member())
+    const stale = { ...invite('i1', 'open'), expiresAt: NOW - 1 }
+    invites.listByInviter.mockResolvedValue({ invites: [stale], nextKey: INVITE_KEY('111') })
+    const res = await call('GET', '/api/admin/members/111/invites', {
+      query: { state: 'expired' },
+    })
+    expect(invites.listByInviter).toHaveBeenCalledWith('111', undefined, {
+      state: 'expired',
+      q: undefined,
+      now: NOW,
+    })
+    expect(parse(res)).toMatchObject({
+      items: [{ inviteId: 'i1', state: 'expired' }],
+      nextCursor: encodeIndexCursor(INVITE_KEY('111')),
+    })
+    const cursor = parse(res).nextCursor as string
+    await call('GET', '/api/admin/members/111/invites', { query: { cursor, q: 'B@X' } })
+    expect(invites.listByInviter).toHaveBeenLastCalledWith('111', INVITE_KEY('111'), {
+      state: undefined,
+      q: 'b@x',
+      now: NOW,
+    })
+  })
+
+  it('names who accepted a member invite by email and name, whatever their status', async () => {
+    const { members, invites, call } = setup()
+    members.get.mockResolvedValue(member())
+    invites.listByInviter.mockResolvedValue({
+      invites: [invite('i1', 'accepted'), invite('i2', 'accepted'), invite('i3', 'open')],
+    })
+    members.profiles.mockResolvedValue(
+      new Map([
+        [
+          '222',
+          { email: 'b@example.com', name: 'Bo', picture: 'https://p.test/b', status: 'blocked' },
+        ],
+      ]),
+    )
+    const res = await call('GET', '/api/admin/members/111/invites')
+    expect(members.profiles).toHaveBeenCalledTimes(1)
+    expect(members.profiles).toHaveBeenCalledWith(['222'])
+    const items = parse(res).items as Record<string, unknown>[]
+    expect(items.map((item) => item.acceptedByProfile)).toEqual([
+      { email: 'b@example.com', name: 'Bo' },
+      { email: 'b@example.com', name: 'Bo' },
+      undefined,
+    ])
+  })
+
+  it('skips the profile read when no member invite was accepted', async () => {
+    const { members, invites, call } = setup()
+    members.get.mockResolvedValue(member())
+    invites.listByInviter.mockResolvedValue({ invites: [invite('i1', 'open')] })
+    await call('GET', '/api/admin/members/111/invites')
+    expect(members.profiles).not.toHaveBeenCalled()
+  })
+
+  it('rejects bad invites params and a cursor from another list', async () => {
+    const { members, invites, call } = setup()
+    members.get.mockResolvedValue(member())
+    const path = '/api/admin/members/111/invites'
+    for (const query of [
+      { state: 'open' },
+      { cursor: encodeIndexCursor(INVITE_KEY('222')) },
+      { cursor: encodeIndexCursor(LINK_KEY('111')) },
+    ]) {
+      expect(outcome(await call('GET', path, { query }))).toEqual([400, 'invalid_request'])
+    }
+    expect(invites.listByInviter).not.toHaveBeenCalled()
+  })
+
+  it('answers 404 for an unknown member and 405 for other methods', async () => {
+    const { members, links, invites, call } = setup()
+    const owner = { cursor: encodeIndexCursor(LINK_KEY('222')) }
+    for (const action of ['links', 'invites']) {
+      const path = `/api/admin/members/111/${action}`
+      expect(outcome(await call('GET', path))).toEqual([404, 'not_found'])
+      expect(outcome(await call('POST', path))).toEqual([405, 'method_not_allowed'])
+    }
+    members.get.mockResolvedValue(member())
+    const wrong = await call('GET', '/api/admin/members/111/links', { query: owner })
+    expect(outcome(wrong)).toEqual([400, 'invalid_request'])
+    expect(links.ownerLinks).not.toHaveBeenCalled()
+    expect(invites.listByInviter).not.toHaveBeenCalled()
   })
 })

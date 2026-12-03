@@ -75,7 +75,7 @@ describe('AppStack', () => {
     }
   })
 
-  it('lets the stats write role only check and stamp links', () => {
+  it('lets the stats write role only update links and read and write day totals', () => {
     const template = synth()
     const tables = template.findResources('AWS::DynamoDB::Table') as Record<
       string,
@@ -106,13 +106,14 @@ describe('AppStack', () => {
     const linkStatements = statements.filter((st) => JSON.stringify(st).includes(linkId))
     expect(linkStatements.length).toBeGreaterThan(0)
     for (const st of linkStatements) {
-      expect(actionsOf(st)).toEqual(new Set(['dynamodb:ConditionCheckItem', 'dynamodb:UpdateItem']))
+      expect(actionsOf(st)).toEqual(new Set(['dynamodb:UpdateItem']))
     }
     expect(
       statements.some(
         (st) =>
           JSON.stringify(st).includes(statsId) &&
-          JSON.stringify([...actionsOf(st)]) === JSON.stringify(['dynamodb:PutItem']),
+          JSON.stringify([...actionsOf(st)].sort()) ===
+            JSON.stringify(['dynamodb:GetItem', 'dynamodb:PutItem']),
       ),
     ).toBe(true)
   })
@@ -129,7 +130,7 @@ describe('AppStack', () => {
     expect(JSON.stringify(policies)).toContain('"aws:SecureTransport":"false"')
   })
 
-  it('adds the owner index gsi1 and nothing else to the data table', () => {
+  it('adds the owner index gsi1 and the all-links index gsi2 to the data table', () => {
     const tables = synth().findResources('AWS::DynamoDB::Table') as Record<
       string,
       { Properties: Record<string, unknown> }
@@ -146,12 +147,22 @@ describe('AppStack', () => {
         ],
         Projection: { ProjectionType: 'ALL' },
       },
+      {
+        IndexName: 'gsi2',
+        KeySchema: [
+          { AttributeName: 'gsi2pk', KeyType: 'HASH' },
+          { AttributeName: 'gsi2sk', KeyType: 'RANGE' },
+        ],
+        Projection: { ProjectionType: 'ALL' },
+      },
     ])
     expect(data?.Properties.AttributeDefinitions).toEqual([
       { AttributeName: 'pk', AttributeType: 'S' },
       { AttributeName: 'sk', AttributeType: 'S' },
       { AttributeName: 'gsi1pk', AttributeType: 'S' },
       { AttributeName: 'gsi1sk', AttributeType: 'S' },
+      { AttributeName: 'gsi2pk', AttributeType: 'S' },
+      { AttributeName: 'gsi2sk', AttributeType: 'S' },
     ])
     expect(
       byName('shortlinks-example-com-stats')?.Properties.GlobalSecondaryIndexes,

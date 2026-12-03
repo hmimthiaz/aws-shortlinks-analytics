@@ -1,26 +1,22 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
-import {
-  GetCommand,
-  PutCommand,
-  QueryCommand,
-  ScanCommand,
-  UpdateCommand,
-} from '@aws-sdk/lib-dynamodb'
-import { z } from 'zod'
+import { GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { linkKey, type LinkItem, type LinkStatus } from '../../src/shared/link-item.js'
 import { generateCode, RESERVED_CODES } from '../../src/shared/link-code.js'
 import { deriveStatus, FLAG_NAMES, flagsOf, type LinkFlags } from '../../src/shared/link-state.js'
-import { INDEX_NAME, linkIndexKey } from '../../src/shared/table-keys.js'
+import {
+  ALL_LINKS_INDEX,
+  allLinksIndexKey,
+  INDEX_NAME,
+  linkIndexKey,
+} from '../../src/shared/table-keys.js'
+import { searchText } from '../../src/shared/search.js'
 import { DAY_MS } from '../../src/shared/time.js'
 import type { DocSend } from './dynamo.js'
-import type { IndexPageKey } from './index-cursor.js'
+import type { AllLinksPageKey, IndexPageKey } from './index-cursor.js'
+import { andFilters, queryBatch, searchFilter, type Filter } from './list-query.js'
 
 export const PAGE_ITEMS = 100
-const PAGE_BYTES = 1_000_000
-const SCAN_CALLS = 5
 const CODE_ATTEMPTS = 5
-
-export type TableKey = { pk: string; sk: string }
 
 export interface LinkView extends Pick<
   LinkFlags,
@@ -37,6 +33,7 @@ export interface LinkView extends Pick<
   disabledReason?: string
   destinationEditedAt?: string
   restoreUntil?: string
+  clicks?: number
 }
 
 export interface LinkPatch {
@@ -69,14 +66,60 @@ interface CreateInput {
   now: string
 }
 
+export const LINK_FILTERS = ['active', 'paused', 'hold', 'admin', 'removed'] as const
+// Only All links filters on deletion; a member's own list has its own deleted switch.
+export const ALL_LINK_FILTERS = [...LINK_FILTERS, 'deleted'] as const
+type LinkFilter = (typeof LINK_FILTERS)[number]
+type AllLinkFilter = (typeof ALL_LINK_FILTERS)[number]
+
+interface LinkListOptions {
+  status?: LinkFilter
+  q?: string
+  deleted?: boolean
+}
+
+const OWNER_KEY_NAMES = ['pk', 'sk', 'gsi1pk', 'gsi1sk'] as const
+const ALL_KEY_NAMES = ['pk', 'sk', 'gsi2pk', 'gsi2sk'] as const
+
+const STATUS_EXPRESSIONS: Record<AllLinkFilter, string> = {
+  active: '#s = :active',
+  paused:
+    '#s = :disabled AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(adminDisabled) AND attribute_not_exists(deletedAt)',
+  hold: 'attribute_exists(safetyDisabled) AND attribute_not_exists(deletedAt)',
+  admin:
+    'attribute_exists(adminDisabled) AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(deletedAt)',
+  removed:
+    '#s = :removed AND attribute_not_exists(deletedAt) AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(adminDisabled)',
+  deleted: 'attribute_exists(deletedAt)',
+}
+
+const STATUS_VALUES: Partial<Record<AllLinkFilter, Record<string, string>>> = {
+  active: { ':active': 'active' },
+  paused: { ':disabled': 'disabled' },
+  removed: { ':removed': 'removed' },
+}
+
+function statusFilter(status: AllLinkFilter | undefined): Filter | undefined {
+  if (status === undefined) return undefined
+  const values = STATUS_VALUES[status]
+  return {
+    expression: STATUS_EXPRESSIONS[status],
+    ...(values ? { names: { '#s': 'status' }, values } : {}),
+  }
+}
+
 export interface LinkStore {
   create(input: CreateInput): Promise<CreateResult>
   get(code: string): Promise<LinkView | undefined>
-  list(startKey?: TableKey): Promise<{ links: LinkView[]; nextKey?: TableKey }>
-  listByOwner(
+  ownerLinks(
     ownerId: string,
+    options: LinkListOptions,
     startKey?: IndexPageKey,
   ): Promise<{ links: LinkView[]; nextKey?: IndexPageKey }>
+  allLinks(
+    options: { status?: AllLinkFilter; q?: string },
+    startKey?: AllLinksPageKey,
+  ): Promise<{ links: LinkView[]; nextKey?: AllLinksPageKey }>
   update(
     code: string,
     patch: LinkPatch,
@@ -105,41 +148,36 @@ function toView(item: Record<string, unknown>): LinkView {
   delete view.gsi1pk
   delete view.gsi1sk
   delete view.purging
+  delete view.search
+  delete view.gsi2pk
+  delete view.gsi2sk
   return view as unknown as LinkView
-}
-
-export function encodeCursor(key: TableKey): string {
-  return Buffer.from(JSON.stringify({ pk: key.pk, sk: key.sk })).toString('base64url')
-}
-
-const cursorSchema = z.strictObject({
-  pk: z.string().min(1).max(200),
-  sk: z.string().min(1).max(100),
-})
-
-// base64url of the longest key JSON: 300 key characters at up to 6 bytes each (\u escapes) plus 17.
-const MAX_CURSOR_TEXT = 2423
-
-export function decodeCursor(text: string): TableKey | undefined {
-  if (text.length > MAX_CURSOR_TEXT || !/^[A-Za-z0-9_-]+$/.test(text)) return undefined
-  let json: unknown
-  try {
-    json = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'))
-  } catch {
-    return undefined
-  }
-  const parsed = cursorSchema.safeParse(json)
-  return parsed.success ? parsed.data : undefined
 }
 
 function viewFlags(link: LinkView): LinkFlags {
   return flagsOf({ ...link, pk: linkKey(link.code).pk, sk: 'LINK' })
 }
 
-function destinationFields(patch: LinkPatch, values: Record<string, unknown>): string {
+export function linkIndexFields(
+  code: string,
+  destination: string | undefined,
+  createdAt: string,
+): { search: string; gsi2pk: 'LINK'; gsi2sk: string } {
+  return { search: searchText(code, destination), ...allLinksIndexKey(createdAt, code) }
+}
+
+function destinationFields(
+  code: string,
+  patch: LinkPatch,
+  values: Record<string, unknown>,
+  names: Record<string, string>,
+): string {
   if (patch.destination === undefined) return ''
+  // search is a DynamoDB reserved word, so it goes through a name placeholder.
+  names['#search'] = 'search'
   values[':destination'] = patch.destination
-  let expression = ', destination = :destination, destinationEditedAt = :now'
+  values[':search'] = searchText(code, patch.destination)
+  let expression = ', destination = :destination, destinationEditedAt = :now, #search = :search'
   if (patch.redirectChain !== undefined) {
     expression += ', redirectChain = :chain'
     values[':chain'] = patch.redirectChain
@@ -179,6 +217,7 @@ export function dynamoLinkStore(
       ownerId,
       createdAt: now,
       ...linkIndexKey(ownerId, now, code),
+      ...linkIndexFields(code, destination, now),
     }
     try {
       await send(
@@ -231,7 +270,8 @@ export function dynamoLinkStore(
       ':removed': 'removed',
       ':status': deriveStatus(next),
     }
-    let expression = 'SET updatedAt = :now' + destinationFields(patch, values)
+    const names: Record<string, string> = { '#s': 'status' }
+    let expression = 'SET updatedAt = :now' + destinationFields(code, patch, values, names)
     expression += ', #s = :status'
     for (const name of TOGGLE_FLAGS) {
       if (next[name] !== undefined && !stored(name)) {
@@ -262,7 +302,7 @@ export function dynamoLinkStore(
         Key: linkKey(code),
         UpdateExpression: expression,
         ConditionExpression: condition,
-        ExpressionAttributeNames: { '#s': 'status' },
+        ExpressionAttributeNames: names,
         ExpressionAttributeValues: values,
         ReturnValues: 'ALL_NEW',
       },
@@ -310,51 +350,47 @@ export function dynamoLinkStore(
 
     get,
 
-    async list(startKey) {
-      const links: LinkView[] = []
-      let bytes = 0
-      let cursor: Record<string, unknown> | undefined = startKey
-      for (let calls = 0; calls < SCAN_CALLS; calls += 1) {
-        const out = await send(
-          new ScanCommand({
-            TableName: tableName,
-            FilterExpression: 'sk = :link',
-            ExpressionAttributeValues: { ':link': 'LINK' },
-            Limit: PAGE_ITEMS - links.length,
-            ...(cursor ? { ExclusiveStartKey: cursor } : {}),
-          }),
-        )
-        for (const item of out.Items ?? []) {
-          const view = toView(item)
-          const size = Buffer.byteLength(JSON.stringify(view))
-          if (links.length > 0 && bytes + size > PAGE_BYTES) {
-            const last = links[links.length - 1]!
-            return { links, nextKey: linkKey(last.code) }
-          }
-          links.push(view)
-          bytes += size
-        }
-        if (!out.LastEvaluatedKey) return { links }
-        cursor = out.LastEvaluatedKey
-        if (links.length >= PAGE_ITEMS) break
-      }
-      return { links, nextKey: cursor as TableKey }
-    },
-
-    async listByOwner(ownerId, startKey) {
-      const out = await send(
-        new QueryCommand({
+    async ownerLinks(ownerId, options, startKey) {
+      const deleted = options.deleted
+        ? 'attribute_exists(deletedAt)'
+        : 'attribute_not_exists(deletedAt)'
+      const { items, nextKey } = await queryBatch(
+        send,
+        {
           TableName: tableName,
           IndexName: INDEX_NAME,
           KeyConditionExpression: 'gsi1pk = :pk',
           ExpressionAttributeValues: { ':pk': linkIndexKey(ownerId, '', '').gsi1pk },
           ScanIndexForward: false,
-          Limit: PAGE_ITEMS,
-          ...(startKey ? { ExclusiveStartKey: startKey } : {}),
-        }),
+        },
+        andFilters({ expression: deleted }, statusFilter(options.status), searchFilter(options.q)),
+        OWNER_KEY_NAMES,
+        startKey && { ...startKey },
       )
-      const nextKey = out.LastEvaluatedKey as IndexPageKey | undefined
-      return { links: (out.Items ?? []).map(toView), ...(nextKey ? { nextKey } : {}) }
+      return {
+        links: items.map(toView),
+        ...(nextKey ? { nextKey: nextKey as unknown as IndexPageKey } : {}),
+      }
+    },
+
+    async allLinks(options, startKey) {
+      const { items, nextKey } = await queryBatch(
+        send,
+        {
+          TableName: tableName,
+          IndexName: ALL_LINKS_INDEX,
+          KeyConditionExpression: 'gsi2pk = :pk',
+          ExpressionAttributeValues: { ':pk': allLinksIndexKey('', '').gsi2pk },
+          ScanIndexForward: false,
+        },
+        andFilters(statusFilter(options.status), searchFilter(options.q)),
+        ALL_KEY_NAMES,
+        startKey && { ...startKey },
+      )
+      return {
+        links: items.map(toView),
+        ...(nextKey ? { nextKey: nextKey as unknown as AllLinksPageKey } : {}),
+      }
     },
 
     async update(code, patch, owners, now, guard) {
@@ -362,7 +398,8 @@ export function dynamoLinkStore(
         return setFlag(code, { ...patch, disabled: patch.disabled }, owners, now, guard)
       }
       const values: Record<string, unknown> = { ':now': now, ':removed': 'removed' }
-      const expression = 'SET updatedAt = :now' + destinationFields(patch, values)
+      const names: Record<string, string> = { '#s': 'status' }
+      const expression = 'SET updatedAt = :now' + destinationFields(code, patch, values, names)
       let condition = 'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(deletedAt)'
       if (guard) condition += ownerClause(guard.owner, values) + LOCK_CLAUSE
       condition += cooldownClause(patch, guard, values)
@@ -372,7 +409,7 @@ export function dynamoLinkStore(
           Key: linkKey(code),
           UpdateExpression: expression,
           ConditionExpression: condition,
-          ExpressionAttributeNames: { '#s': 'status' },
+          ExpressionAttributeNames: names,
           ExpressionAttributeValues: values,
           ReturnValues: 'ALL_NEW',
         },
