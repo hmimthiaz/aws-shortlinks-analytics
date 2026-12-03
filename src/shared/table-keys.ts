@@ -18,6 +18,22 @@ export function linkIndexKey(ownerId: string, createdAt: string, code: string): 
   return { gsi1pk: `OWNER#${ownerId}`, gsi1sk: `${createdAt}#${code}` }
 }
 
+export const ALL_LINKS_INDEX = 'gsi2'
+interface AllLinksIndexKey {
+  gsi2pk: 'LINK'
+  gsi2sk: string
+}
+
+export function allLinksIndexKey(createdAt: string, code: string): AllLinksIndexKey {
+  return { gsi2pk: 'LINK', gsi2sk: `${createdAt}#${code}` }
+}
+
+const BLOCKS_INDEX_PK = 'BLOCKS'
+
+export function blocksIndexKey(createdAt: string, pk: string): IndexKey {
+  return { gsi1pk: BLOCKS_INDEX_PK, gsi1sk: `${createdAt}#${pk}` }
+}
+
 export function memberPartition(googleSub: string): string {
   return `MEMBER#${googleSub}`
 }
