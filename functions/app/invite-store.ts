@@ -196,12 +196,14 @@ export function dynamoInviteStore(
     ttl: number,
     condition: string,
     now: number,
+    memoryUntil?: number,
   ): TransactItem {
+    const remember = memoryUntil === undefined ? '' : ', memoryUntil = :mem'
     return {
       Update: {
         TableName: tableName,
         Key: addrKey(addr),
-        UpdateExpression: 'SET liveInvite = :id, liveInviteUntil = :exp, #ttl = :ttl',
+        UpdateExpression: `SET liveInvite = :id, liveInviteUntil = :exp, #ttl = :ttl${remember}`,
         ConditionExpression: condition,
         ExpressionAttributeNames: { '#ttl': 'ttl' },
         ExpressionAttributeValues: {
@@ -209,6 +211,7 @@ export function dynamoInviteStore(
           ':exp': invite.expiresAt,
           ':ttl': ttl,
           ':now': now,
+          ...(memoryUntil === undefined ? {} : { ':mem': memoryUntil }),
         },
       },
     }
@@ -239,6 +242,9 @@ export function dynamoInviteStore(
     let slot = await firstFreeSlot(inviterSub, slots, now)
     for (let attempt = 0; slot !== undefined; attempt++) {
       const invite = newInvite(input, slot)
+      // Memory starts at expiry without waiting for cleanup. The claim's condition means every
+      // date already on the address is past, so memoryUntil is the latest and sets the ttl.
+      const memoryUntil = invite.expiresAt + settings.limits.inviteMemoryDays * DAY_MS
       try {
         await transact([
           {
@@ -257,11 +263,12 @@ export function dynamoInviteStore(
           addrClaim(
             input.addr,
             invite,
-            Math.ceil(invite.expiresAt / 1000),
+            Math.ceil(memoryUntil / 1000),
             '(attribute_not_exists(memoryUntil) OR memoryUntil <= :now) AND ' +
               '(attribute_not_exists(rejectedUntil) OR rejectedUntil <= :now) AND ' +
               '(attribute_not_exists(liveInvite) OR liveInviteUntil <= :now)',
             now,
+            memoryUntil,
           ),
           invitePut(invite),
           blockCheck(input.emailNorm),
@@ -394,7 +401,7 @@ export function dynamoInviteStore(
     now: number,
     inviterCheck: boolean,
   ): Promise<AcceptResult> {
-    type Role = 'invite' | 'slot' | 'member' | 'block' | 'request' | 'inviter'
+    type Role = 'invite' | 'slot' | 'member' | 'block' | 'request' | 'inviter' | 'addr'
     const items: TransactItem[] = [
       {
         Update: {
@@ -441,7 +448,15 @@ export function dynamoInviteStore(
           ExpressionAttributeValues: { ':active': 'active' },
         },
       })
-      roles.push('inviter')
+      items.push({
+        ConditionCheck: {
+          TableName: tableName,
+          Key: addrKey(invite.addr),
+          ConditionExpression: 'attribute_not_exists(rejectedUntil) OR rejectedUntil <= :now',
+          ExpressionAttributeValues: { ':now': now },
+        },
+      })
+      roles.push('inviter', 'addr')
     }
     try {
       await transact(items)
@@ -524,7 +539,9 @@ export function dynamoInviteStore(
         if (cancelledAt(error) === 0) return
         throw error
       }
-      await releaseAddress(invite.addr, inviteId, Date.now(), false)
+      // A member invite wrote its memory with the claim; a failed mail leaves none.
+      if (invite.slot === undefined) await releaseAddress(invite.addr, inviteId, Date.now(), false)
+      else await clearAddress(invite)
     },
 
     releaseAddress,

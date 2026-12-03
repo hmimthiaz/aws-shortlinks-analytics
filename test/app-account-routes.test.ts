@@ -227,10 +227,9 @@ describe('admin block and unblock', () => {
     expect(res.statusCode).toBe(200)
     expect(parse(res).member).toMatchObject({ googleSub: '111', status: 'blocked' })
     const [status, subBlock, emailBlock] = transactItems()
-    expect(status?.Update?.ConditionExpression).toBe('#s IN (:f0, :f1)')
+    expect(status?.Update?.ConditionExpression).toBe('#s IN (:f0)')
     expect(status?.Update?.ExpressionAttributeValues).toMatchObject({
       ':f0': 'active',
-      ':f1': 'deleted',
       ':to': 'blocked',
     })
     const both = { googleSub: '111', emailNorm: 'ab@gmail.com', reason: 'spam' }
@@ -264,6 +263,55 @@ describe('admin block and unblock', () => {
     expect(emailDelete?.Delete?.Key).toEqual({ pk: 'BLOCK#EMAIL#ab@gmail.com', sk: 'BLOCK' })
 
     send.mockRejectedValue(cancelled('ConditionalCheckFailed', 'None', 'None'))
+    const again = await call('POST', '/api/admin/members/111/unblock')
+    expect(outcome(again)).toEqual([409, 'not_blocked'])
+  })
+
+  it('blocks a deleted account without changing its status, so the purge still runs', async () => {
+    const { members, invites, send, call, transactItems } = setup()
+    const deleted = member({ status: 'deleted', deletedAt: NOW_ISO })
+    members.get.mockResolvedValue(deleted)
+    invites.listByInviter.mockResolvedValue({ invites: [invite('i1', 'open')] })
+    const res = await call('POST', '/api/admin/members/111/block')
+    expect(res.statusCode).toBe(200)
+    expect(parse(res).member).toEqual(deleted)
+    const [check, subBlock, emailBlock] = transactItems()
+    expect(check?.Update).toBeUndefined()
+    expect(check?.ConditionCheck).toEqual({
+      TableName: 'data',
+      Key: memberKey('111'),
+      ConditionExpression: '#s = :deleted',
+      ExpressionAttributeNames: { '#s': 'status' },
+      ExpressionAttributeValues: { ':deleted': 'deleted' },
+    })
+    expect(subBlock?.Put?.Item).toMatchObject({ pk: 'BLOCK#SUB#111' })
+    expect(emailBlock?.Put?.Item).toMatchObject({ pk: 'BLOCK#EMAIL#ab@gmail.com' })
+    expect(invites.close).toHaveBeenCalledWith('i1', NOW)
+
+    send.mockRejectedValue(cancelled('ConditionalCheckFailed', 'None', 'None'))
+    expect(outcome(await call('POST', '/api/admin/members/111/block'))).toEqual([409, 'conflict'])
+  })
+
+  it('unblocks a deleted account by removing the block records only', async () => {
+    const { members, send, call } = setup()
+    const deleted = member({ status: 'deleted', deletedAt: NOW_ISO })
+    members.get.mockResolvedValue(deleted)
+    const res = await call('POST', '/api/admin/members/111/unblock')
+    expect(res.statusCode).toBe(200)
+    expect(parse(res).member).toEqual(deleted)
+    expect(members.deleteBlock.mock.calls).toEqual([
+      ['sub', '111'],
+      ['email', 'ab@gmail.com'],
+    ])
+    expect(send).not.toHaveBeenCalled()
+    expect(members.setStatus).not.toHaveBeenCalled()
+
+    const bySub = await call('DELETE', '/api/admin/blocks/sub/111')
+    expect([bySub.statusCode, parse(bySub)]).toEqual([200, { ok: true }])
+    expect(members.deleteBlock).toHaveBeenCalledTimes(4)
+    expect(send).not.toHaveBeenCalled()
+
+    members.deleteBlock.mockResolvedValue(false)
     const again = await call('POST', '/api/admin/members/111/unblock')
     expect(outcome(again)).toEqual([409, 'not_blocked'])
   })
@@ -337,7 +385,7 @@ describe('admin blocks list', () => {
     expect(res.statusCode).toBe(200)
     const items = transactItems()
     expect(items).toHaveLength(3)
-    expect(items[0]?.Update?.Key).toEqual(memberKey('111'))
+    expect(items[0]?.ConditionCheck?.Key).toEqual(memberKey('111'))
     expect(items[1]?.Put?.Item).toMatchObject({ pk: 'BLOCK#SUB#111' })
     expect(items[2]?.Put?.Item).toMatchObject({ pk: 'BLOCK#EMAIL#ab@gmail.com' })
     expect(invites.close).toHaveBeenCalledWith('i1', NOW)

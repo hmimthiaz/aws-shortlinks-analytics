@@ -3,7 +3,7 @@ import { TransactWriteCommand } from '@aws-sdk/lib-dynamodb'
 import { z } from 'zod'
 import { normaliseEmail } from '../../src/shared/email.js'
 import { DAY_MS } from '../../src/shared/time.js'
-import { inviteIndexKey, memberIndexKey } from '../../src/shared/table-keys.js'
+import { inviteIndexKey, memberIndexKey, memberKey } from '../../src/shared/table-keys.js'
 import type { ApiDeps, ApiRequest, Routes } from './api.js'
 import type { DocSend } from './dynamo.js'
 import { errorResult, json, type Result } from './http.js'
@@ -101,25 +101,50 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
     } while (startKey)
   }
 
+  // A deleted account keeps its status so the purge still runs; the block records refuse it.
+  function stillDeleted(googleSub: string): TransactItem {
+    return {
+      ConditionCheck: {
+        TableName: tableName,
+        Key: memberKey(googleSub),
+        ConditionExpression: '#s = :deleted',
+        ExpressionAttributeNames: { '#s': 'status' },
+        ExpressionAttributeValues: { ':deleted': 'deleted' },
+      },
+    }
+  }
+
   async function blockMember(member: MemberItem, reason: string | undefined): Promise<Result> {
     const now = nowIso()
     const { googleSub, emailNorm } = member
+    const deleted = member.status === 'deleted'
     const fields = { googleSub, emailNorm, createdAt: now, ...(reason ? { reason } : {}) }
     try {
       await transact([
-        statusUpdate(tableName, googleSub, ['active', 'deleted'], 'blocked', now),
+        deleted
+          ? stillDeleted(googleSub)
+          : statusUpdate(tableName, googleSub, ['active'], 'blocked', now),
         blockPut(tableName, { kind: 'sub', ...fields }),
         blockPut(tableName, { kind: 'email', ...fields }),
       ])
     } catch (error) {
-      if (cancelledAtFirst(error)) return errorResult(409, 'already_blocked')
+      if (cancelledAtFirst(error)) {
+        return deleted ? errorResult(409, 'conflict') : errorResult(409, 'already_blocked')
+      }
       throw error
     }
     await closeOpenInvites(googleSub)
-    return json(200, { member: { ...member, status: 'blocked', blockedAt: now } })
+    return json(200, {
+      member: deleted ? member : { ...member, status: 'blocked', blockedAt: now },
+    })
   }
 
   async function unblockMember(member: MemberItem): Promise<MemberItem | undefined> {
+    if (member.status === 'deleted') {
+      const sub = await members.deleteBlock('sub', member.googleSub)
+      const email = await members.deleteBlock('email', member.emailNorm)
+      return sub || email ? member : undefined
+    }
     try {
       await transact([
         statusUpdate(tableName, member.googleSub, ['blocked'], 'active', nowIso()),
@@ -309,7 +334,7 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
     if (kind === 'sub' ? isSelf(value) : value === adminEmailNorm) return cannotTargetSelf()
     if (kind === 'sub') {
       const member = await members.get(value)
-      if (member?.status === 'blocked') {
+      if (member?.status === 'blocked' || member?.status === 'deleted') {
         const unblocked = await unblockMember(member)
         return unblocked ? json(200, { ok: true }) : errorResult(409, 'not_blocked')
       }

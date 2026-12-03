@@ -23,6 +23,7 @@ const settings: RuntimeSettings = {
 const NOW = Date.parse('2026-12-03T10:00:00.000Z')
 const DAY = 86_400_000
 const EXP = NOW + 3 * DAY
+const MEM = EXP + 90 * DAY
 
 const MEMBER_INPUT = {
   inviterSub: '111',
@@ -119,7 +120,8 @@ describe('invite store: member send', () => {
     })
     expect(items[1]!.Update).toMatchObject({
       Key: { pk: 'ADDR#digest1', sk: 'ADDR' },
-      UpdateExpression: 'SET liveInvite = :id, liveInviteUntil = :exp, #ttl = :ttl',
+      UpdateExpression:
+        'SET liveInvite = :id, liveInviteUntil = :exp, #ttl = :ttl, memoryUntil = :mem',
       ConditionExpression:
         '(attribute_not_exists(memoryUntil) OR memoryUntil <= :now) AND ' +
         '(attribute_not_exists(rejectedUntil) OR rejectedUntil <= :now) AND ' +
@@ -128,8 +130,9 @@ describe('invite store: member send', () => {
       ExpressionAttributeValues: {
         ':id': 'inv1',
         ':exp': EXP,
-        ':ttl': Math.ceil(EXP / 1000),
+        ':ttl': Math.ceil(MEM / 1000),
         ':now': NOW,
+        ':mem': MEM,
       },
     })
     expect(items[2]!.Put).toMatchObject({
@@ -237,6 +240,10 @@ describe('invite store: admin send', () => {
       ConditionExpression: 'attribute_not_exists(liveInvite) OR liveInviteUntil <= :now',
       ExpressionAttributeValues: { ':ttl': Math.ceil(memoryUntil / 1000), ':exp': EXP },
     })
+    expect(items[0]!.Update!.UpdateExpression).toBe(
+      'SET liveInvite = :id, liveInviteUntil = :exp, #ttl = :ttl',
+    )
+    expect(items[0]!.Update!.ExpressionAttributeValues).not.toHaveProperty(':mem')
     expect(items[1]!.Put!.Item).not.toHaveProperty('slot')
     expect(items[2]!.ConditionCheck!.Key).toEqual({ pk: 'BLOCK#EMAIL#b@x.test', sk: 'BLOCK' })
   })
@@ -399,7 +406,7 @@ describe('invite store: expire and withdraw', () => {
     expect(send).toHaveBeenCalledTimes(2)
   })
 
-  it('withdraws: deletes, frees the slot and releases without memory', async () => {
+  it('withdraws: deletes, frees the slot and releases the claim and its memory', async () => {
     const { send, store } = setup()
     send.mockResolvedValueOnce({ Item: { ...openInvite } })
     send.mockResolvedValueOnce({})
@@ -414,9 +421,23 @@ describe('invite store: expire and withdraw', () => {
     })
     expect(items[1]!.Update!.Key).toEqual({ pk: 'MEMBER#111', sk: 'SLOT#01' })
     const update = commands(send)[3] as UpdateCommand
-    expect(update.input.UpdateExpression).toBe('REMOVE liveInvite, liveInviteUntil')
+    expect(update.input.UpdateExpression).toBe('REMOVE liveInvite, liveInviteUntil, memoryUntil')
     expect(update.input.ExpressionAttributeNames).toBeUndefined()
     expect(update.input.ExpressionAttributeValues).toEqual({ ':id': 'inv1' })
+  })
+
+  it('withdraws an admin invite without touching memory it did not write', async () => {
+    const { send, store } = setup()
+    const adminInvite: InviteItem = { ...openInvite, inviterSub: 'admin-sub' }
+    delete (adminInvite as { slot?: string }).slot
+    send.mockResolvedValueOnce({ Item: { ...adminInvite } })
+    send.mockResolvedValueOnce({})
+    send.mockResolvedValueOnce({ Item: { liveInvite: 'inv1', memoryUntil: NOW + DAY } })
+    send.mockResolvedValueOnce({})
+    await store.withdraw('inv1')
+    expect(transactItems(commands(send)[1]!)).toHaveLength(1)
+    const update = commands(send)[3] as UpdateCommand
+    expect(update.input.UpdateExpression).toBe('REMOVE liveInvite, liveInviteUntil')
   })
 })
 
@@ -448,13 +469,13 @@ describe('invite store: accept', () => {
   delete (adminInvite as { slot?: string }).slot
   const joiner = { googleSub: '777', email: 'B@x.test', emailNorm: 'b@x.test' }
 
-  it('writes the seven items in order for a member invite', async () => {
+  it('writes the eight items in order for a member invite', async () => {
     const { send, store } = setup()
     send.mockResolvedValueOnce({})
     send.mockResolvedValueOnce({ Item: {} })
     expect(await store.accept(memberInvite, joiner, NOW, true)).toEqual({ ok: true })
     const items = transactItems(commands(send)[0]!)
-    expect(items).toHaveLength(7)
+    expect(items).toHaveLength(8)
     expect(items[0]!.Update).toMatchObject({
       Key: { pk: 'INVITE#inv1', sk: 'INVITE' },
       UpdateExpression: 'SET #st = :accepted, acceptedBy = :sub REMOVE email',
@@ -505,9 +526,15 @@ describe('invite store: accept', () => {
       ExpressionAttributeNames: { '#s': 'status' },
       ExpressionAttributeValues: { ':active': 'active' },
     })
+    expect(items[7]!.ConditionCheck).toEqual({
+      TableName: 'data',
+      Key: { pk: 'ADDR#digest1', sk: 'ADDR' },
+      ConditionExpression: 'attribute_not_exists(rejectedUntil) OR rejectedUntil <= :now',
+      ExpressionAttributeValues: { ':now': NOW },
+    })
   })
 
-  it('maps a member invite cancellation by role', async () => {
+  it('maps a member invite cancellation by role, a rejected address included', async () => {
     const expected: [number, string][] = [
       [0, 'invite_invalid'],
       [1, 'invite_invalid'],
@@ -515,10 +542,11 @@ describe('invite store: accept', () => {
       [3, 'invite_invalid'],
       [4, 'invite_invalid'],
       [6, 'invite_invalid'],
+      [7, 'invite_invalid'],
     ]
     for (const [index, reason] of expected) {
       const { send, store } = setup()
-      send.mockRejectedValueOnce(failedAt(index, 7))
+      send.mockRejectedValueOnce(failedAt(index, 8))
       expect(await store.accept(memberInvite, joiner, NOW, true)).toEqual({ ok: false, reason })
       expect(send).toHaveBeenCalledTimes(1)
     }
@@ -535,6 +563,7 @@ describe('invite store: accept', () => {
     expect(items).toHaveLength(5)
     expect(items[1]!.Put).toBeDefined()
     expect(items.some((item) => item.ConditionCheck?.Key?.sk === 'PROFILE')).toBe(false)
+    expect(items.some((item) => item.ConditionCheck?.Key?.sk === 'ADDR')).toBe(false)
   })
 
   it('rethrows a transaction conflict', async () => {

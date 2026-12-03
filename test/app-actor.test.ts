@@ -132,6 +132,13 @@ describe('createActorResolver', () => {
     expect((await resolve(CLAIMS))?.state).toBe('blocked')
   })
 
+  it('blocks a deleted member with a BLOCK#SUB item, so it cannot restore', async () => {
+    const block: BlockItem = { kind: 'sub', googleSub: '555', createdAt: CREATED }
+    const deleted = member({ status: 'deleted', deletedAt: CREATED })
+    const { resolve } = setup({ member: deleted, blocks: { 'sub:555': block } })
+    expect((await resolve(CLAIMS))?.state).toBe('blocked')
+  })
+
   it('blocks a stranger by verified email', async () => {
     const block: BlockItem = { kind: 'email', emailNorm: 'a@x.test', createdAt: CREATED }
     const { members, resolve } = setup({ blocks: { 'email:a@x.test': block } })
