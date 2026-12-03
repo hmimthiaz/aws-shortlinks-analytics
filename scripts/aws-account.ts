@@ -3,7 +3,7 @@ import { configPath } from '../config/load.js'
 
 export type GetAccount = (profile: string) => Promise<string | undefined>
 
-export const stsGetAccount: GetAccount = async (profile) => {
+const stsGetAccount: GetAccount = async (profile) => {
   const client = new STSClient({ region: 'us-east-1', ...(profile ? { profile } : {}) })
   const identity = await client.send(new GetCallerIdentityCommand({}))
   return identity.Account

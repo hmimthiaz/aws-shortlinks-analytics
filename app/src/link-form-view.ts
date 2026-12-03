@@ -62,7 +62,7 @@ export function renderNewLink(root: HTMLElement, me: Me, onSignedOut: () => void
         if (root.isConnected) location.hash = `#/links/${encodeURIComponent(linkOf(res.body).code)}`
         return
       }
-      alert.textContent = errorText(res.status, res.body)
+      alert.textContent = errorText(res.body)
     })()
   })
   root.append(
@@ -90,7 +90,7 @@ export async function renderEditLink(
   }
   root.append(h('h1', {}, code), h('p', {}, h('a', { href: '#/' }, 'Back to links')), alert)
   if (res.status !== 200) {
-    alert.textContent = errorText(res.status, res.body)
+    alert.textContent = errorText(res.body)
     return
   }
   let link = linkOf(res.body)
@@ -114,7 +114,7 @@ export async function renderEditLink(
       return
     }
     if (result.status !== 200) {
-      alert.textContent = errorText(result.status, result.body)
+      alert.textContent = errorText(result.body)
       return
     }
     after(linkOf(result.body))
@@ -133,7 +133,7 @@ export async function renderEditLink(
           return
         }
         if (result.status !== 200) {
-          alert.textContent = errorText(result.status, result.body)
+          alert.textContent = errorText(result.body)
           return
         }
         link = linkOf(result.body)

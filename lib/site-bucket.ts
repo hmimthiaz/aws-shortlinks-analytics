@@ -9,13 +9,7 @@ import { days } from '../src/mail/templates.js'
 
 export const SITE_DIR = fileURLToPath(new URL('../site', import.meta.url))
 
-export const TEXT_EXTENSIONS: ReadonlySet<string> = new Set([
-  '.html',
-  '.css',
-  '.svg',
-  '.txt',
-  '.js',
-])
+const TEXT_EXTENSIONS: ReadonlySet<string> = new Set(['.html', '.css', '.svg', '.txt', '.js'])
 
 const PARTIALS_DIR = 'partials'
 const ANALYTICS_POLICY_PARTIAL = 'partials/analytics-policy.html'

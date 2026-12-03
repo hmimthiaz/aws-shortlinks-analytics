@@ -22,8 +22,6 @@ export const FLAG_NAMES = [
   'purging',
 ] as const
 
-export type FlagName = (typeof FLAG_NAMES)[number]
-
 export type OwnerState = 'active' | 'blocked' | 'deleted' | 'unknown'
 
 export type LinkOutcome =

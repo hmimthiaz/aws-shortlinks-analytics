@@ -1,6 +1,6 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
-import { errorText } from './format.js'
+import { errorText, type InviteView } from './format.js'
 
 interface Member {
   googleSub: string
@@ -13,18 +13,9 @@ interface Member {
   extraInvites?: number
 }
 
-interface InviteItem {
-  inviteId: string
-  email?: string
-  state: string
-  sentAt: string
-  expiresAt: string
-  acceptedBy?: string
-}
-
 interface DetailBody {
   member: Member
-  invites: InviteItem[]
+  invites: InviteView[]
   nextCursor: string | null
 }
 
@@ -32,7 +23,7 @@ function memberLink(sub: string): HTMLElement {
   return h('a', { href: `#/admin/members/${encodeURIComponent(sub)}` }, sub)
 }
 
-function inviteRow(invite: InviteItem): HTMLElement {
+function inviteRow(invite: InviteView): HTMLElement {
   return h(
     'tr',
     {},
@@ -74,7 +65,7 @@ export async function renderAdminMember(
       return
     }
     if (res.status >= 400 || res.status === 0) {
-      alert.textContent = errorText(res.status, res.body)
+      alert.textContent = errorText(res.body)
       return
     }
     await reload()
@@ -153,7 +144,7 @@ export async function renderAdminMember(
       return
     }
     if (res.status !== 200) {
-      alert.textContent = errorText(res.status, res.body)
+      alert.textContent = errorText(res.body)
       return
     }
     const body = res.body as DetailBody

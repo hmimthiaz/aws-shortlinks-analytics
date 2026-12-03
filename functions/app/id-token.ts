@@ -2,6 +2,7 @@ import { CognitoJwtVerifier } from 'aws-jwt-verify'
 import { FetchError } from 'aws-jwt-verify/error'
 import type { Jwks, JwksCache } from 'aws-jwt-verify/jwk'
 import { z } from 'zod'
+import { errorName } from '../../src/shared/error-name.js'
 
 export interface IdClaims {
   sub: string
@@ -66,7 +67,7 @@ export function createIdTokenVerifier(
       }
     } catch (error) {
       if (error instanceof FetchError) throw error
-      console.warn('ID token rejected', { reason: error instanceof Error ? error.name : 'unknown' })
+      console.warn('ID token rejected', { reason: errorName(error) })
       return null
     }
   }

@@ -4,6 +4,7 @@ import { inviteEmailCap } from '../../src/mail/invite-email-cap.js'
 import { inviteMessage } from '../../src/mail/templates.js'
 import { addressDigest, type LoadAddressKey } from '../../src/shared/address-key.js'
 import { emailDomain, normaliseEmail } from '../../src/shared/email.js'
+import { errorName } from '../../src/shared/error-name.js'
 import type { Mailer } from '../../src/shared/mailer.js'
 import { inviteIndexKey } from '../../src/shared/table-keys.js'
 import type { Actor } from './actor.js'
@@ -14,7 +15,7 @@ import type { InviteItem, InviteStore } from './invite-store.js'
 
 export type InviteDeps = Pick<
   ApiDeps,
-  'settings' | 'domain' | 'now' | 'randomToken' | 'admin' | 'tableName' | 'send' | 'inviteCap'
+  'settings' | 'now' | 'randomToken' | 'admin' | 'tableName' | 'send' | 'inviteCap'
 > & {
   invites: InviteStore
   mailer: Mailer
@@ -172,7 +173,7 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
     try {
       await deps.mailer.send(message)
     } catch (error) {
-      console.error('Invite mail failed', { error })
+      console.error('Invite mail failed', { error: errorName(error) })
       await invites.withdraw(inviteId)
       await cap.refund(now)
       return errorResult(503, 'mail_failed', "Couldn't send the invite. Try again.")

@@ -57,7 +57,7 @@ export async function renderAdminMembers(
       return
     }
     if (res.status !== 200) {
-      alert.textContent = errorText(res.status, res.body)
+      alert.textContent = errorText(res.body)
       return
     }
     const body = res.body as ListBody

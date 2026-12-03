@@ -39,7 +39,7 @@ function requestForm(me: Me, reboot: () => void): HTMLElement {
         return
       }
       button.disabled = false
-      alert.textContent = errorText(res.status, res.body)
+      alert.textContent = errorText(res.body)
     })()
   })
   return form
@@ -58,7 +58,7 @@ function restoreButton(reboot: () => void): HTMLElement[] {
         return
       }
       button.disabled = false
-      alert.textContent = errorText(res.status, res.body)
+      alert.textContent = errorText(res.body)
     })()
   })
   return [button, alert]

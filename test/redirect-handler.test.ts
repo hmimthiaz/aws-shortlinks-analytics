@@ -294,7 +294,10 @@ describe('redirect handler', () => {
     expect(res.statusCode).toBe(503)
     expect(res.body).toBe('Temporarily unavailable')
     expect(res.headers?.['cache-control']).toBe('no-store')
-    expect(console.error).toHaveBeenCalledWith('Owner lookup failed', expect.anything())
+    expect(console.error).toHaveBeenCalledWith('Owner lookup failed', {
+      code: 'abc',
+      error: 'Error',
+    })
 
     await handle(event('GET', '/abc'))
     expect(getLink).toHaveBeenCalledTimes(1)

@@ -218,9 +218,31 @@ describe('errors', () => {
     const result = await handle(event('GET', '/api/links', { cookie: GOOD }))
     expect(result.statusCode).toBe(500)
     expect(body(result)).toEqual({ error: 'internal' })
-    expect(log).toHaveBeenCalledWith(
-      'App request failed',
-      expect.objectContaining({ method: 'GET', path: '/api/links' }),
-    )
+    expect(log).toHaveBeenCalledWith('App request failed', {
+      method: 'GET',
+      route: '/api/links',
+      error: 'Error',
+    })
+  })
+
+  it('logs a route template and the error name, never path values or the message', async () => {
+    const { deps, handle } = setup()
+    deps.api.mockRejectedValue(new Error('failed for a@x.test'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const paths = {
+      '/api/admin/blocks/email/a@x.test': '/api/admin/blocks/email/:value',
+      '/api/admin/members/123/block': '/api/admin/members/:value/block',
+      '/api/links/abc/stats': '/api/links/:value/stats',
+      '/api/a@x.test/unknown': '/api/:value/:value',
+    }
+    for (const [path, route] of Object.entries(paths)) {
+      await handle(event('DELETE', path, { cookie: GOOD, csrf: true }))
+      expect(log).toHaveBeenLastCalledWith('App request failed', {
+        method: 'DELETE',
+        route,
+        error: 'Error',
+      })
+    }
+    expect(JSON.stringify(log.mock.calls)).not.toContain('a@x.test')
   })
 })

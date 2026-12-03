@@ -1,5 +1,6 @@
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
 import { z } from 'zod'
+import { errorName } from '../shared/error-name.js'
 
 export type WebRiskResult = { ok: true; threats: string[] } | { ok: false }
 export interface WebRisk {
@@ -50,9 +51,7 @@ export function createWebRisk(deps: {
       console.error('Web Risk lookup failed', { status: response.status })
       return { ok: false }
     } catch (error) {
-      console.error('Web Risk lookup failed', {
-        error: error instanceof Error ? error.name : 'unknown',
-      })
+      console.error('Web Risk lookup failed', { error: errorName(error) })
       return { ok: false }
     }
   }

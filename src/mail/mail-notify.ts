@@ -1,13 +1,18 @@
-import type { Mailer } from '../shared/mailer.js'
+import { errorName } from '../shared/error-name.js'
+import { MailDisabledError, type Mailer } from '../shared/mailer.js'
 import type { Notify } from '../shared/notify.js'
 
 export function mailNotify(mailer: Mailer, to: string, domain: string): Notify {
   return async (subject, text) => {
-    console.log('Notify sent')
     try {
       await mailer.send({ to, subject: `[${domain}] ${subject}`, text, tags: { kind: 'alert' } })
+      console.log('Notify sent')
     } catch (error) {
-      console.error('Notify failed', error instanceof Error ? error.name : 'unknown')
+      if (error instanceof MailDisabledError) {
+        console.log('Notify skipped (emails off)')
+      } else {
+        console.error('Notify failed', errorName(error))
+      }
     }
   }
 }

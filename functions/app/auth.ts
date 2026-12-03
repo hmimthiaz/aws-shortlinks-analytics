@@ -24,9 +24,9 @@ import {
   type TokenClient,
 } from './oauth.js'
 
-export const ID_MAX_AGE = 3600
-export const REFRESH_MAX_AGE = 604800
-export const LOGIN_MAX_AGE = 600
+const ID_MAX_AGE = 3600
+const REFRESH_MAX_AGE = 604800
+const LOGIN_MAX_AGE = 600
 
 export interface AuthDeps {
   oauth: OAuthConfig

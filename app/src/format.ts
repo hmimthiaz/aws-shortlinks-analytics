@@ -1,3 +1,12 @@
+export interface InviteView {
+  inviteId: string
+  email?: string
+  state: string
+  sentAt: string
+  expiresAt: string
+  acceptedBy?: string
+}
+
 export function shortUrl(code: string, hostname: string): string {
   const labels = hostname.split('.')
   return `https://${labels.slice(1).join('.')}/${code}`
@@ -53,7 +62,7 @@ const MESSAGE_CODES = new Set([
   'owner_disabled',
 ])
 
-export function errorText(status: number, body: unknown): string {
+export function errorText(body: unknown): string {
   const fields = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {}
   const code = typeof fields.error === 'string' ? fields.error : ''
   const message = typeof fields.message === 'string' && fields.message ? fields.message : ''

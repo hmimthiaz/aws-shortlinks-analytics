@@ -10,6 +10,7 @@ import { linkKey } from '../../src/shared/link-item.js'
 import type { Notify } from '../../src/shared/notify.js'
 import type { RuntimeSettings } from '../../src/shared/settings.js'
 import { jobStateKey } from '../../src/shared/table-keys.js'
+import { DAY_MS } from '../../src/shared/time.js'
 import type { DocSend } from '../app/dynamo.js'
 import { addDays, localDate } from '../stats/day-window.js'
 
@@ -47,8 +48,6 @@ interface Counts {
   disabled: number
   skipped: number
 }
-
-const DAY_MS = 86_400_000
 
 function iso(ms: number): string {
   return new Date(ms).toISOString()

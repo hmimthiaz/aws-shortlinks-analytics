@@ -19,7 +19,7 @@ export interface MailIdentityProps {
   alerts: sns.ITopic
 }
 
-export function mailHost(config: DeployConfig): string {
+function mailHost(config: DeployConfig): string {
   return `${config.mailSubdomain}.${config.domain}`
 }
 

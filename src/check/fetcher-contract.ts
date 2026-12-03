@@ -11,7 +11,7 @@ export const fetcherInputSchema = z.strictObject({
 
 export type FetcherInput = z.infer<typeof fetcherInputSchema>
 
-export const REFUSAL_REASONS = ['hop_not_allowed', 'too_many_redirects', 'private_address'] as const
+const REFUSAL_REASONS = ['hop_not_allowed', 'too_many_redirects', 'private_address'] as const
 
 export const fetcherOutputSchema = z.strictObject({
   outcome: z.enum(['reached', 'unreachable', 'refused']),

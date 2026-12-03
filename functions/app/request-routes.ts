@@ -2,6 +2,7 @@ import { TransactionCanceledException } from '@aws-sdk/client-dynamodb'
 import { z } from 'zod'
 import { addressDigest, type LoadAddressKey } from '../../src/shared/address-key.js'
 import { welcomeMessage } from '../../src/mail/templates.js'
+import { errorName } from '../../src/shared/error-name.js'
 import { MailDisabledError, type Mailer } from '../../src/shared/mailer.js'
 import { DAY_MS } from '../../src/shared/time.js'
 import type { ApiDeps, ApiRequest, Routes } from './api.js'
@@ -9,7 +10,7 @@ import { errorResult, json, type Result } from './http.js'
 import { decodeIndexCursor, encodeIndexCursor } from './index-cursor.js'
 import type { RequestItem, RequestStore } from './request-store.js'
 
-export type RequestDeps = Pick<ApiDeps, 'settings' | 'domain' | 'now'> & {
+export type RequestDeps = Pick<ApiDeps, 'settings' | 'now'> & {
   requests: RequestStore
   mailer: Mailer
   loadAddressKey: LoadAddressKey
@@ -108,7 +109,9 @@ export function createRequestRoutes(deps: RequestDeps): Routes {
     try {
       await deps.mailer.send(welcomeMessage({ to: request.email }, settings))
     } catch (error) {
-      if (!(error instanceof MailDisabledError)) console.error('Approval mail failed', { error })
+      if (!(error instanceof MailDisabledError)) {
+        console.error('Approval mail failed', { error: errorName(error) })
+      }
     }
     return json(200, {
       member: {

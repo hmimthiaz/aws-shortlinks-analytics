@@ -13,12 +13,3 @@ export class MailDisabledError extends Error {
     super('Mail is disabled')
   }
 }
-
-export function disabledMailer(): Mailer {
-  return {
-    send(message) {
-      console.info('Mail skipped', { kind: message.tags?.kind })
-      return Promise.reject(new MailDisabledError())
-    },
-  }
-}

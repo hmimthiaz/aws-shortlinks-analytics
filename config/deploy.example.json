@@ -23,6 +23,7 @@
     "redirectReservedConcurrency": null,
     "monthlyBudgetUsd": 30,
     "wafRateLimitPer5Min": 2000,
+    "appWafRateLimitPer5Min": 300,
     "openInvitesPerMember": 5,
     "inviteExpiryDays": 3,
     "inviteMemoryDays": 90,

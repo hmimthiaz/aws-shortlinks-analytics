@@ -1,11 +1,5 @@
+import type { MailMessage } from '../shared/mailer.js'
 import type { RuntimeSettings } from '../shared/settings.js'
-
-export interface MailMessage {
-  to: string
-  subject: string
-  text: string
-  tags: Record<string, string>
-}
 
 export function days(n: number): string {
   return n === 1 ? '1 day' : `${n} days`
@@ -56,11 +50,10 @@ export function digestAlert(
   }
 }
 
-export function invitesOffAlert(
-  i: { memberEmail?: string; bounced: string },
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _s: RuntimeSettings,
-): { subject: string; text: string } {
+export function invitesOffAlert(i: { memberEmail?: string; bounced: string }): {
+  subject: string
+  text: string
+} {
   if (i.memberEmail === undefined) {
     return { subject: 'Admin invite bounced', text: `An invite to ${i.bounced} bounced.` }
   }

@@ -20,7 +20,7 @@ export type WriteCode = (item: DayTotals) => Promise<WriteOutcome>
 export type StampClicked = (code: string, date: string) => Promise<void>
 export type Send = (command: TransactWriteCommand | UpdateCommand) => Promise<unknown>
 
-export const RESULT_HEADER: readonly string[] = ['code', 'dim', 'key', 'n']
+const RESULT_HEADER: readonly string[] = ['code', 'dim', 'key', 'n']
 export const MAX_WRITE_ATTEMPTS = 5
 export const LIVE_LINK_CONDITION =
   'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(deletedAt) AND attribute_not_exists(purging)'
@@ -46,7 +46,7 @@ export interface WriteDeps {
   sleep: (ms: number) => Promise<void>
 }
 
-export function codeOf(item: DayTotals): string {
+function codeOf(item: DayTotals): string {
   return item.pk.slice('LINK#'.length)
 }
 

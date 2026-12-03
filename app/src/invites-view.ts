@@ -1,16 +1,7 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
-import { errorText, invitesSummary } from './format.js'
+import { errorText, invitesSummary, type InviteView } from './format.js'
 import type { Me } from './me.js'
-
-interface InviteView {
-  inviteId: string
-  email?: string
-  state: string
-  sentAt: string
-  expiresAt: string
-  acceptedBy?: string
-}
 
 interface InvitesBody {
   items: InviteView[]
@@ -87,7 +78,7 @@ export async function renderInvites(
           return
         }
         if (res.status !== 201) {
-          alert.textContent = errorText(res.status, res.body)
+          alert.textContent = errorText(res.body)
           return
         }
         email.value = ''
@@ -110,7 +101,7 @@ export async function renderInvites(
       return
     }
     if (res.status !== 200) {
-      alert.textContent = errorText(res.status, res.body)
+      alert.textContent = errorText(res.body)
       return
     }
     const body = res.body as InvitesBody

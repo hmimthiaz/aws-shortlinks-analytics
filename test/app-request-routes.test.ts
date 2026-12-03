@@ -8,7 +8,7 @@ import { encodeIndexCursor } from '../functions/app/index-cursor.js'
 import type { InviteStore } from '../functions/app/invite-store.js'
 import type { RequestItem, RequestStore } from '../functions/app/request-store.js'
 import { addressDigest } from '../src/shared/address-key.js'
-import { disabledMailer, MailDisabledError, type MailMessage } from '../src/shared/mailer.js'
+import { MailDisabledError, type MailMessage } from '../src/shared/mailer.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
 
 const NOW = Date.parse('2026-12-03T10:00:00.000Z')
@@ -322,10 +322,9 @@ describe('approve', () => {
   it('logs another mail error and still answers 200', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const { mailer, call } = setup()
-    mailer.send.mockRejectedValue(new Error('x'))
+    mailer.send.mockRejectedValue(new Error('failed for a@x.test'))
     expect((await call('POST', path, { actor: admin() })).statusCode).toBe(200)
-    expect(error).toHaveBeenCalledTimes(1)
-    expect(error.mock.calls[0]![0]).toBe('Approval mail failed')
+    expect(error).toHaveBeenCalledExactlyOnceWith('Approval mail failed', { error: 'Error' })
   })
 
   it('hides the route from a non-admin', async () => {
@@ -337,13 +336,6 @@ describe('approve', () => {
     const { call } = setup()
     const res = await call('POST', '/api/admin/requests/abc/approve', { actor: admin() })
     expect(res.statusCode).toBe(404)
-  })
-
-  it('uses the real disabled mailer without failing', async () => {
-    vi.spyOn(console, 'info').mockImplementation(() => undefined)
-    await expect(
-      disabledMailer().send({ to: 't', subject: 's', text: 'x' }),
-    ).rejects.toBeInstanceOf(MailDisabledError)
   })
 })
 

@@ -146,6 +146,7 @@ describe('loadConfig', () => {
       redirectReservedConcurrency: null,
       monthlyBudgetUsd: 30,
       wafRateLimitPer5Min: 2000,
+      appWafRateLimitPer5Min: 300,
       openInvitesPerMember: 5,
       inviteExpiryDays: 3,
       inviteMemoryDays: 90,
@@ -182,6 +183,8 @@ describe('loadConfig', () => {
   })
 
   it.each<[string, number, number]>([
+    ['wafRateLimitPer5Min', 10, 2_000_000_000],
+    ['appWafRateLimitPer5Min', 10, 2_000_000_000],
     ['openInvitesPerMember', 0, 50],
     ['inviteExpiryDays', 1, 30],
     ['inviteMemoryDays', 0, 365],

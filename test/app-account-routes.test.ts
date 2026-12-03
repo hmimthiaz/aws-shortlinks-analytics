@@ -9,7 +9,7 @@ import type { IdClaims } from '../functions/app/id-token.js'
 import type { InviteItem, InviteStore } from '../functions/app/invite-store.js'
 import type { MemberItem } from '../functions/app/member-store.js'
 import type { RequestStore } from '../functions/app/request-store.js'
-import { disabledMailer } from '../src/shared/mailer.js'
+import { disabledMailer } from './helpers/mailer.js'
 import { memberKey } from '../src/shared/table-keys.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
 

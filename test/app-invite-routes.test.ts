@@ -204,9 +204,10 @@ describe('invite routes', () => {
 
   it('withdraws the invite and refunds the cap when the mail fails', async () => {
     const { invites, mailer, inviteCap, call } = setup()
-    mailer.send.mockRejectedValueOnce(new Error('ses down'))
+    mailer.send.mockRejectedValueOnce(new Error('ses down for b@x.test'))
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const res = await call('POST', '/api/invites', post('b@x.test'))
+    expect(spy).toHaveBeenCalledWith('Invite mail failed', { error: 'Error' })
     spy.mockRestore()
     expect([res.statusCode, parse(res).error]).toEqual([503, 'mail_failed'])
     expect(invites.withdraw).toHaveBeenCalledOnce()

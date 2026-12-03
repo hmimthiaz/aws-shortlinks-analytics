@@ -16,9 +16,9 @@ import type { DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
 
 export const PAGE_ITEMS = 100
-export const PAGE_BYTES = 1_000_000
-export const SCAN_CALLS = 5
-export const CODE_ATTEMPTS = 5
+const PAGE_BYTES = 1_000_000
+const SCAN_CALLS = 5
+const CODE_ATTEMPTS = 5
 
 export type TableKey = { pk: string; sk: string }
 
@@ -98,7 +98,7 @@ const LOCK_CLAUSE =
 const COOLDOWN_CLAUSE =
   ' AND (attribute_not_exists(destinationEditedAt) OR destinationEditedAt <= :cutoff)'
 
-export function toView(item: Record<string, unknown>): LinkView {
+function toView(item: Record<string, unknown>): LinkView {
   const view = { ...item }
   delete view.pk
   delete view.sk

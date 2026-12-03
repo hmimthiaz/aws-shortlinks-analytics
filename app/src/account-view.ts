@@ -23,7 +23,7 @@ export function renderAccount(root: HTMLElement, me: Me, onSignedOut: () => void
         onSignedOut()
         return
       }
-      alert.textContent = errorText(res.status, res.body)
+      alert.textContent = errorText(res.body)
     })()
   })
   root.append(h('p', {}, remove))

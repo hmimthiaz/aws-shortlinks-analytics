@@ -1,7 +1,6 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
 import { errorText, linkStateLabel } from './format.js'
-import type { Me } from './me.js'
 
 interface LinkView {
   code: string
@@ -32,11 +31,7 @@ function row(link: LinkView): HTMLElement {
   )
 }
 
-export async function renderLinks(
-  root: HTMLElement,
-  me: Me,
-  onSignedOut: () => void,
-): Promise<void> {
+export async function renderLinks(root: HTMLElement, onSignedOut: () => void): Promise<void> {
   clear(root)
   const alert = h('p', { role: 'alert' })
   const tbody = h('tbody')
@@ -60,7 +55,7 @@ export async function renderLinks(
           return
         }
         if (res.status !== 200) {
-          alert.textContent = errorText(res.status, res.body)
+          alert.textContent = errorText(res.body)
           return
         }
         reset()
@@ -97,7 +92,7 @@ export async function renderLinks(
       return
     }
     if (res.status !== 200) {
-      alert.textContent = errorText(res.status, res.body)
+      alert.textContent = errorText(res.body)
       return
     }
     const body = res.body as ListBody

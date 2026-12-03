@@ -55,7 +55,7 @@ export async function renderBlocklist(root: HTMLElement, onSignedOut: () => void
       return undefined
     }
     if (res.status !== 200) {
-      alert.textContent = errorText(res.status, res.body)
+      alert.textContent = errorText(res.body)
       return undefined
     }
     return (res.body as { items: Entry[] }).items
@@ -76,7 +76,7 @@ export async function renderBlocklist(root: HTMLElement, onSignedOut: () => void
       return
     }
     if (res.status !== 200 && res.status !== 202) {
-      alert.textContent = errorText(res.status, res.body)
+      alert.textContent = errorText(res.body)
       return
     }
     done(res.status)
@@ -249,11 +249,11 @@ export async function renderBlocklist(root: HTMLElement, onSignedOut: () => void
         (res.body as { error?: string })?.error === 'confirm_private_suffix'
       ) {
         suffixRow.hidden = false
-        alert.textContent = errorText(res.status, res.body)
+        alert.textContent = errorText(res.body)
         return
       }
       if (res.status !== 200 && res.status !== 201) {
-        alert.textContent = errorText(res.status, res.body)
+        alert.textContent = errorText(res.body)
         return
       }
       const entry = (res.body as { entry: Entry }).entry

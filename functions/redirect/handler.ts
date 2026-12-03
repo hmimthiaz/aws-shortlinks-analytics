@@ -2,6 +2,7 @@ import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { DynamoDBDocumentClient, GetCommand } from '@aws-sdk/lib-dynamodb'
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda'
+import { errorName } from '../../src/shared/error-name.js'
 import { codeFromPath } from '../../src/shared/link-code.js'
 import { linkKey, type LinkItem } from '../../src/shared/link-item.js'
 import { linkOutcome, type OwnerState } from '../../src/shared/link-state.js'
@@ -161,7 +162,7 @@ export function createHandler(
       try {
         link = (await getLink(code)) ?? null
       } catch (error) {
-        console.error('Link lookup failed', { code, error })
+        console.error('Link lookup failed', { code, error: errorName(error) })
         return unavailable()
       }
       linkCache.set(code, link)
@@ -179,7 +180,7 @@ export function createHandler(
         try {
           owner = await getOwner(ownerId)
         } catch (error) {
-          console.error('Owner lookup failed', { code, error })
+          console.error('Owner lookup failed', { code, error: errorName(error) })
           return unavailable()
         }
         ownerCache.set(ownerId, owner)
@@ -198,7 +199,7 @@ function dynamoClient(): DynamoDBDocumentClient {
   return documentClient
 }
 
-export function dynamoGetLink(tableName: string): GetLink {
+function dynamoGetLink(tableName: string): GetLink {
   return async (code) => {
     const result = await dynamoClient().send(
       new GetCommand({ TableName: tableName, Key: linkKey(code), ConsistentRead: true }),
@@ -207,7 +208,7 @@ export function dynamoGetLink(tableName: string): GetLink {
   }
 }
 
-export function dynamoGetOwner(tableName: string): GetOwner {
+function dynamoGetOwner(tableName: string): GetOwner {
   return async (ownerId) => {
     const result = await dynamoClient().send(
       new GetCommand({
@@ -245,7 +246,7 @@ export function s3GetPage(
       pages.set(name, body)
       return body
     } catch (error) {
-      console.error('Page read failed', { name, error })
+      console.error('Page read failed', { name, error: errorName(error) })
       const text = FALLBACK_TEXT[name]
       return `<!doctype html><title>${text}</title><p>${text}</p>`
     }

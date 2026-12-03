@@ -4,8 +4,8 @@ import { topWithOther } from '../stats/fold.js'
 import { dayTotalsKey, OTHER_KEY, type DayTotals } from '../../src/shared/day-totals.js'
 import type { DocSend } from './dynamo.js'
 
-export const DEFAULT_RANGE_DAYS = 30
-export const MAX_RANGE_DAYS = 400
+const DEFAULT_RANGE_DAYS = 30
+const MAX_RANGE_DAYS = 400
 
 export type RangeResult = { ok: true; from: string; to: string } | { ok: false; message: string }
 

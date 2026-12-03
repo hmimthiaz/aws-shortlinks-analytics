@@ -73,6 +73,21 @@ describe('EdgeStack', () => {
     expect(JSON.stringify(acls.AdminAcl)).not.toContain('ScopeDownStatement')
   })
 
+  it('takes the app rate limit from config', () => {
+    const custom = new EdgeStack(testApp(), 'CustomEdge', {
+      config: { ...config, limits: { ...config.limits, appWafRateLimitPer5Min: 500 } },
+      env: { account: '111111111111', region: 'us-east-1' },
+    })
+    Template.fromStack(custom).hasResourceProperties('AWS::WAFv2::WebACL', {
+      Name: 'shortlinks-example-com-admin-acl',
+      Rules: [
+        Match.objectLike({
+          Statement: { RateBasedStatement: Match.objectLike({ Limit: 500 }) },
+        }),
+      ],
+    })
+  })
+
   it('uses no WAF rule groups', () => {
     const groups = template.findResources('AWS::WAFv2::RuleGroup') as Record<string, unknown>
     expect(Object.keys(groups)).toHaveLength(0)

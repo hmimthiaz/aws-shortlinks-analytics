@@ -3,7 +3,7 @@ import { DeleteCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DocSend } from '../functions/app/dynamo.js'
 import { dynamoQuota, type Reservation } from '../src/check/quota.js'
-import { logNotify, type Notify } from '../src/shared/notify.js'
+import type { Notify } from '../src/shared/notify.js'
 
 const TABLE = 'Data'
 const NOW = Date.UTC(2026, 11, 3, 6)
@@ -238,13 +238,5 @@ describe('dynamoQuota leases', () => {
   it('ignores a release conflict', async () => {
     const { quota } = setup(['conflict'])
     await expect(quota.releaseLease('111', 'token-1')).resolves.toBeUndefined()
-  })
-})
-
-describe('logNotify', () => {
-  it('resolves and logs the subject', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
-    await expect(logNotify('Subject', 'Body')).resolves.toBeUndefined()
-    expect(log).toHaveBeenCalledWith('Notify', { subject: 'Subject', text: 'Body' })
   })
 })

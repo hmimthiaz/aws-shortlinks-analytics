@@ -4,6 +4,7 @@ import { liveLinkChecker } from '../../src/check/live-checker.js'
 import { mailNotify } from '../../src/mail/mail-notify.js'
 import { liveSesSend, sesMailer } from '../../src/mail/ses-mailer.js'
 import { createAddressKeyLoader } from '../../src/shared/address-key.js'
+import { errorName } from '../../src/shared/error-name.js'
 import { parseSettings } from '../../src/shared/settings.js'
 import { memberBlocker } from './account-routes.js'
 import { createActorResolver, type ResolveActor } from './actor.js'
@@ -39,6 +40,43 @@ export interface AppDeps {
 type Handler = (event: APIGatewayProxyEventV2) => Promise<Result>
 
 const AUTH_PREFIX = '/api/auth/'
+
+// Fixed words of the app's routes; any other path segment can carry a person's data.
+const ROUTE_WORDS = new Set([
+  'api',
+  'auth',
+  'login',
+  'callback',
+  'refresh',
+  'logout',
+  'me',
+  'account',
+  'restore',
+  'links',
+  'stats',
+  'invites',
+  'accept',
+  'requests',
+  'admin',
+  'members',
+  'block',
+  'unblock',
+  'blocks',
+  'email',
+  'sub',
+  'approve',
+  'reject',
+  'blocklist',
+  'confirm',
+  'reenable',
+])
+
+function routeTemplate(path: string): string {
+  return path
+    .split('/')
+    .map((segment) => (segment === '' || ROUTE_WORDS.has(segment) ? segment : ':value'))
+    .join('/')
+}
 
 function authRoute(
   auth: AuthRoutes,
@@ -85,7 +123,11 @@ export function createHandler(deps: AppDeps): Handler {
     try {
       return await dispatch(event, method, path)
     } catch (error) {
-      console.error('App request failed', { method, path, error })
+      console.error('App request failed', {
+        method,
+        route: routeTemplate(path),
+        error: errorName(error),
+      })
       return errorResult(500, 'internal')
     }
   }

@@ -11,7 +11,6 @@ import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { siteHosts, siteNames } from './naming.js'
 
 const WAF_BLOCKED_THRESHOLD = 1000
-const APP_RATE_LIMIT_PER_5_MIN = 300
 
 export interface EdgeStackProps extends cdk.StackProps {
   config: DeployConfig
@@ -97,7 +96,7 @@ export class EdgeStack extends cdk.Stack {
           action: { block: {} },
           statement: {
             rateBasedStatement: {
-              limit: APP_RATE_LIMIT_PER_5_MIN,
+              limit: config.limits.appWafRateLimitPer5Min,
               aggregateKeyType: 'IP',
               evaluationWindowSec: 300,
             },

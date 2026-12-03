@@ -9,7 +9,7 @@ import { linkKey } from '../src/shared/link-item.js'
 import { linkIndexKey } from '../src/shared/table-keys.js'
 import type { InviteStore } from '../functions/app/invite-store.js'
 import type { RequestStore } from '../functions/app/request-store.js'
-import { disabledMailer } from '../src/shared/mailer.js'
+import { disabledMailer } from './helpers/mailer.js'
 import { settingsFromConfig, type RuntimeSettings } from '../src/shared/settings.js'
 
 const claims: IdClaims = {

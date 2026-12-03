@@ -9,6 +9,7 @@ import { DeleteCommand, GetCommand, PutCommand, ScanCommand } from '@aws-sdk/lib
 import type { Limits } from '../../config/schema.js'
 import { addressDigest, type LoadAddressKey } from '../../src/shared/address-key.js'
 import { normaliseEmail } from '../../src/shared/email.js'
+import { errorName } from '../../src/shared/error-name.js'
 import {
   addrKey,
   BLOCKLIST_PK,
@@ -197,7 +198,10 @@ async function deleteStrangers(
       users.delete(sub)
       deleted += 1
     } catch (error) {
-      console.error('Cleanup item failed', { pk: memberPartition(sub), error })
+      console.error('Cleanup item failed', {
+        pk: memberPartition(sub),
+        error: errorName(error),
+      })
     }
   }
   return { deleted, finished: true }
@@ -309,7 +313,7 @@ async function tablePass(
       try {
         await handleItem(deps, item, users, now)
       } catch (error) {
-        console.error('Cleanup item failed', { pk: item.pk, error })
+        console.error('Cleanup item failed', { pk: item.pk, error: errorName(error) })
       }
     }
     processed += page.Items?.length ?? 0

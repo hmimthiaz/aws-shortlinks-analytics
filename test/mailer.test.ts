@@ -1,20 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { disabledMailer, MailDisabledError } from '../src/shared/mailer.js'
-
-afterEach(() => vi.restoreAllMocks())
+import { describe, expect, it } from 'vitest'
+import { MailDisabledError } from '../src/shared/mailer.js'
+import { disabledMailer } from './helpers/mailer.js'
 
 describe('disabledMailer', () => {
-  it('rejects with MailDisabledError and logs only the kind', async () => {
-    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+  it('rejects with MailDisabledError', async () => {
     await expect(
-      disabledMailer().send({
-        to: 'a@x.test',
-        subject: 's',
-        text: 't',
-        tags: { kind: 'invite' },
-      }),
+      disabledMailer().send({ to: 'a@x.test', subject: 's', text: 't' }),
     ).rejects.toBeInstanceOf(MailDisabledError)
-    expect(info).toHaveBeenCalledWith('Mail skipped', { kind: 'invite' })
-    expect(JSON.stringify(info.mock.calls)).not.toContain('a@x.test')
   })
 })

@@ -60,7 +60,7 @@ export async function renderStats(
     }
     clear(results)
     if (res.status !== 200) {
-      alert.textContent = errorText(res.status, res.body)
+      alert.textContent = errorText(res.body)
       return
     }
     const body = res.body as StatsBody

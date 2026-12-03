@@ -17,26 +17,24 @@ describe('shortUrl', () => {
 
 describe('errorText', () => {
   it('maps error codes', () => {
-    expect(errorText(409, { error: 'code_taken' })).toBe(
-      'That code is taken (codes are never reused).',
-    )
+    expect(errorText({ error: 'code_taken' })).toBe('That code is taken (codes are never reused).')
     expect(
-      errorText(400, {
+      errorText({
         error: 'invalid_destination',
         message: 'Destination must be an http(s) URL.',
       }),
     ).toBe('Destination must be an http(s) URL.')
-    expect(errorText(503, { error: 'unavailable' })).toBe(
+    expect(errorText({ error: 'unavailable' })).toBe(
       'Temporarily unavailable. Try again in a minute.',
     )
-    expect(errorText(400, { error: 'invalid_cursor' })).toBe('The list changed. Reload the page.')
-    expect(errorText(400, { error: 'invalid_range' })).toBe('Check the form.')
-    expect(errorText(500, undefined)).toBe('Something went wrong.')
+    expect(errorText({ error: 'invalid_cursor' })).toBe('The list changed. Reload the page.')
+    expect(errorText({ error: 'invalid_range' })).toBe('Check the form.')
+    expect(errorText(undefined)).toBe('Something went wrong.')
   })
 
   it('shows the server message for a link its owner switched off', () => {
     expect(
-      errorText(409, { error: 'owner_disabled', message: 'The owner switched this link off.' }),
+      errorText({ error: 'owner_disabled', message: 'The owner switched this link off.' }),
     ).toBe('The owner switched this link off.')
   })
 })
@@ -61,11 +59,11 @@ describe('errorText for link safety', () => {
       'entry_exists',
       'preview_pending',
     ]) {
-      expect(
-        errorText(400, { error, message: 'Google Web Risk lists this address as unsafe.' }),
-      ).toBe('Google Web Risk lists this address as unsafe.')
+      expect(errorText({ error, message: 'Google Web Risk lists this address as unsafe.' })).toBe(
+        'Google Web Risk lists this address as unsafe.',
+      )
     }
-    expect(errorText(400, { error: 'link_refused' })).toBe('Something went wrong.')
+    expect(errorText({ error: 'link_refused' })).toBe('Something went wrong.')
   })
 })
 
@@ -103,9 +101,9 @@ describe('invitesSummary', () => {
 describe('errorText messages', () => {
   it('shows server messages for edit_cooldown and cannot_invite', () => {
     const cooldown = 'You can change this destination again after 2026-12-04T10:00:00.000Z.'
-    expect(errorText(429, { error: 'edit_cooldown', message: cooldown })).toBe(cooldown)
-    expect(
-      errorText(409, { error: 'cannot_invite', message: "We can't invite this address." }),
-    ).toBe("We can't invite this address.")
+    expect(errorText({ error: 'edit_cooldown', message: cooldown })).toBe(cooldown)
+    expect(errorText({ error: 'cannot_invite', message: "We can't invite this address." })).toBe(
+      "We can't invite this address.",
+    )
   })
 })

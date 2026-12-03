@@ -25,6 +25,7 @@ export const limitsSchema = z
     redirectReservedConcurrency: z.int().min(1).nullable().default(null),
     monthlyBudgetUsd: z.number().positive().default(30),
     wafRateLimitPer5Min: z.int().min(10).max(2_000_000_000).default(2000),
+    appWafRateLimitPer5Min: z.int().min(10).max(2_000_000_000).default(300),
     openInvitesPerMember: ranged(0, 50, 5),
     inviteExpiryDays: ranged(1, 30, 3),
     inviteMemoryDays: ranged(0, 365, 90),

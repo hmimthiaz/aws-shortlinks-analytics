@@ -7,9 +7,12 @@ afterEach(() => {
 })
 
 describe('mailNotify', () => {
-  it('logs and emails the admin', async () => {
-    vi.spyOn(console, 'log').mockImplementation(() => undefined)
-    const send = vi.fn().mockResolvedValue(undefined)
+  it('emails the admin and logs only after the send', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const send = vi.fn(() => {
+      expect(log).not.toHaveBeenCalled()
+      return Promise.resolve()
+    })
     await mailNotify({ send }, 'ops@example.com', 'example.com')('Daily limit', 't')
     expect(send).toHaveBeenCalledWith({
       to: 'ops@example.com',
@@ -17,17 +20,28 @@ describe('mailNotify', () => {
       text: 't',
       tags: { kind: 'alert' },
     })
-    expect(console.log).toHaveBeenCalledWith('Notify sent')
-    expect(console.log).not.toHaveBeenCalledWith(expect.anything(), expect.anything())
+    expect(log).toHaveBeenCalledExactlyOnceWith('Notify sent')
   })
 
-  it.each([new MailDisabledError(), new Error('x')])('never throws on %s', async (error) => {
-    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+  it('logs a skip, not a send, when emails are off', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const send = vi.fn().mockRejectedValue(error)
+    const send = vi.fn().mockRejectedValue(new MailDisabledError())
     await expect(
       mailNotify({ send }, 'ops@example.com', 'example.com')('s', 't'),
     ).resolves.toBeUndefined()
-    expect(logged).toHaveBeenCalledWith('Notify failed', error.name)
+    expect(log).toHaveBeenCalledExactlyOnceWith('Notify skipped (emails off)')
+    expect(logged).not.toHaveBeenCalled()
+  })
+
+  it('logs only the error name when the send fails and never throws', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const send = vi.fn().mockRejectedValue(new Error('failed for ops@example.com'))
+    await expect(
+      mailNotify({ send }, 'ops@example.com', 'example.com')('s', 't'),
+    ).resolves.toBeUndefined()
+    expect(logged).toHaveBeenCalledExactlyOnceWith('Notify failed', 'Error')
+    expect(log).not.toHaveBeenCalled()
   })
 })

@@ -2,8 +2,6 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { buildSync } from 'esbuild'
 
-export const APP_DIR = fileURLToPath(new URL('../app', import.meta.url))
-
 export function buildAppPages(domain: string): Map<string, string> {
   const result = buildSync({
     entryPoints: [fileURLToPath(new URL('../app/src/main.ts', import.meta.url))],

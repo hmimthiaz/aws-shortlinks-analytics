@@ -25,7 +25,7 @@ import type { DocSend } from '../app/dynamo.js'
 import { MAX_WRITE_ATTEMPTS } from '../stats/write-totals.js'
 import type { CognitoSend, Purger } from './cleanup.js'
 
-export const BATCH_SIZE = 25
+const BATCH_SIZE = 25
 
 const TOMBSTONE_REMOVE = [
   'destination',

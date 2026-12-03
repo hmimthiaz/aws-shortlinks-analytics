@@ -53,12 +53,12 @@ async function render(view: HTMLElement, root: HTMLElement, me: Me): Promise<voi
   }
   const route = parseRoute(location.hash)
   if (route.name.startsWith('admin') && !me.isAdmin) {
-    await renderLinks(view, me, onSignedOut)
+    await renderLinks(view, onSignedOut)
     return
   }
   switch (route.name) {
     case 'list':
-      await renderLinks(view, me, onSignedOut)
+      await renderLinks(view, onSignedOut)
       break
     case 'new':
       await renderNewLink(view, me, onSignedOut)
@@ -164,7 +164,7 @@ async function acceptInvite(
     const message = field(res.body, 'message')
     return { reboot: false, notice: typeof message === 'string' ? message : 'Invalid invite.' }
   }
-  return { reboot: false, notice: errorText(res.status, res.body), keep: true }
+  return { reboot: false, notice: errorText(res.body), keep: true }
 }
 
 async function boot(root: HTMLElement): Promise<void> {

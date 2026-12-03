@@ -331,7 +331,7 @@ describe('table pass', () => {
     await runCleanup(t.deps, NOW, PLENTY)
     expect(error).toHaveBeenCalledWith('Cleanup item failed', {
       pk: 'INVITE#i1',
-      error: expect.any(Error) as unknown,
+      error: 'Error',
     })
     expect(t.expire).toHaveBeenCalledWith('i2', NOW)
   })

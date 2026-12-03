@@ -5,11 +5,11 @@ import {
   dayBounds,
   dayWindow,
   dtHour,
-  HOUR_MS,
   isCalendarDate,
   localDate,
   runDates,
 } from '../functions/stats/day-window.js'
+import { HOUR_MS } from '../src/shared/time.js'
 
 describe('dayBounds', () => {
   it('returns a 24 h day in a zone without DST', () => {

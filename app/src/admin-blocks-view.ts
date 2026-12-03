@@ -46,7 +46,7 @@ export async function renderAdminBlocks(root: HTMLElement, onSignedOut: () => vo
           return
         }
         if (res.status >= 400 || res.status === 0) {
-          alert.textContent = errorText(res.status, res.body)
+          alert.textContent = errorText(res.body)
           return
         }
         reset()
@@ -80,7 +80,7 @@ export async function renderAdminBlocks(root: HTMLElement, onSignedOut: () => vo
       return
     }
     if (res.status !== 200) {
-      alert.textContent = errorText(res.status, res.body)
+      alert.textContent = errorText(res.body)
       return
     }
     const body = res.body as ListBody
@@ -123,7 +123,7 @@ export async function renderAdminBlocks(root: HTMLElement, onSignedOut: () => vo
         return
       }
       if (res.status !== 201) {
-        alert.textContent = errorText(res.status, res.body)
+        alert.textContent = errorText(res.body)
         return
       }
       value.value = ''
