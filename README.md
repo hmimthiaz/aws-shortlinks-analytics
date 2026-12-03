@@ -388,6 +388,7 @@ A deployment made before members, link safety and mail existed upgrades in this 
 
    Run `pnpm run migrate:phase6` again: it must print `updates 0` and `stats rows 0`. If the apply run printed conflicts (a link changed while it ran), run the apply again; every write checks the item is unchanged, so re-running is always safe. The script refuses to run once anyone besides you is a member, so run it before anyone joins.
 6. Set up mail (see "Email (SES)"), then follow "Before inviting anyone". `emailsEnabled` and `invitesEnabled` are switched on last.
+7. Mark the addresses of members who joined before invites to members were refused (also needed after `migrate:phase6`, which creates your member record without it). After deploying, run `pnpm run backfill:member-addr`: a dry run that checks the AWS account, reads every member and prints how many it would mark. Then run `pnpm run backfill:member-addr --apply`. Each member is marked in one transaction, so re-running is always safe; run it again until it prints `to mark 0` on the dry run and no conflicts.
 
 ### Before inviting anyone
 

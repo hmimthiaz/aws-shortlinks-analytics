@@ -24,6 +24,7 @@
     "diff": "tsx scripts/cdk.ts diff",
     "bootstrap": "tsx scripts/cdk.ts bootstrap",
     "migrate:phase6": "tsx scripts/migrate-phase6.ts",
+    "backfill:member-addr": "tsx scripts/backfill-member-addr.ts",
     "gate": "pnpm typecheck && pnpm lint && pnpm knip && pnpm test && pnpm synth"
   },
   "dependencies": {
