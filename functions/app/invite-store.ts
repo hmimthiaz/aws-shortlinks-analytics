@@ -29,7 +29,7 @@ import { PAGE_ITEMS } from './link-store.js'
 import { memberPut, type MemberItem, type TransactItem } from './member-store.js'
 import type { AddrItem } from './request-store.js'
 
-export type InviteState = 'open' | 'accepted' | 'cancelled' | 'expired'
+type InviteState = 'open' | 'accepted' | 'cancelled' | 'expired'
 export interface InviteItem {
   inviteId: string
   inviterSub: string
@@ -47,10 +47,10 @@ export interface InviteItem {
 export type SendResult =
   | { ok: true; invite: InviteItem }
   | { ok: false; reason: 'no_slot' | 'address_refused' | 'blocked' | 'inviter_not_allowed' }
-export type CancelResult = { ok: true } | { ok: false; reason: 'not_found' | 'not_open' }
-export type AcceptResult = { ok: true } | { ok: false; reason: 'invite_invalid' | 'already_member' }
-export type AcceptMember = Pick<MemberItem, 'googleSub' | 'email' | 'emailNorm'>
-export interface SendInput {
+type CancelResult = { ok: true } | { ok: false; reason: 'not_found' | 'not_open' }
+type AcceptResult = { ok: true } | { ok: false; reason: 'invite_invalid' | 'already_member' }
+type AcceptMember = Pick<MemberItem, 'googleSub' | 'email' | 'emailNorm'>
+interface SendInput {
   inviterSub: string
   isAdmin: boolean
   slots: number

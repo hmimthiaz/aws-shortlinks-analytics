@@ -135,7 +135,7 @@ function markPurging(deps: PurgeDeps, code: string, now: number, seenDeletedAt?:
   })
 }
 
-export async function purgeLink(
+async function purgeLink(
   deps: PurgeDeps,
   code: string,
   now: number,
@@ -215,7 +215,7 @@ async function deletePartition(
   await deps.send(new DeleteCommand({ TableName: deps.table, Key: requestKey(googleSub) }))
 }
 
-export async function purgeAccount(
+async function purgeAccount(
   deps: PurgeDeps,
   googleSub: string,
   usernames: string[],

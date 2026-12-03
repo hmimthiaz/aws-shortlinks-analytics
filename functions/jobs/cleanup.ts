@@ -26,7 +26,7 @@ import type { MemberStore } from '../app/member-store.js'
 export const STOP_MARGIN_MS = 60_000
 
 export type CognitoCommand = ListUsersCommand | AdminDeleteUserCommand
-export interface CognitoOutput {
+interface CognitoOutput {
   Users?: UserType[]
   PaginationToken?: string
 }

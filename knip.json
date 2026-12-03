@@ -1,0 +1,20 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "functions/*/handler.ts",
+    "functions/stats/plan.ts",
+    "functions/stats/write-totals.ts",
+    "app/src/main.ts",
+    "test/**/*.test.ts"
+  ],
+  "project": [
+    "bin/**/*.ts",
+    "lib/**/*.ts",
+    "functions/**/*.ts",
+    "src/**/*.ts",
+    "app/src/**/*.ts",
+    "config/**/*.ts",
+    "scripts/**/*.ts",
+    "test/**/*.ts"
+  ]
+}

@@ -1,6 +1,6 @@
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda'
 
-export type JobInput = { mode: 'preview' | 'sweep' | 'reenable'; entryId: string }
+type JobInput = { mode: 'preview' | 'sweep' | 'reenable'; entryId: string }
 export type StartJob = (input: JobInput) => Promise<void>
 
 type Send = (command: InvokeCommand) => Promise<{ StatusCode?: number }>

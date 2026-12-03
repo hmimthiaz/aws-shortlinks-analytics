@@ -28,7 +28,7 @@ export function inviteSlots(settings: InviteSettings, actor: Actor): number {
   return settings.limits.openInvitesPerMember + (actor.member?.extraInvites ?? 0)
 }
 
-export function invitesOff(settings: InviteSettings, actor: Actor): boolean {
+function invitesOff(settings: InviteSettings, actor: Actor): boolean {
   return actor.member?.invitesOff !== undefined || inviteSlots(settings, actor) === 0
 }
 

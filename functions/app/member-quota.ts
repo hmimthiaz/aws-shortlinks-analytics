@@ -6,7 +6,7 @@ import type { DocSend } from './dynamo.js'
 
 const TTL_SECONDS = 3 * 86_400
 
-export type LinkReservation = { ok: true; date: string } | { ok: false }
+type LinkReservation = { ok: true; date: string } | { ok: false }
 
 export interface MemberQuota {
   reserveLink(sub: string, now: number): Promise<LinkReservation>

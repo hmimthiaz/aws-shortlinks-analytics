@@ -18,12 +18,13 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
+    "knip": "knip",
     "synth": "SHORTLINKS_CONFIG=test/fixtures/deploy.json cdk synth --quiet",
     "deploy": "tsx scripts/cdk.ts deploy --all",
     "diff": "tsx scripts/cdk.ts diff",
     "bootstrap": "tsx scripts/cdk.ts bootstrap",
     "migrate:phase6": "tsx scripts/migrate-phase6.ts",
-    "gate": "pnpm typecheck && pnpm lint && pnpm test && pnpm synth"
+    "gate": "pnpm typecheck && pnpm lint && pnpm knip && pnpm test && pnpm synth"
   },
   "dependencies": {
     "@aws-sdk/client-athena": "^3.1182.0",
@@ -50,6 +51,7 @@
     "cdk-nag": "^3.1.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
+    "knip": "^6.50.0",
     "prettier": "^3.10.1",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",

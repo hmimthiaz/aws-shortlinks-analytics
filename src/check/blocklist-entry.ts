@@ -13,7 +13,7 @@ export interface EntryInput {
   confirmPrivateSuffix?: boolean
 }
 
-export type EntryError = 'invalid_entry' | 'public_suffix' | 'own_domain' | 'confirm_private_suffix'
+type EntryError = 'invalid_entry' | 'public_suffix' | 'own_domain' | 'confirm_private_suffix'
 
 export type EntryRule =
   | { ok: true; kind: EntryKind; value: string; privateSuffix: boolean }
