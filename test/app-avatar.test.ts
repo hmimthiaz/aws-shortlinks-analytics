@@ -24,6 +24,10 @@ class FakeNode {
   get textContent(): string {
     return this.own + this.children.map((c) => c.textContent).join('')
   }
+  replaceChildren(...nodes: FakeNode[]): void {
+    this.own = ''
+    this.children = [...nodes]
+  }
   set textContent(value: string) {
     this.own = value
     this.children = []
@@ -49,26 +53,38 @@ const render = (person: Parameters<typeof avatar>[0]) => avatar(person, 'sm') as
 describe('avatar', () => {
   it('loads the picture from Google without sending a referrer', () => {
     const box = render({ email: 'a@x.test', name: 'Ann Lee', picture: PICTURE })
-    const img = box.children[0]
+    const inner = box.children[0]
+    const img = inner?.children[0]
     expect(img?.tag).toBe('img')
     expect(img?.attrs).toMatchObject({ src: PICTURE, alt: '', referrerpolicy: 'no-referrer' })
-    expect(box.attrs).toMatchObject({ class: 'avatar avatar-sm', 'aria-hidden': 'true' })
+    expect(box.attrs).toMatchObject({ class: 'avatar', 'aria-hidden': 'true' })
+    expect(inner?.attrs.class).toBe('w-8 rounded-full')
   })
 
   it('falls back to initials when the picture fails to load', () => {
     const box = render({ email: 'a@x.test', name: 'Ann Lee', picture: PICTURE })
-    box.children[0]?.fire('error')
-    expect(box.children).toHaveLength(0)
+    box.children[0]?.children[0]?.fire('error')
+    expect(box.attrs.class).toBe('avatar avatar-placeholder')
+    expect(box.children[0]?.attrs.class).toBe('w-8 rounded-full bg-neutral text-neutral-content')
     expect(box.textContent).toBe('AL')
   })
 
   it('shows initials when there is no picture', () => {
-    expect(render({ email: 'a@x.test', name: 'Ann Lee' }).textContent).toBe('AL')
+    const box = render({ email: 'a@x.test', name: 'Ann Lee' })
+    expect(box.attrs.class).toBe('avatar avatar-placeholder')
+    expect(box.children[0]?.children[0]?.attrs.class).toBe('text-xs')
+    expect(box.textContent).toBe('AL')
+  })
+
+  it('uses the larger box and text for md', () => {
+    const box = avatar({ email: 'a@x.test', name: 'Ann Lee' }, 'md') as unknown as FakeNode
+    expect(box.children[0]?.attrs.class).toContain('w-12')
+    expect(box.children[0]?.children[0]?.attrs.class).toBe('text-base')
   })
 
   it('renders a name with markup as text', () => {
     const box = render({ email: 'a@x.test', name: '<b>x</b>' })
-    expect(box.children).toHaveLength(0)
+    expect(box.children[0]?.children[0]?.tag).toBe('span')
     expect(box.textContent).toBe('<')
   })
 })

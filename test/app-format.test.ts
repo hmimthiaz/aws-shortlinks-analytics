@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  countText,
   errorText,
+  formatDate,
+  formatDateTime,
   invitesSummary,
   isLocked,
   linkStateLabel,
@@ -114,5 +117,27 @@ describe('errorText messages', () => {
     expect(errorText({ error: 'cannot_invite', message: "We can't invite this address." })).toBe(
       "We can't invite this address.",
     )
+  })
+})
+
+describe('formatDate', () => {
+  it('uses the given zone across midnight UTC', () => {
+    expect(formatDate('2026-09-03T21:30:00Z', 'Asia/Dubai')).toBe('4 Sep 2026')
+    expect(formatDate('2026-09-03T19:30:00Z', 'Asia/Dubai')).toBe('3 Sep 2026')
+    expect(formatDate('2026-12-03T10:00:00Z', 'Asia/Dubai')).toBe('3 Dec 2026')
+  })
+})
+
+describe('formatDateTime', () => {
+  it('adds a 24 hour time and the zone name', () => {
+    const text = formatDateTime('2026-09-03T21:30:00Z', 'Asia/Dubai')
+    expect(text).toMatch(/^4 Sep 2026, 01:30 \S+$/)
+  })
+})
+
+describe('countText', () => {
+  it('pluralises', () => {
+    expect(countText(1, 'entry', 'entries')).toBe('Showing 1 entry')
+    expect(countText(2, 'entry', 'entries')).toBe('Showing 2 entries')
   })
 })

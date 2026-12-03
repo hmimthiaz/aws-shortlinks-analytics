@@ -102,3 +102,36 @@ export function isLocked(link: { adminDisabled?: boolean; safetyDisabled?: unkno
 export function invitesSummary(c: { pending: number; available: number }): string {
   return `Invites: ${c.pending} pending, ${c.available} available`
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function zoneParts(iso: string, options: Intl.DateTimeFormatOptions, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, ...options }).formatToParts(
+    new Date(iso),
+  )
+  return (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((part) => part.type === type)?.value ?? ''
+}
+
+export function formatDate(iso: string, timeZone: string): string {
+  const part = zoneParts(iso, { day: 'numeric', month: 'numeric', year: 'numeric' }, timeZone)
+  return `${Number(part('day'))} ${MONTHS[Number(part('month')) - 1] ?? ''} ${part('year')}`
+}
+
+export function formatDateTime(iso: string, timeZone: string): string {
+  const part = zoneParts(
+    iso,
+    {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZoneName: 'short',
+    },
+    timeZone,
+  )
+  return `${formatDate(iso, timeZone)}, ${part('hour')}:${part('minute')} ${part('timeZoneName')}`
+}
+
+export function countText(n: number, one: string, many: string): string {
+  return `Showing ${n} ${n === 1 ? one : many}`
+}
