@@ -8,6 +8,7 @@ import { DAY_MS } from '../../src/shared/time.js'
 import {
   blocksIndexKey,
   inviteIndexKey,
+  linkIndexKey,
   memberIndexKey,
   memberKey,
 } from '../../src/shared/table-keys.js'
@@ -16,8 +17,10 @@ import type { DocSend } from './dynamo.js'
 import { errorResult, json, type Result } from './http.js'
 import { decodeIndexCursor, encodeIndexCursor, type IndexPageKey } from './index-cursor.js'
 import { inviteView } from './invite-routes.js'
-import type { InviteStore } from './invite-store.js'
+import type { InviteListOptions, InviteStore } from './invite-store.js'
+import { LINK_FILTERS, type LinkStore, type LinkView } from './link-store.js'
 import { qParam } from './list-query.js'
+import { memberActivity } from './member-activity.js'
 import {
   blockDelete,
   blockKey,
@@ -35,16 +38,29 @@ import {
 export type AccountDeps = Pick<ApiDeps, 'settings' | 'admin' | 'now'> & {
   members: MemberStore
   invites: InviteStore
+  links: LinkStore
   tableName: string
   send: DocSend
+  timeZone: string
 }
 
 const SUB = /^\d{1,255}$/
-const MEMBER_PATH = /^\/api\/admin\/members\/([^/]+)(?:\/(block|unblock))?$/
+const MEMBER_PATH = /^\/api\/admin\/members\/([^/]+)(?:\/(block|unblock|links|invites))?$/
 const BLOCK_PATH = /^\/api\/admin\/blocks\/([^/]+)\/([^/]+)$/
 // Invite slot keys have two digits.
 const MAX_SLOTS = 99
 const STATUSES = ['active', 'blocked', 'deleted'] as const
+const INVITE_STATES = ['waiting', 'accepted', 'expired'] as const
+
+const memberLinksQuery = z.object({
+  status: z.enum(LINK_FILTERS).optional(),
+  q: qParam.optional(),
+  deleted: z.literal('1').optional(),
+})
+const memberInvitesQuery = z.object({
+  state: z.enum(INVITE_STATES).optional(),
+  q: qParam.optional(),
+})
 
 const blockBody = z
   .strictObject({
@@ -373,27 +389,70 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
     return subs.length > 0 ? await members.profiles(subs) : new Map<string, never>()
   }
 
-  async function showMember(sub: string, query: ApiRequest['query']): Promise<Result> {
-    let startKey: IndexPageKey | undefined
-    if (query.cursor) {
-      startKey = decodeIndexCursor(query.cursor)
-      if (!startKey || startKey.gsi1pk !== inviteIndexKey(sub, '', '').gsi1pk) {
-        return invalidRequest()
-      }
-    }
-    const member = await members.get(sub)
-    if (!member) return notFound()
-    const page = await invites.listByInviter(sub, startKey)
-    const now = deps.now()
+  async function showMember(member: MemberItem): Promise<Result> {
     const inviterSub = member.invitedBy
-    const inviter =
-      inviterSub === undefined ? undefined : (await members.profiles([inviterSub])).get(inviterSub)
+    const [inviter, activity] = await Promise.all([
+      inviterSub === undefined
+        ? undefined
+        : members.profiles([inviterSub]).then((found) => found.get(inviterSub)),
+      memberActivity(deps, member.googleSub),
+    ])
     return json(200, {
       member,
       ...(inviter && inviterSub ? { inviter: { googleSub: inviterSub, ...inviter } } : {}),
-      invites: page.invites.map((invite) => inviteView(invite, now)),
+      activity,
+    })
+  }
+
+  // An undefined key is a missing cursor; null is one that is bad or not this list's.
+  function ownCursor(cursor: string | undefined, gsi1pk: string): IndexPageKey | undefined | null {
+    if (cursor === undefined) return undefined
+    const key = decodeIndexCursor(cursor)
+    return key?.gsi1pk === gsi1pk ? key : null
+  }
+
+  function restorable(link: LinkView): LinkView {
+    if (link.deletedAt === undefined) return link
+    const until = Date.parse(link.deletedAt) + settings.limits.deletedLinkRecoveryDays * DAY_MS
+    return { ...link, restoreUntil: new Date(until).toISOString() }
+  }
+
+  async function memberLinks(sub: string, query: ApiRequest['query']): Promise<Result> {
+    const parsed = memberLinksQuery.safeParse(query)
+    const startKey = ownCursor(query.cursor, linkIndexKey(sub, '', '').gsi1pk)
+    if (!parsed.success || startKey === null) return invalidRequest()
+    const { status, q, deleted } = parsed.data
+    const page = await deps.links.ownerLinks(sub, { status, q, deleted: deleted === '1' }, startKey)
+    return json(200, {
+      items: page.links.map(restorable),
       nextCursor: page.nextKey ? encodeIndexCursor(page.nextKey) : null,
     })
+  }
+
+  async function memberInvites(sub: string, query: ApiRequest['query']): Promise<Result> {
+    const parsed = memberInvitesQuery.safeParse(query)
+    const startKey = ownCursor(query.cursor, inviteIndexKey(sub, '', '').gsi1pk)
+    if (!parsed.success || startKey === null) return invalidRequest()
+    const now = deps.now()
+    const options: InviteListOptions = { ...parsed.data, now }
+    const page = await invites.listByInviter(sub, startKey, options)
+    return json(200, {
+      items: page.invites.map((invite) => inviteView(invite, now)),
+      nextCursor: page.nextKey ? encodeIndexCursor(page.nextKey) : null,
+    })
+  }
+
+  async function memberReader(
+    sub: string,
+    req: ApiRequest,
+    action: 'links' | 'invites' | undefined,
+  ): Promise<Result> {
+    if (req.method !== 'GET') return methodNotAllowed()
+    const member = await members.get(sub)
+    if (!member) return notFound()
+    if (action === 'links') return memberLinks(sub, req.query)
+    if (action === 'invites') return memberInvites(sub, req.query)
+    return showMember(member)
   }
 
   async function patchMember(sub: string, body: unknown): Promise<Result> {
@@ -431,9 +490,10 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
     if (action === 'block')
       return req.method === 'POST' ? blockById(sub, req.body) : methodNotAllowed()
     if (action === 'unblock') return req.method === 'POST' ? unblockById(sub) : methodNotAllowed()
+    if (action === 'links' || action === 'invites') return memberReader(sub, req, action)
     switch (req.method) {
       case 'GET':
-        return showMember(sub, req.query)
+        return memberReader(sub, req, undefined)
       case 'PATCH':
         return patchMember(sub, req.body)
       case 'DELETE':

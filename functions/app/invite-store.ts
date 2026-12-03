@@ -27,6 +27,7 @@ import { DAY_MS } from '../../src/shared/time.js'
 import type { DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
 import { PAGE_ITEMS } from './link-store.js'
+import { andFilters, queryBatch, searchFilter, type Filter } from './list-query.js'
 import { memberMark, memberPut, type MemberItem, type TransactItem } from './member-store.js'
 import type { AddrItem } from './request-store.js'
 
@@ -83,11 +84,44 @@ export interface InviteStore {
     inviterCheck: boolean,
   ): Promise<AcceptResult>
   get(inviteId: string): Promise<InviteItem | undefined>
+  // Without options: one raw page. With options: a filtered batch.
   listByInviter(
     sub: string,
     startKey?: IndexPageKey,
+    options?: InviteListOptions,
   ): Promise<{ invites: InviteItem[]; nextKey?: IndexPageKey }>
   counts(sub: string, slots: number, now: number): Promise<{ pending: number; available: number }>
+}
+
+export interface InviteListOptions {
+  state?: 'waiting' | 'accepted' | 'expired'
+  q?: string
+  // Epoch milliseconds.
+  now: number
+}
+
+const INVITE_KEY_NAMES = ['pk', 'sk', 'gsi1pk', 'gsi1sk'] as const
+
+function stateFilter(options: InviteListOptions): Filter | undefined {
+  const names = { '#st': 'state' }
+  switch (options.state) {
+    case 'waiting':
+      return {
+        expression: '#st = :open AND expiresAt > :now',
+        names,
+        values: { ':open': 'open', ':now': options.now },
+      }
+    case 'accepted':
+      return { expression: '#st = :accepted', names, values: { ':accepted': 'accepted' } }
+    case 'expired':
+      return {
+        expression: '#st = :expired OR (#st = :open AND expiresAt <= :now)',
+        names,
+        values: { ':expired': 'expired', ':open': 'open', ':now': options.now },
+      }
+    default:
+      return undefined
+  }
 }
 
 interface SlotItem {
@@ -651,7 +685,26 @@ export function dynamoInviteStore(
     accept,
     get,
 
-    async listByInviter(sub, startKey) {
+    async listByInviter(sub, startKey, options) {
+      if (options) {
+        const { items, nextKey } = await queryBatch(
+          send,
+          {
+            TableName: tableName,
+            IndexName: INDEX_NAME,
+            KeyConditionExpression: 'gsi1pk = :pk',
+            ExpressionAttributeValues: { ':pk': inviteIndexKey(sub, '', '').gsi1pk },
+            ScanIndexForward: false,
+          },
+          andFilters(stateFilter(options), searchFilter(options.q)),
+          INVITE_KEY_NAMES,
+          startKey && { ...startKey },
+        )
+        return {
+          invites: items.map(toInvite),
+          ...(nextKey ? { nextKey: nextKey as unknown as IndexPageKey } : {}),
+        }
+      }
       const out = await send(
         new QueryCommand({
           TableName: tableName,

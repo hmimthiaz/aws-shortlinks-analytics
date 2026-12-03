@@ -549,6 +549,71 @@ describe('invite store: reads', () => {
       ExpressionAttributeValues: { ':pk': 'INVITER#111' },
       ScanIndexForward: false,
     })
+    expect(query.input.FilterExpression).toBeUndefined()
+  })
+
+  it.each([
+    ['waiting', '(#st = :open AND expiresAt > :now)', { ':open': 'open', ':now': NOW }],
+    ['accepted', '(#st = :accepted)', { ':accepted': 'accepted' }],
+    [
+      'expired',
+      '(#st = :expired OR (#st = :open AND expiresAt <= :now))',
+      { ':expired': 'expired', ':open': 'open', ':now': NOW },
+    ],
+  ] as const)('filters %s invites by state against now', async (state, expression, values) => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Items: [] })
+    await store.listByInviter('111', undefined, { state, now: NOW })
+    const query = commands(send)[0] as QueryCommand
+    expect(query.input).toMatchObject({
+      IndexName: 'gsi1',
+      KeyConditionExpression: 'gsi1pk = :pk',
+      FilterExpression: expression,
+      ExpressionAttributeNames: { '#st': 'state' },
+      ExpressionAttributeValues: { ':pk': 'INVITER#111', ...values },
+      ScanIndexForward: false,
+      Limit: 100,
+    })
+  })
+
+  it('searches invites and returns a batch cursor from the last kept item', async () => {
+    const { send, store } = setup()
+    const items = Array.from({ length: 30 }, (_, i) => ({
+      pk: `INVITE#i${i}`,
+      sk: 'INVITE',
+      gsi1pk: 'INVITER#111',
+      gsi1sk: `s${i}`,
+      search: 'b@x.test',
+      ...openInvite,
+      inviteId: `i${i}`,
+    }))
+    send.mockResolvedValueOnce({ Items: items })
+    const start = { pk: 'INVITE#x', sk: 'INVITE', gsi1pk: 'INVITER#111', gsi1sk: 'x' }
+    const page = await store.listByInviter('111', start, { q: 'b@x', now: NOW })
+    expect(page.invites).toHaveLength(25)
+    expect(page.invites[0]).toEqual({ ...openInvite, inviteId: 'i0' })
+    expect(page.nextKey).toEqual({
+      pk: 'INVITE#i24',
+      sk: 'INVITE',
+      gsi1pk: 'INVITER#111',
+      gsi1sk: 's24',
+    })
+    const query = commands(send)[0] as QueryCommand
+    expect(query.input).toMatchObject({
+      FilterExpression: '(contains(#search, :q))',
+      ExpressionAttributeNames: { '#search': 'search' },
+      ExpressionAttributeValues: { ':pk': 'INVITER#111', ':q': 'b@x' },
+      ExclusiveStartKey: start,
+    })
+  })
+
+  it('sends no filter or attribute names when the options set none', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Items: [] })
+    await store.listByInviter('111', undefined, { now: NOW })
+    const query = commands(send)[0] as QueryCommand
+    expect(query.input.FilterExpression).toBeUndefined()
+    expect(query.input.ExpressionAttributeNames).toBeUndefined()
   })
 })
 
