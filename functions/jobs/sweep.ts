@@ -114,6 +114,7 @@ type DisableOutcome = 'disabled' | 'skipped' | 'inactive'
 // Holds the link only while it still points where the scan saw it and the entry is still active.
 async function disableLink(deps: JobDeps, item: Item, entryId: string): Promise<DisableOutcome> {
   const now = iso(deps)
+  const chain = item.redirectChain
   try {
     await deps.send(
       new TransactWriteCommand({
@@ -125,7 +126,10 @@ async function disableLink(deps: JobDeps, item: Item, entryId: string): Promise<
               UpdateExpression: 'SET safetyDisabled = :hold, #s = :disabled, updatedAt = :now',
               ConditionExpression:
                 'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(safetyDisabled)' +
-                ' AND destination = :seen',
+                ' AND destination = :seen AND ' +
+                (chain === undefined
+                  ? 'attribute_not_exists(redirectChain)'
+                  : 'redirectChain = :chain'),
               ExpressionAttributeNames: { '#s': 'status' },
               ExpressionAttributeValues: {
                 ':hold': blocklistHold(deps, entryId, now),
@@ -133,6 +137,7 @@ async function disableLink(deps: JobDeps, item: Item, entryId: string): Promise<
                 ':removed': 'removed',
                 ':now': now,
                 ':seen': item.destination,
+                ...(chain === undefined ? {} : { ':chain': chain }),
               },
             },
           },
@@ -151,9 +156,11 @@ async function disableLink(deps: JobDeps, item: Item, entryId: string): Promise<
     return 'disabled'
   } catch (error) {
     if (!(error instanceof TransactionCanceledException)) throw error
-    const [link, entry] = (error.CancellationReasons ?? []).map((reason) => reason.Code)
-    if (entry === 'ConditionalCheckFailed') return 'inactive'
-    if (link === 'ConditionalCheckFailed') return 'skipped'
+    const codes = (error.CancellationReasons ?? []).map((reason) => reason.Code)
+    if (codes[1] === 'ConditionalCheckFailed') return 'inactive'
+    if (codes[0] === 'ConditionalCheckFailed' || codes.includes('TransactionConflict')) {
+      return 'skipped'
+    }
     throw error
   }
 }

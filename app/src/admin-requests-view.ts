@@ -42,6 +42,7 @@ export async function renderAdminRequests(
         button.disabled = true
         const res = await api(`/api/admin/requests/${encodeURIComponent(item.googleSub)}/${verb}`, {
           method: 'POST',
+          body: { createdAt: item.createdAt },
         })
         button.disabled = false
         if (res.status === 401) {

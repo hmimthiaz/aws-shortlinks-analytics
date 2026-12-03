@@ -3,6 +3,7 @@ import type { TransactWriteCommand } from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { Actor } from '../functions/app/actor.js'
+import { memberBlocker } from '../functions/app/account-routes.js'
 import { createApi, type ApiRequest } from '../functions/app/api.js'
 import type { DocCommand } from '../functions/app/dynamo.js'
 import type { IdClaims } from '../functions/app/id-token.js'
@@ -95,6 +96,7 @@ function setup() {
   const members = {
     get: vi.fn().mockResolvedValue(undefined),
     setStatus: vi.fn(),
+    restoreSelfDeleted: vi.fn(),
     setAdminFields: vi.fn(),
     listByStatus: vi.fn().mockResolvedValue({ members: [] }),
     getBlock: vi.fn(),
@@ -181,23 +183,47 @@ describe('member account routes', () => {
 
   it('restores within the window only, and never a blocked account', async () => {
     const { members, call } = setup()
-    members.setStatus.mockResolvedValue(member({ googleSub: '555' }))
-    const recent = memberActor({ state: 'deleted', restoreUntil: NOW - 3 * DAY + 7 * DAY })
+    members.restoreSelfDeleted.mockResolvedValue(member({ googleSub: '555' }))
+    const deletedAt = new Date(NOW - 3 * DAY).toISOString()
+    const recent = memberActor({
+      state: 'deleted',
+      restoreUntil: NOW - 3 * DAY + 7 * DAY,
+      member: member({ googleSub: '555', status: 'deleted', deletedAt, deletedBy: 'self' }),
+    })
     const ok = await call('POST', '/api/account/restore', { actor: recent })
     expect([ok.statusCode, parse(ok)]).toEqual([200, { state: 'member' }])
-    expect(members.setStatus).toHaveBeenCalledWith('555', ['deleted'], 'active', NOW_ISO)
+    expect(members.restoreSelfDeleted).toHaveBeenCalledWith(
+      '555',
+      deletedAt,
+      new Date(NOW - 7 * DAY).toISOString(),
+      NOW_ISO,
+    )
+    expect(members.setStatus).not.toHaveBeenCalled()
 
-    members.setStatus.mockClear()
+    members.restoreSelfDeleted.mockClear()
     const old = memberActor({ state: 'deleted', restoreUntil: NOW - 8 * DAY + 7 * DAY })
     const expired = await call('POST', '/api/account/restore', { actor: old })
     expect(outcome(expired)).toEqual([409, 'restore_expired'])
-    expect(members.setStatus).not.toHaveBeenCalled()
+    expect(members.restoreSelfDeleted).not.toHaveBeenCalled()
 
     const blocked = await call('POST', '/api/account/restore', {
       actor: memberActor({ state: 'blocked' }),
     })
     expect(outcome(blocked)).toEqual([409, 'cannot_restore'])
-    expect(members.setStatus).not.toHaveBeenCalled()
+    expect(members.restoreSelfDeleted).not.toHaveBeenCalled()
+  })
+
+  it('refuses a restore when the stored account no longer matches what was seen', async () => {
+    const { members, call } = setup()
+    members.restoreSelfDeleted.mockResolvedValue(undefined)
+    const deletedAt = new Date(NOW - 3 * DAY).toISOString()
+    const actor = memberActor({
+      state: 'deleted',
+      restoreUntil: NOW + 4 * DAY,
+      member: member({ googleSub: '555', status: 'deleted', deletedAt }),
+    })
+    const res = await call('POST', '/api/account/restore', { actor })
+    expect(outcome(res)).toEqual([409, 'cannot_restore'])
   })
 
   it('refuses to restore an account the admin deleted', async () => {
@@ -208,7 +234,7 @@ describe('member account routes', () => {
     })
     const res = await call('POST', '/api/account/restore', { actor: byAdmin })
     expect(outcome(res)).toEqual([409, 'cannot_restore'])
-    expect(members.setStatus).not.toHaveBeenCalled()
+    expect(members.restoreSelfDeleted).not.toHaveBeenCalled()
   })
 })
 
@@ -327,6 +353,19 @@ describe('admin block and unblock', () => {
     expect(outcome(again)).toEqual([409, 'not_blocked'])
   })
 
+  it('also lifts the other email block recorded at sign-in', async () => {
+    const { members, call, transactItems } = setup()
+    members.get.mockResolvedValue(
+      member({ status: 'blocked', blockedAt: NOW_ISO, blockedEmailNorm: 'new@x.test' }),
+    )
+    const res = await call('POST', '/api/admin/members/111/unblock')
+    expect(res.statusCode).toBe(200)
+    expect(parse(res).member).not.toHaveProperty('blockedEmailNorm')
+    const [status, , , otherDelete] = transactItems()
+    expect(status?.Update?.UpdateExpression).toContain('blockedEmailNorm')
+    expect(otherDelete?.Delete?.Key).toEqual({ pk: 'BLOCK#EMAIL#new@x.test', sk: 'BLOCK' })
+  })
+
   it('deletes a member account and closes their open invites', async () => {
     const { members, invites, call } = setup()
     members.setStatus.mockResolvedValueOnce(member({ status: 'deleted' }))
@@ -351,6 +390,104 @@ describe('admin block and unblock', () => {
   it('answers 404 for a malformed sub', async () => {
     const { call } = setup()
     expect((await call('GET', '/api/admin/members/abc')).statusCode).toBe(404)
+  })
+})
+
+describe('block at sign-in', () => {
+  const ACTIVE = member()
+  const subFound = { kind: 'sub' as const, value: '111', reason: 'spam' }
+  const emailFound = { kind: 'email' as const, value: 'ab@gmail.com' }
+  const otherFound = { kind: 'email' as const, value: 'new@x.test', reason: 'spam' }
+
+  function blocker() {
+    const send = vi.fn<(command: DocCommand) => Promise<object>>().mockResolvedValue({})
+    const members = { get: vi.fn() }
+    const invites = {
+      listByInviter: vi.fn().mockResolvedValue({ invites: [invite('i1', 'open')] }),
+      close: vi.fn().mockResolvedValue({ ok: true }),
+    }
+    const { blockAtSignIn } = memberBlocker({
+      members: members as never,
+      invites: invites as unknown as InviteStore,
+      tableName: 'data',
+      send,
+      now: () => NOW,
+    })
+    const items = () => (send.mock.calls[0]?.[0] as TransactWriteCommand).input.TransactItems ?? []
+    return { send, members, invites, blockAtSignIn, items }
+  }
+
+  it('checks the triggering block and adds only the missing ones without overwriting', async () => {
+    const { blockAtSignIn, items, invites } = blocker()
+    expect(await blockAtSignIn(ACTIVE, [subFound])).toBe(true)
+    const [status, check, emailPut, extra] = items()
+    expect(status?.Update?.ExpressionAttributeValues).toMatchObject({ ':to': 'blocked' })
+    expect(status?.Update?.UpdateExpression).not.toContain('blockedEmailNorm')
+    expect(check?.ConditionCheck).toEqual({
+      TableName: 'data',
+      Key: { pk: 'BLOCK#SUB#111', sk: 'BLOCK' },
+      ConditionExpression: 'attribute_exists(pk)',
+    })
+    expect(emailPut?.Put).toMatchObject({
+      Item: { pk: 'BLOCK#EMAIL#ab@gmail.com', reason: 'spam', createdAt: NOW_ISO },
+      ConditionExpression: 'attribute_not_exists(pk)',
+    })
+    expect(extra).toBeUndefined()
+    expect(invites.close).toHaveBeenCalledWith('i1', NOW)
+  })
+
+  it('skips a block record that already exists', async () => {
+    const { blockAtSignIn, items } = blocker()
+    await blockAtSignIn(ACTIVE, [subFound, emailFound])
+    expect(items()).toHaveLength(2)
+  })
+
+  it('records an email block that differs from the profile email', async () => {
+    const { blockAtSignIn, items } = blocker()
+    await blockAtSignIn(ACTIVE, [otherFound])
+    const [status, check, subPut, emailPut] = items()
+    expect(status?.Update?.UpdateExpression).toContain('blockedEmailNorm = :blockedEmail')
+    expect(status?.Update?.ExpressionAttributeValues).toMatchObject({
+      ':blockedEmail': 'new@x.test',
+    })
+    expect(check?.ConditionCheck?.Key).toEqual({ pk: 'BLOCK#EMAIL#new@x.test', sk: 'BLOCK' })
+    expect(subPut?.Put?.Item).toMatchObject({ pk: 'BLOCK#SUB#111' })
+    expect(emailPut?.Put?.Item).toMatchObject({ pk: 'BLOCK#EMAIL#ab@gmail.com' })
+  })
+
+  it('answers not blocked when the admin removed the triggering block', async () => {
+    const { send, blockAtSignIn, invites } = blocker()
+    send.mockRejectedValue(cancelled('None', 'ConditionalCheckFailed', 'None'))
+    expect(await blockAtSignIn(ACTIVE, [subFound])).toBe(false)
+    expect(invites.close).not.toHaveBeenCalled()
+  })
+
+  it('stays blocked when the status moved first', async () => {
+    const { send, blockAtSignIn } = blocker()
+    send.mockRejectedValue(cancelled('ConditionalCheckFailed', 'None', 'None'))
+    expect(await blockAtSignIn(ACTIVE, [subFound])).toBe(true)
+  })
+
+  it('re-reads the member after a transaction conflict', async () => {
+    const { send, members, blockAtSignIn } = blocker()
+    const conflict = cancelled('TransactionConflict', 'None', 'None')
+    send.mockRejectedValue(conflict)
+    members.get.mockResolvedValueOnce(member({ status: 'blocked' }))
+    expect(await blockAtSignIn(ACTIVE, [subFound])).toBe(true)
+    members.get.mockResolvedValueOnce(ACTIVE)
+    await expect(blockAtSignIn(ACTIVE, [subFound])).rejects.toBe(conflict)
+    expect(members.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('logs and continues when closing invites fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { invites, blockAtSignIn } = blocker()
+    invites.listByInviter.mockRejectedValue(new TypeError('MEMBER#111 failed'))
+    expect(await blockAtSignIn(ACTIVE, [subFound])).toBe(true)
+    expect(error).toHaveBeenCalledExactlyOnceWith('Closing invites after a block failed', {
+      error: 'TypeError',
+    })
+    error.mockRestore()
   })
 })
 

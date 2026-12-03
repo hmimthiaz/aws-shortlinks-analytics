@@ -43,9 +43,12 @@ export interface RequestStore {
     startKey?: IndexPageKey,
   ): Promise<{ requests: RequestItem[]; nextKey?: IndexPageKey }>
   getAddr(digest: string): Promise<AddrItem | undefined>
-  approveItems(request: RequestItem, now: number): TransactItem[]
+  // createdAt is the one the admin saw; a request replaced since then fails at index 0.
+  approveItems(request: RequestItem, createdAt: string, now: number): TransactItem[]
+  // The address update holds only while memoryUntil and liveInviteUntil still match addr.
   rejectItems(
     request: RequestItem,
+    createdAt: string,
     digest: string,
     addr: AddrItem | undefined,
     until: number,
@@ -60,6 +63,14 @@ function toRequest(item: Record<string, unknown>): RequestItem {
   const request = { ...item }
   for (const name of KEY_ATTRIBUTES) delete request[name]
   return request as unknown as RequestItem
+}
+
+function unchanged(
+  name: 'memoryUntil' | 'liveInviteUntil',
+  value: number | undefined,
+): { condition: string; values: Record<string, number> } {
+  if (value === undefined) return { condition: `attribute_not_exists(${name})`, values: {} }
+  return { condition: `${name} = :${name}`, values: { [`:${name}`]: value } }
 }
 
 function toAddr(item: Record<string, unknown>): AddrItem {
@@ -121,7 +132,7 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
       return out.Item ? toAddr(out.Item) : undefined
     },
 
-    approveItems(request, now) {
+    approveItems(request, createdAt, now) {
       const member: MemberItem = {
         googleSub: request.googleSub,
         email: request.email,
@@ -140,7 +151,7 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
             ExpressionAttributeValues: {
               ':pending': 'pending',
               ':now': now,
-              ':created': request.createdAt,
+              ':created': createdAt,
             },
           },
         },
@@ -162,10 +173,12 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
       ]
     },
 
-    rejectItems(request, digest, addr, until, now) {
+    rejectItems(request, createdAt, digest, addr, until, now) {
       const addrTtl = Math.ceil(
         Math.max(until, addr?.memoryUntil ?? 0, addr?.liveInviteUntil ?? 0) / 1000,
       )
+      const memory = unchanged('memoryUntil', addr?.memoryUntil)
+      const liveInvite = unchanged('liveInviteUntil', addr?.liveInviteUntil)
       const items: TransactItem[] = [
         {
           Update: {
@@ -178,7 +191,7 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
             ExpressionAttributeValues: {
               ':rejected': 'rejected',
               ':pending': 'pending',
-              ':created': request.createdAt,
+              ':created': createdAt,
               ':nowIso': new Date(now).toISOString(),
               ':until': until,
               ':ttl': Math.ceil(until / 1000),
@@ -191,8 +204,14 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
             TableName: tableName,
             Key: addrKey(digest),
             UpdateExpression: 'SET rejectedUntil = :until, #ttl = :ttl',
+            ConditionExpression: `${memory.condition} AND ${liveInvite.condition}`,
             ExpressionAttributeNames: { '#ttl': 'ttl' },
-            ExpressionAttributeValues: { ':until': until, ':ttl': addrTtl },
+            ExpressionAttributeValues: {
+              ':until': until,
+              ':ttl': addrTtl,
+              ...memory.values,
+              ...liveInvite.values,
+            },
           },
         },
       ]

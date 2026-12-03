@@ -139,7 +139,7 @@ const LINK_SCAN = {
   ExpressionAttributeValues: { ':link': 'LINK', ':removed': 'removed' },
 }
 
-function disableInput(code: string, destination: string) {
+function disableInput(code: string, destination: string, chain?: string[]) {
   return {
     TransactItems: [
       {
@@ -149,7 +149,8 @@ function disableInput(code: string, destination: string) {
           UpdateExpression: 'SET safetyDisabled = :hold, #s = :disabled, updatedAt = :now',
           ConditionExpression:
             'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(safetyDisabled)' +
-            ' AND destination = :seen',
+            ' AND destination = :seen AND ' +
+            (chain ? 'redirectChain = :chain' : 'attribute_not_exists(redirectChain)'),
           ExpressionAttributeNames: { '#s': 'status' },
           ExpressionAttributeValues: {
             ':hold': { source: 'blocklist', entryId: ENTRY_ID, at: NOW, notice: NOTICE },
@@ -157,6 +158,7 @@ function disableInput(code: string, destination: string) {
             ':removed': 'removed',
             ':now': NOW,
             ':seen': destination,
+            ...(chain ? { ':chain': chain } : {}),
           },
         },
       },
@@ -205,9 +207,9 @@ describe('sweepEntry', () => {
 
     expect(fake.transacts).toEqual([
       disableInput('a', LINK_A.destination),
-      disableInput('b', LINK_B.destination),
+      disableInput('b', LINK_B.destination, LINK_B.redirectChain),
       disableInput('a', LINK_A.destination),
-      disableInput('b', LINK_B.destination),
+      disableInput('b', LINK_B.destination, LINK_B.redirectChain),
     ])
     expect(fake.scans).toEqual([
       LINK_SCAN,
@@ -239,6 +241,19 @@ describe('sweepEntry', () => {
     expect(fake.scans).toHaveLength(3)
     expect(fake.transacts).toHaveLength(2)
     expect(store.finishSweep).toHaveBeenCalledWith(ENTRY_ID, NOW, 7)
+  })
+
+  it('skips a link on a transaction conflict and keeps sweeping', async () => {
+    const { send, fake } = fakeSend({
+      scan: twoPages,
+      transact: () => {
+        throw cancelled(['TransactionConflict', 'None'])
+      },
+    })
+    const store = fakeStore(ENTRY)
+    expect(await sweepEntry(deps(send, store), ENTRY_ID)).toEqual({ disabled: 0 })
+    expect(fake.transacts).toHaveLength(4)
+    expect(store.finishSweep).toHaveBeenCalledWith(ENTRY_ID, NOW, 0)
   })
 
   it('stops at once when the entry is no longer active', async () => {

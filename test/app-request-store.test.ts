@@ -92,9 +92,9 @@ describe('request store', () => {
     expect(command.input).toMatchObject({ Key: { pk: 'ADDR#d', sk: 'ADDR' }, ConsistentRead: true })
   })
 
-  it('builds the four approve items', () => {
+  it('builds the four approve items on the expected createdAt', () => {
     const { store } = setup()
-    const items = store.approveItems(request, NOW)
+    const items = store.approveItems(request, '2026-12-03T08:00:00.000Z', NOW)
     expect(items).toHaveLength(4)
     expect(items[0]).toEqual({
       Delete: {
@@ -105,7 +105,7 @@ describe('request store', () => {
         ExpressionAttributeValues: {
           ':pending': 'pending',
           ':now': NOW,
-          ':created': '2026-12-03T09:00:00.000Z',
+          ':created': '2026-12-03T08:00:00.000Z',
         },
       },
     })
@@ -134,7 +134,14 @@ describe('request store', () => {
   it('builds the two reject items with the longest address ttl', () => {
     const { store } = setup()
     const until = NOW + 30 * DAY
-    const items = store.rejectItems(request, 'dig', { memoryUntil: NOW + 90 * DAY }, until, NOW)
+    const items = store.rejectItems(
+      request,
+      '2026-12-03T08:00:00.000Z',
+      'dig',
+      { memoryUntil: NOW + 90 * DAY },
+      until,
+      NOW,
+    )
     expect(items[0]!.Update).toMatchObject({
       Key: { pk: 'REQUEST#111', sk: 'REQUEST' },
       UpdateExpression:
@@ -143,7 +150,7 @@ describe('request store', () => {
       ExpressionAttributeValues: {
         ':rejected': 'rejected',
         ':pending': 'pending',
-        ':created': '2026-12-03T09:00:00.000Z',
+        ':created': '2026-12-03T08:00:00.000Z',
         ':until': until,
         ':ttl': Math.ceil(until / 1000),
         ':gpk': 'REQUESTS#rejected',
@@ -153,15 +160,37 @@ describe('request store', () => {
       TableName: 'data',
       Key: { pk: 'ADDR#dig', sk: 'ADDR' },
       UpdateExpression: 'SET rejectedUntil = :until, #ttl = :ttl',
+      ConditionExpression: 'memoryUntil = :memoryUntil AND attribute_not_exists(liveInviteUntil)',
       ExpressionAttributeNames: { '#ttl': 'ttl' },
-      ExpressionAttributeValues: { ':until': until, ':ttl': Math.ceil((NOW + 90 * DAY) / 1000) },
+      ExpressionAttributeValues: {
+        ':until': until,
+        ':ttl': Math.ceil((NOW + 90 * DAY) / 1000),
+        ':memoryUntil': NOW + 90 * DAY,
+      },
+    })
+  })
+
+  it('conditions the address update on both read values', () => {
+    const { store } = setup()
+    const until = NOW + 30 * DAY
+    const addr = { liveInviteUntil: NOW + 7 * DAY }
+    const items = store.rejectItems(request, request.createdAt, 'dig', addr, until, NOW)
+    expect(items[1]!.Update).toMatchObject({
+      ConditionExpression:
+        'attribute_not_exists(memoryUntil) AND liveInviteUntil = :liveInviteUntil',
+      ExpressionAttributeValues: { ':liveInviteUntil': NOW + 7 * DAY },
+    })
+    const none = store.rejectItems(request, request.createdAt, 'dig', undefined, until, NOW)
+    expect(none[1]!.Update).toMatchObject({
+      ConditionExpression:
+        'attribute_not_exists(memoryUntil) AND attribute_not_exists(liveInviteUntil)',
     })
   })
 
   it('sends items as one transaction', async () => {
     const { send, store } = setup()
     send.mockResolvedValueOnce({})
-    await store.transact(store.approveItems(request, NOW))
+    await store.transact(store.approveItems(request, request.createdAt, NOW))
     const command = send.mock.calls[0]![0] as TransactWriteCommand
     expect(command.input.TransactItems).toHaveLength(4)
   })

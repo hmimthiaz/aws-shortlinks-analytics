@@ -37,6 +37,15 @@ describe('errorText', () => {
       errorText({ error: 'owner_disabled', message: 'The owner switched this link off.' }),
     ).toBe('The owner switched this link off.')
   })
+
+  it('shows the server message for a request that changed', () => {
+    expect(
+      errorText({
+        error: 'request_changed',
+        message: 'This request changed. Reload and try again.',
+      }),
+    ).toBe('This request changed. Reload and try again.')
+  })
 })
 
 describe('statsQuery', () => {

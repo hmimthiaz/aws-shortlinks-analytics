@@ -256,6 +256,20 @@ describe('runRecheck nightly', () => {
     })
   })
 
+  it('reports a check stop over a time stop set by an idle worker meanwhile', async () => {
+    const t = setup({
+      pages: [{ Items: ['a', 'b'].map(link) }],
+      results: { 'https://a.test/': { ok: false, reason: 'daily_limit' } },
+    })
+    t.deps.remainingMs = vi
+      .fn()
+      .mockReturnValueOnce(600_000)
+      .mockReturnValue(margin - 1)
+    const result = await runRecheck(t.deps, 'nightly')
+    expect(t.checked).toEqual(['https://a.test/'])
+    expect(result).toMatchObject({ processed: 0, done: false, stopped: 'daily_limit' })
+  })
+
   it('stops for time before checking anything', async () => {
     const t = setup({ pages: [{ Items: [link('a')] }], remainingMs: margin - 1 })
     const result = await runRecheck(t.deps, 'nightly')

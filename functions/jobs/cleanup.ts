@@ -14,7 +14,6 @@ import {
   addrKey,
   BLOCKLIST_PK,
   jobStateKey,
-  memberPartition,
   requestKey,
   type ItemKey,
 } from '../../src/shared/table-keys.js'
@@ -198,10 +197,7 @@ async function deleteStrangers(
       users.delete(sub)
       deleted += 1
     } catch (error) {
-      console.error('Cleanup item failed', {
-        pk: memberPartition(sub),
-        error: errorName(error),
-      })
+      console.error('Cleanup item failed', { kind: 'MEMBER', error: errorName(error) })
     }
   }
   return { deleted, finished: true }
@@ -241,6 +237,11 @@ async function expireRequest(deps: CleanupDeps, item: Item, users: Users, now: n
     (users.get(sub) ?? []).map((u) => u.username),
   )
   users.delete(sub)
+}
+
+// The partition prefix only (MEMBER, REQUEST, INVITE, LINK, BLOCKLIST): keys can carry Google IDs.
+function itemKind(item: Item): string {
+  return String(item.pk).split('#')[0] ?? ''
 }
 
 async function handleItem(deps: CleanupDeps, item: Item, users: Users, now: number) {
@@ -313,7 +314,7 @@ async function tablePass(
       try {
         await handleItem(deps, item, users, now)
       } catch (error) {
-        console.error('Cleanup item failed', { pk: item.pk, error: errorName(error) })
+        console.error('Cleanup item failed', { kind: itemKind(item), error: errorName(error) })
       }
     }
     processed += page.Items?.length ?? 0

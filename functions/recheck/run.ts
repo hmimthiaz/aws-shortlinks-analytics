@@ -254,11 +254,13 @@ async function runChunk(
 ): Promise<Stop | undefined> {
   let next = 0
   let inFlight = 0
-  let stopped: Stop | undefined
+  // A stop from a check result outranks a scheduling stop an idle worker set meanwhile.
+  let checkStop: Stop | undefined
+  let scheduleStop: Stop | undefined
   const worker = async (): Promise<void> => {
-    while (stopped === undefined && next < chunk.length) {
-      stopped = limit(inFlight)
-      if (stopped) return
+    while (checkStop === undefined && scheduleStop === undefined && next < chunk.length) {
+      scheduleStop = limit(inFlight)
+      if (scheduleStop) return
       const item = chunk[next]!
       next += 1
       inFlight += 1
@@ -266,12 +268,12 @@ async function runChunk(
       const result = await deps.check({ url: destination, pool: 'recheck' })
       const stop = await applyResult(deps, item, destination, result, counts)
       inFlight -= 1
-      stopped ??= stop
+      checkStop ??= stop
     }
   }
   const workers = Math.min(deps.settings.limits.recheckConcurrency, chunk.length)
   await Promise.all(Array.from({ length: workers }, worker))
-  return stopped
+  return checkStop ?? scheduleStop
 }
 
 function chunks(items: Item[], size: number): Item[][] {

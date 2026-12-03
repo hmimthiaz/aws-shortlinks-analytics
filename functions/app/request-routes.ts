@@ -24,6 +24,10 @@ const methodNotAllowed = (): Result => errorResult(405, 'method_not_allowed')
 const invalidRequest = (): Result => errorResult(400, 'invalid_request')
 const cannotRequest = (): Result =>
   errorResult(409, 'cannot_request', "You can't send a request now.")
+const requestChanged = (): Result =>
+  errorResult(409, 'request_changed', 'This request changed. Reload and try again.')
+// The admin decides on the request as shown, identified by its createdAt.
+const decision = z.strictObject({ createdAt: z.iso.datetime() })
 
 function view(request: RequestItem) {
   return {
@@ -94,14 +98,25 @@ export function createRequestRoutes(deps: RequestDeps): Routes {
     })
   }
 
-  async function approve(sub: string): Promise<Result> {
+  async function notPending(sub: string, createdAt: string): Promise<Result> {
+    const current = await requests.get(sub)
+    return current && current.createdAt !== createdAt
+      ? requestChanged()
+      : errorResult(409, 'request_not_pending')
+  }
+
+  async function approve(sub: string, raw: unknown): Promise<Result> {
+    const parsed = decision.safeParse(raw)
+    if (!parsed.success) return invalidRequest()
+    const { createdAt } = parsed.data
     const request = await requests.get(sub)
     if (!request) return notFound()
+    if (request.createdAt !== createdAt) return requestChanged()
     const now = deps.now()
     try {
-      await requests.transact(requests.approveItems(request, now))
+      await requests.transact(requests.approveItems(request, createdAt, now))
     } catch (error) {
-      if (cancelledAt(error, 0)) return errorResult(409, 'request_not_pending')
+      if (cancelledAt(error, 0)) return notPending(sub, createdAt)
       if (cancelledAt(error, 1)) return errorResult(409, 'already_member')
       if (cancelledAt(error, 2) || cancelledAt(error, 3)) return errorResult(409, 'blocked')
       throw error
@@ -125,27 +140,35 @@ export function createRequestRoutes(deps: RequestDeps): Routes {
     })
   }
 
-  async function reject(sub: string): Promise<Result> {
+  // A changed address (index 1) is re-read and the reject retried once.
+  async function reject(sub: string, raw: unknown): Promise<Result> {
+    const parsed = decision.safeParse(raw)
+    if (!parsed.success) return invalidRequest()
+    const { createdAt } = parsed.data
     const request = await requests.get(sub)
     if (!request) return notFound()
+    if (request.createdAt !== createdAt) return requestChanged()
     const now = deps.now()
     const until = now + limits.rejectionCooldownDays * DAY_MS
     const digest = addressDigest(await deps.loadAddressKey(), request.emailNorm)
-    const addr = await requests.getAddr(digest)
-    try {
-      await requests.transact(requests.rejectItems(request, digest, addr, until, now))
-    } catch (error) {
-      if (cancelledAt(error, 0)) return errorResult(409, 'request_not_pending')
-      throw error
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const addr = await requests.getAddr(digest)
+      try {
+        await requests.transact(requests.rejectItems(request, createdAt, digest, addr, until, now))
+        return json(200, {
+          request: view({
+            ...request,
+            state: 'rejected',
+            decidedAt: new Date(now).toISOString(),
+            expiresAt: until,
+          }),
+        })
+      } catch (error) {
+        if (cancelledAt(error, 0)) return notPending(sub, createdAt)
+        if (!cancelledAt(error, 1)) throw error
+      }
     }
-    return json(200, {
-      request: view({
-        ...request,
-        state: 'rejected',
-        decidedAt: new Date(now).toISOString(),
-        expiresAt: until,
-      }),
-    })
+    return errorResult(409, 'conflict')
   }
 
   return async (req) => {
@@ -160,6 +183,6 @@ export function createRequestRoutes(deps: RequestDeps): Routes {
     const sub = match?.[1]
     if (!match || sub === undefined || !SUB.test(sub)) return notFound()
     if (req.method !== 'POST') return methodNotAllowed()
-    return match[2] === 'approve' ? approve(sub) : reject(sub)
+    return match[2] === 'approve' ? approve(sub, req.body) : reject(sub, req.body)
   }
 }

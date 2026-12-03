@@ -127,6 +127,17 @@ describe('strangers', () => {
     expect(t.deletedUsers).toEqual(['u1'])
   })
 
+  it('logs a failing stranger by item kind only, without the Google ID', async () => {
+    const t = setup({ users: [user('u1', '111', daysAgo(10))] })
+    t.deps.members.get = () => Promise.reject(new Error('boom'))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await runCleanup(t.deps, NOW, PLENTY)
+    expect(error).toHaveBeenCalledExactlyOnceWith('Cleanup item failed', {
+      kind: 'MEMBER',
+      error: 'Error',
+    })
+  })
+
   it('keeps users younger than the cleanup age', async () => {
     const t = setup({ users: [user('u1', '111', daysAgo(3))] })
     await runCleanup(t.deps, NOW, PLENTY)
@@ -329,10 +340,7 @@ describe('table pass', () => {
     })
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     await runCleanup(t.deps, NOW, PLENTY)
-    expect(error).toHaveBeenCalledWith('Cleanup item failed', {
-      pk: 'INVITE#i1',
-      error: 'Error',
-    })
+    expect(error).toHaveBeenCalledWith('Cleanup item failed', { kind: 'INVITE', error: 'Error' })
     expect(t.expire).toHaveBeenCalledWith('i2', NOW)
   })
 })

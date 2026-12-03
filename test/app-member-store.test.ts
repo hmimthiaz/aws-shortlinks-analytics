@@ -99,7 +99,7 @@ describe('member store', () => {
     await store.setStatus('111', ['blocked'], 'active', now)
     const input = send.mock.calls[0]![0].input as Record<string, unknown>
     expect(input.UpdateExpression).toBe(
-      'SET #s = :to, gsi1pk = :gpk REMOVE blockedAt, deletedAt, deletedBy',
+      'SET #s = :to, gsi1pk = :gpk REMOVE blockedAt, blockedEmailNorm, deletedAt, deletedBy',
     )
     expect(input.ExpressionAttributeValues).toEqual({
       ':to': 'active',
@@ -125,6 +125,36 @@ describe('member store', () => {
       'SET #s = :to, gsi1pk = :gpk, deletedAt = :now, deletedBy = :by',
     )
     expect(input.ExpressionAttributeValues).toMatchObject({ ':now': now, ':by': 'admin' })
+  })
+
+  it('restores a self-deleted account only as seen and inside the window', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Attributes: { ...member } })
+    const seen = '2026-12-01T10:00:00.000Z'
+    const cutoff = '2026-11-26T10:00:00.000Z'
+    expect(await store.restoreSelfDeleted('111', seen, cutoff, now)).toEqual(member)
+    const command = send.mock.calls[0]![0]
+    expect(command).toBeInstanceOf(UpdateCommand)
+    expect(command.input).toEqual({
+      TableName: 'data',
+      Key: { pk: 'MEMBER#111', sk: 'PROFILE' },
+      UpdateExpression:
+        'SET #s = :to, gsi1pk = :gpk REMOVE blockedAt, blockedEmailNorm, deletedAt, deletedBy',
+      ConditionExpression:
+        '#s IN (:f0) AND deletedAt = :seen AND (attribute_not_exists(deletedBy) OR deletedBy <> :admin) AND deletedAt > :cutoff',
+      ExpressionAttributeNames: { '#s': 'status' },
+      ExpressionAttributeValues: {
+        ':to': 'active',
+        ':gpk': 'MEMBERS#active',
+        ':f0': 'deleted',
+        ':seen': seen,
+        ':admin': 'admin',
+        ':cutoff': cutoff,
+      },
+      ReturnValues: 'ALL_NEW',
+    })
+    send.mockRejectedValueOnce(conflict())
+    expect(await store.restoreSelfDeleted('111', seen, cutoff, now)).toBeUndefined()
   })
 
   it('builds the status transaction item', () => {

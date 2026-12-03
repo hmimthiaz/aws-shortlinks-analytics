@@ -134,7 +134,7 @@ describe('renderSite', () => {
       'kept for 30 days',
       'deleted after 7 days',
       'restored for 7 days',
-      'restored for 1 day.',
+      'restored for 1 day, unless the operator deleted it.',
       'from mail.example.com',
       'Google Web Risk',
       'host and path only',

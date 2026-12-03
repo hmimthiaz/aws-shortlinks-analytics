@@ -35,6 +35,8 @@ export interface MemberItem {
   // Absent on accounts deleted before it was recorded; those count as self.
   deletedBy?: DeletedBy
   blockedAt?: string
+  // The blocked email that blocked this member at sign-in, when it is not emailNorm.
+  blockedEmailNorm?: string
 }
 export type DeletedBy = 'admin' | 'self'
 export type BlockKind = 'sub' | 'email'
@@ -57,6 +59,13 @@ export interface MemberStore {
     to: MemberStatus,
     now: string,
     deletedBy?: DeletedBy,
+  ): Promise<MemberItem | undefined>
+  // Holds only while the account is still the self-deletion the member saw, inside the window.
+  restoreSelfDeleted(
+    googleSub: string,
+    seenDeletedAt: string,
+    cutoff: string,
+    now: string,
   ): Promise<MemberItem | undefined>
   setAdminFields(
     googleSub: string,
@@ -87,7 +96,7 @@ function toBlock(item: Record<string, unknown>): BlockItem {
   return { ...block, kind } as unknown as BlockItem
 }
 
-function blockKey(kind: BlockKind, value: string): ItemKey {
+export function blockKey(kind: BlockKind, value: string): ItemKey {
   return kind === 'sub' ? blockBySubKey(value) : blockByEmailKey(value)
 }
 
@@ -130,7 +139,7 @@ function statusUpdateInput(
       values[':by'] = deletedBy
     }
   } else {
-    expression += ' REMOVE blockedAt, deletedAt, deletedBy'
+    expression += ' REMOVE blockedAt, blockedEmailNorm, deletedAt, deletedBy'
   }
   from.forEach((status, i) => {
     values[`:f${i}`] = status
@@ -200,6 +209,27 @@ export function dynamoMemberStore(tableName: string, send: DocSend): MemberStore
           new UpdateCommand({
             TableName: tableName,
             ...statusUpdateInput(googleSub, from, to, now, deletedBy),
+            ReturnValues: 'ALL_NEW',
+          }),
+        )
+        return out.Attributes ? toMember(out.Attributes) : undefined
+      }, undefined)
+    },
+
+    async restoreSelfDeleted(googleSub, seenDeletedAt, cutoff, now) {
+      const input = statusUpdateInput(googleSub, ['deleted'], 'active', now)
+      return await conditional(async () => {
+        const out = await send(
+          new UpdateCommand({
+            TableName: tableName,
+            ...input,
+            ConditionExpression: `${input.ConditionExpression} AND deletedAt = :seen AND (attribute_not_exists(deletedBy) OR deletedBy <> :admin) AND deletedAt > :cutoff`,
+            ExpressionAttributeValues: {
+              ...input.ExpressionAttributeValues,
+              ':seen': seenDeletedAt,
+              ':admin': 'admin',
+              ':cutoff': cutoff,
+            },
             ReturnValues: 'ALL_NEW',
           }),
         )

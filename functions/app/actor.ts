@@ -2,8 +2,8 @@ import { normaliseEmail } from '../../src/shared/email.js'
 import type { RuntimeSettings } from '../../src/shared/settings.js'
 import { DAY_MS } from '../../src/shared/time.js'
 import { isAdmin, type AdminIdentity, type IdClaims } from './id-token.js'
-import type { MemberBlocker } from './account-routes.js'
-import type { MemberItem, MemberStore } from './member-store.js'
+import type { FoundBlock, MemberBlocker } from './account-routes.js'
+import type { BlockItem, BlockKind, MemberItem, MemberStore } from './member-store.js'
 import type { RequestStore } from './request-store.js'
 
 export type ActorState = 'member' | 'stranger' | 'pending' | 'rejected' | 'blocked' | 'deleted'
@@ -26,7 +26,12 @@ export interface ActorDeps {
   requests: Pick<RequestStore, 'get'>
   settings: RuntimeSettings
   now: () => number
-  blockMember: MemberBlocker['block']
+  blockMember: MemberBlocker['blockAtSignIn']
+}
+
+function found(kind: BlockKind, value: string, block: BlockItem | undefined): FoundBlock[] {
+  if (!block) return []
+  return [{ kind, value, ...(block.reason === undefined ? {} : { reason: block.reason }) }]
 }
 
 export type ResolveActor = (claims: IdClaims) => Promise<Actor | undefined>
@@ -54,9 +59,17 @@ export function createActorResolver(deps: ActorDeps): ResolveActor {
       member && member.emailNorm !== emailNorm
         ? await members.getBlock('email', member.emailNorm)
         : undefined
-    const block = subBlock ?? emailBlock ?? storedBlock
-    if (block && member?.status === 'active') await deps.blockMember(member, block.reason)
-    if (block || member?.status === 'blocked') return { ...base, state: 'blocked' }
+    const blocks = [
+      ...found('sub', googleSub, subBlock),
+      ...found('email', emailNorm, emailBlock),
+      ...found('email', member?.emailNorm ?? '', storedBlock),
+    ]
+    let blocked = blocks.length > 0
+    const [first, ...rest] = blocks
+    if (first && member?.status === 'active') {
+      blocked = await deps.blockMember(member, [first, ...rest])
+    }
+    if (blocked || member?.status === 'blocked') return { ...base, state: 'blocked' }
     if (member?.status === 'active') return { ...base, state: 'member' }
     if (member?.status === 'deleted') {
       if (member.deletedAt === undefined || member.deletedBy === 'admin') {

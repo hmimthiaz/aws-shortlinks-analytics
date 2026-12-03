@@ -127,6 +127,7 @@ interface Body {
 const parse = (r: { body?: string | undefined }) => JSON.parse(r.body ?? '{}') as Body
 const code = (r: { body?: string | undefined }) => parse(r).error
 const admin = () => actorOf('member', true)
+const decide = (createdAt = stored.createdAt) => ({ actor: admin(), body: { createdAt } })
 afterEach(() => vi.restoreAllMocks())
 
 describe('POST /api/requests', () => {
@@ -267,9 +268,9 @@ describe('approve', () => {
 
   it('runs the four items and sends the welcome mail without the reason', async () => {
     const { requests, mailer, call } = setup()
-    const res = await call('POST', path, { actor: admin() })
+    const res = await call('POST', path, decide())
     expect(res.statusCode).toBe(200)
-    expect(requests.approveItems).toHaveBeenCalledWith(stored, NOW)
+    expect(requests.approveItems).toHaveBeenCalledWith(stored, stored.createdAt, NOW)
     expect(requests.transact).toHaveBeenCalledWith(['a0', 'a1', 'a2', 'a3'])
     expect(parse(res).member).toMatchObject({ googleSub: '111', via: 'request' })
     expect(mailer.send).toHaveBeenCalledTimes(1)
@@ -286,7 +287,7 @@ describe('approve', () => {
   it('answers 404 for a missing request', async () => {
     const { requests, call } = setup()
     requests.get.mockResolvedValue(undefined)
-    expect((await call('POST', path, { actor: admin() })).statusCode).toBe(404)
+    expect((await call('POST', path, decide())).statusCode).toBe(404)
   })
 
   it.each([
@@ -297,7 +298,7 @@ describe('approve', () => {
   ])('maps cancellation %j to %s', async (codes, error) => {
     const { mailer, requests, call } = setup()
     requests.transact.mockRejectedValue(cancelled(...codes))
-    const res = await call('POST', path, { actor: admin() })
+    const res = await call('POST', path, decide())
     expect(res.statusCode).toBe(409)
     expect(code(res)).toBe(error)
     expect(mailer.send).not.toHaveBeenCalled()
@@ -306,16 +307,14 @@ describe('approve', () => {
   it('rethrows a transaction conflict', async () => {
     const { requests, call } = setup()
     requests.transact.mockRejectedValue(cancelled('TransactionConflict'))
-    await expect(call('POST', path, { actor: admin() })).rejects.toBeInstanceOf(
-      TransactionCanceledException,
-    )
+    await expect(call('POST', path, decide())).rejects.toBeInstanceOf(TransactionCanceledException)
   })
 
   it('ignores a disabled mailer silently', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const { mailer, call } = setup()
     mailer.send.mockRejectedValue(new MailDisabledError())
-    expect((await call('POST', path, { actor: admin() })).statusCode).toBe(200)
+    expect((await call('POST', path, decide())).statusCode).toBe(200)
     expect(error).not.toHaveBeenCalled()
   })
 
@@ -323,7 +322,7 @@ describe('approve', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const { mailer, call } = setup()
     mailer.send.mockRejectedValue(new Error('failed for a@x.test'))
-    expect((await call('POST', path, { actor: admin() })).statusCode).toBe(200)
+    expect((await call('POST', path, decide())).statusCode).toBe(200)
     expect(error).toHaveBeenCalledExactlyOnceWith('Approval mail failed', { error: 'Error' })
   })
 
@@ -334,8 +333,46 @@ describe('approve', () => {
 
   it('answers 404 for a non-numeric sub', async () => {
     const { call } = setup()
-    const res = await call('POST', '/api/admin/requests/abc/approve', { actor: admin() })
+    const res = await call('POST', '/api/admin/requests/abc/approve', decide())
     expect(res.statusCode).toBe(404)
+  })
+})
+
+describe.each(['approve', 'reject'])('%s checks the shown request', (verb) => {
+  const path = `/api/admin/requests/111/${verb}`
+
+  it.each([
+    ['no body', undefined],
+    ['no createdAt', {}],
+    ['a non-ISO createdAt', { createdAt: 'yesterday' }],
+    ['an extra field', { createdAt: stored.createdAt, x: 1 }],
+  ])('rejects %s', async (_name, body) => {
+    const { requests, call } = setup()
+    const res = await call('POST', path, { actor: admin(), body })
+    expect(res.statusCode).toBe(400)
+    expect(requests.transact).not.toHaveBeenCalled()
+  })
+
+  it('answers request_changed when the stored request is newer than the shown one', async () => {
+    const { requests, call } = setup()
+    const res = await call('POST', path, decide('2026-12-01T09:00:00.000Z'))
+    expect(res.statusCode).toBe(409)
+    expect(parse(res)).toEqual({
+      error: 'request_changed',
+      message: 'This request changed. Reload and try again.',
+    })
+    expect(requests.transact).not.toHaveBeenCalled()
+  })
+
+  it('answers request_changed when the request was replaced before the write', async () => {
+    const { requests, call } = setup()
+    requests.get
+      .mockResolvedValueOnce(stored)
+      .mockResolvedValueOnce({ ...stored, createdAt: '2026-12-03T09:30:00.000Z' })
+    requests.transact.mockRejectedValue(cancelled('ConditionalCheckFailed', 'None', 'None', 'None'))
+    const res = await call('POST', path, decide())
+    expect(res.statusCode).toBe(409)
+    expect(code(res)).toBe('request_changed')
   })
 })
 
@@ -346,12 +383,13 @@ describe('reject', () => {
     const { requests, call } = setup()
     const addr = { memoryUntil: NOW + 90 * DAY }
     requests.getAddr.mockResolvedValue(addr)
-    const res = await call('POST', path, { actor: admin() })
+    const res = await call('POST', path, decide())
     const until = NOW + 30 * DAY
     expect(res.statusCode).toBe(200)
     expect(requests.getAddr).toHaveBeenCalledWith(addressDigest('k', 'a@x.test'))
     expect(requests.rejectItems).toHaveBeenCalledWith(
       stored,
+      stored.createdAt,
       addressDigest('k', 'a@x.test'),
       addr,
       until,
@@ -368,7 +406,7 @@ describe('reject', () => {
   it('answers 409 when the request is no longer pending', async () => {
     const { requests, call } = setup()
     requests.transact.mockRejectedValue(cancelled('ConditionalCheckFailed', 'None'))
-    const res = await call('POST', path, { actor: admin() })
+    const res = await call('POST', path, decide())
     expect(res.statusCode).toBe(409)
     expect(code(res)).toBe('request_not_pending')
   })
@@ -376,6 +414,35 @@ describe('reject', () => {
   it('answers 404 for a missing request', async () => {
     const { requests, call } = setup()
     requests.get.mockResolvedValue(undefined)
-    expect((await call('POST', path, { actor: admin() })).statusCode).toBe(404)
+    expect((await call('POST', path, decide())).statusCode).toBe(404)
+  })
+
+  it('re-reads the address once when it changed and retries', async () => {
+    const { requests, call } = setup()
+    const later = { memoryUntil: NOW + 90 * DAY }
+    requests.getAddr.mockResolvedValueOnce(undefined).mockResolvedValueOnce(later)
+    requests.transact
+      .mockRejectedValueOnce(cancelled('None', 'ConditionalCheckFailed'))
+      .mockResolvedValueOnce(undefined)
+    const res = await call('POST', path, decide())
+    expect(res.statusCode).toBe(200)
+    expect(requests.getAddr).toHaveBeenCalledTimes(2)
+    expect(requests.rejectItems).toHaveBeenLastCalledWith(
+      stored,
+      stored.createdAt,
+      addressDigest('k', 'a@x.test'),
+      later,
+      NOW + 30 * DAY,
+      NOW,
+    )
+  })
+
+  it('answers 409 conflict when the address changes twice', async () => {
+    const { requests, call } = setup()
+    requests.transact.mockRejectedValue(cancelled('None', 'ConditionalCheckFailed'))
+    const res = await call('POST', path, decide())
+    expect(res.statusCode).toBe(409)
+    expect(code(res)).toBe('conflict')
+    expect(requests.transact).toHaveBeenCalledTimes(2)
   })
 })

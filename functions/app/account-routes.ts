@@ -2,6 +2,7 @@ import { TransactionCanceledException } from '@aws-sdk/client-dynamodb'
 import { TransactWriteCommand } from '@aws-sdk/lib-dynamodb'
 import { z } from 'zod'
 import { normaliseEmail } from '../../src/shared/email.js'
+import { errorName } from '../../src/shared/error-name.js'
 import { DAY_MS } from '../../src/shared/time.js'
 import { inviteIndexKey, memberIndexKey, memberKey } from '../../src/shared/table-keys.js'
 import type { ApiDeps, ApiRequest, Routes } from './api.js'
@@ -13,6 +14,7 @@ import type { InviteStore } from './invite-store.js'
 import { decodeCursor, encodeCursor, type TableKey } from './link-store.js'
 import {
   blockDelete,
+  blockKey,
   blockPut,
   statusUpdate,
   type BlockItem,
@@ -65,16 +67,25 @@ function normalised(email: string): string | undefined {
   }
 }
 
+// A block record read at sign-in; the first one found is the one that triggers the block.
+export interface FoundBlock {
+  kind: BlockKind
+  value: string
+  reason?: string
+}
+
 export interface MemberBlocker {
   // Undefined when the member's status moved first.
   block: (member: MemberItem, reason: string | undefined) => Promise<MemberItem | undefined>
+  // False when the triggering block was removed meanwhile, so the member is not blocked.
+  blockAtSignIn: (member: MemberItem, found: [FoundBlock, ...FoundBlock[]]) => Promise<boolean>
   closeOpenInvites: (googleSub: string) => Promise<void>
 }
 
 export function memberBlocker(
-  deps: Pick<AccountDeps, 'invites' | 'tableName' | 'send' | 'now'>,
+  deps: Pick<AccountDeps, 'members' | 'invites' | 'tableName' | 'send' | 'now'>,
 ): MemberBlocker {
-  const { invites, tableName } = deps
+  const { members, invites, tableName } = deps
 
   // System action: members cannot cancel invites, so blocking or deleting closes them.
   async function closeOpenInvites(sub: string): Promise<void> {
@@ -87,6 +98,15 @@ export function memberBlocker(
       }
       startKey = page.nextKey
     } while (startKey)
+  }
+
+  // The block already stands; invites from a blocked inviter cannot be accepted and expire.
+  async function closeInvitesAfterBlock(sub: string): Promise<void> {
+    try {
+      await closeOpenInvites(sub)
+    } catch (error) {
+      console.error('Closing invites after a block failed', { error: errorName(error) })
+    }
   }
 
   // A deleted account keeps its status so the purge still runs; the block records refuse it.
@@ -126,11 +146,78 @@ export function memberBlocker(
       if (cancelledAtFirst(error)) return undefined
       throw error
     }
-    await closeOpenInvites(googleSub)
+    await closeInvitesAfterBlock(googleSub)
     return deleted ? member : { ...member, status: 'blocked', blockedAt: now }
   }
 
-  return { block, closeOpenInvites }
+  function blockedStatus(googleSub: string, now: string, otherEmail?: string): TransactItem {
+    const item = statusUpdate(tableName, googleSub, ['active'], 'blocked', now)
+    if (otherEmail === undefined || !item.Update) return item
+    return {
+      Update: {
+        ...item.Update,
+        UpdateExpression: `${item.Update.UpdateExpression}, blockedEmailNorm = :blockedEmail`,
+        ExpressionAttributeValues: {
+          ...item.Update.ExpressionAttributeValues,
+          ':blockedEmail': otherEmail,
+        },
+      },
+    }
+  }
+
+  // Index 0 is the status, index 1 the triggering block; existing block records stay as written.
+  async function blockAtSignIn(
+    member: MemberItem,
+    found: [FoundBlock, ...FoundBlock[]],
+  ): Promise<boolean> {
+    const [trigger] = found
+    const now = new Date(deps.now()).toISOString()
+    const { googleSub, emailNorm } = member
+    const fields = {
+      googleSub,
+      emailNorm,
+      createdAt: now,
+      ...(trigger.reason ? { reason: trigger.reason } : {}),
+    }
+    const exists = (kind: BlockKind, value: string): boolean =>
+      found.some((b) => b.kind === kind && b.value === value)
+    const otherEmail = found.find((b) => b.kind === 'email' && b.value !== emailNorm)?.value
+    const items: TransactItem[] = [
+      blockedStatus(googleSub, now, otherEmail),
+      {
+        ConditionCheck: {
+          TableName: tableName,
+          Key: blockKey(trigger.kind, trigger.value),
+          ConditionExpression: 'attribute_exists(pk)',
+        },
+      },
+    ]
+    const records: BlockItem[] = [
+      { kind: 'sub', ...fields },
+      { kind: 'email', ...fields },
+    ]
+    for (const record of records) {
+      const value = record.kind === 'sub' ? googleSub : emailNorm
+      if (exists(record.kind, value)) continue
+      const put = blockPut(tableName, record).Put
+      if (put) items.push({ Put: { ...put, ConditionExpression: 'attribute_not_exists(pk)' } })
+    }
+    try {
+      await deps.send(new TransactWriteCommand({ TransactItems: items }))
+    } catch (error) {
+      if (!(error instanceof TransactionCanceledException)) throw error
+      const codes = error.CancellationReasons?.map((reason) => reason.Code) ?? []
+      if (codes[0] === 'ConditionalCheckFailed') return true
+      if (codes[1] === 'ConditionalCheckFailed') return false
+      // Parallel first requests: the other one may have blocked the member already.
+      if ((await members.get(googleSub))?.status === 'blocked') return true
+      throw error
+    }
+    await closeInvitesAfterBlock(googleSub)
+    return true
+  }
+
+  return { block, blockAtSignIn, closeOpenInvites }
 }
 
 export function createAccountRoutes(deps: AccountDeps): Routes {
@@ -167,16 +254,19 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
   }
 
   async function unblockMember(member: MemberItem): Promise<MemberItem | undefined> {
+    const other = member.blockedEmailNorm
     if (member.status === 'deleted') {
       const sub = await members.deleteBlock('sub', member.googleSub)
       const email = await members.deleteBlock('email', member.emailNorm)
-      return sub || email ? member : undefined
+      const otherEmail = other !== undefined && (await members.deleteBlock('email', other))
+      return sub || email || otherEmail ? member : undefined
     }
     try {
       await transact([
         statusUpdate(tableName, member.googleSub, ['blocked'], 'active', nowIso()),
         blockDelete(tableName, 'sub', member.googleSub),
         blockDelete(tableName, 'email', member.emailNorm),
+        ...(other === undefined ? [] : [blockDelete(tableName, 'email', other)]),
       ])
     } catch (error) {
       if (cancelledAtFirst(error)) return undefined
@@ -184,6 +274,7 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
     }
     const active: MemberItem = { ...member, status: 'active' }
     delete active.blockedAt
+    delete active.blockedEmailNorm
     delete active.deletedAt
     return active
   }
@@ -207,11 +298,20 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
 
   async function restoreOwn(req: ApiRequest): Promise<Result> {
     const { actor } = req
+    const deletedAt = actor.member?.deletedAt
     if (actor.state !== 'deleted' || actor.member?.deletedBy === 'admin') return cannotRestore()
-    if (actor.restoreUntil !== undefined && actor.restoreUntil <= deps.now()) {
+    const now = deps.now()
+    if (actor.restoreUntil !== undefined && actor.restoreUntil <= now) {
       return errorResult(409, 'restore_expired', 'This account can no longer be restored.')
     }
-    const member = await members.setStatus(actor.googleSub, ['deleted'], 'active', nowIso())
+    if (deletedAt === undefined) return cannotRestore()
+    const cutoff = now - settings.limits.deletedAccountRecoveryDays * DAY_MS
+    const member = await members.restoreSelfDeleted(
+      actor.googleSub,
+      deletedAt,
+      new Date(cutoff).toISOString(),
+      new Date(now).toISOString(),
+    )
     return member ? json(200, { state: 'member' }) : cannotRestore()
   }
 

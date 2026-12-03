@@ -59,6 +59,7 @@ function setup(
       Promise.resolve(blocks[`${kind}:${value}`]),
     ),
     setStatus: vi.fn(unused),
+    restoreSelfDeleted: vi.fn(unused),
     setAdminFields: vi.fn(unused),
     listByStatus: vi.fn(unused),
     putBlock: vi.fn(unused),
@@ -70,7 +71,7 @@ function setup(
       Promise.resolve(items.request?.googleSub === googleSub ? items.request : undefined),
     ),
   }
-  const blockMember = vi.fn(() => Promise.resolve(undefined))
+  const blockMember = vi.fn(() => Promise.resolve(true))
   const resolve = createActorResolver({
     admin: ADMIN,
     members,
@@ -146,7 +147,31 @@ describe('createActorResolver', () => {
       blocks: { 'email:a@x.test': block },
     })
     expect((await resolve(CLAIMS))?.state).toBe('blocked')
-    expect(blockMember).toHaveBeenCalledWith(member(), 'spam')
+    expect(blockMember).toHaveBeenCalledWith(member(), [
+      { kind: 'email', value: 'a@x.test', reason: 'spam' },
+    ])
+  })
+
+  it('passes every block found, the triggering one first', async () => {
+    const sub: BlockItem = { kind: 'sub', googleSub: '555', reason: 'spam', createdAt: CREATED }
+    const email: BlockItem = { kind: 'email', emailNorm: 'a@x.test', createdAt: CREATED }
+    const joined = member({ email: 'old@x.test', emailNorm: 'old@x.test' })
+    const { resolve, blockMember } = setup({
+      member: joined,
+      blocks: { 'sub:555': sub, 'email:a@x.test': email },
+    })
+    expect((await resolve(CLAIMS))?.state).toBe('blocked')
+    expect(blockMember).toHaveBeenCalledWith(joined, [
+      { kind: 'sub', value: '555', reason: 'spam' },
+      { kind: 'email', value: 'a@x.test' },
+    ])
+  })
+
+  it('keeps a member whose triggering block was removed meanwhile', async () => {
+    const block: BlockItem = { kind: 'sub', googleSub: '555', createdAt: CREATED }
+    const { resolve, blockMember } = setup({ member: member(), blocks: { 'sub:555': block } })
+    blockMember.mockResolvedValue(false)
+    expect((await resolve(CLAIMS))?.state).toBe('member')
   })
 
   it('blocks the profile when the stored email is blocked after a Google email change', async () => {
@@ -158,7 +183,7 @@ describe('createActorResolver', () => {
     })
     expect((await resolve(CLAIMS))?.state).toBe('blocked')
     expect(members.getBlock).toHaveBeenCalledWith('email', 'old@x.test')
-    expect(blockMember).toHaveBeenCalledWith(joined, undefined)
+    expect(blockMember).toHaveBeenCalledWith(joined, [{ kind: 'email', value: 'old@x.test' }])
   })
 
   it('leaves a profile alone when it is not active', async () => {

@@ -176,7 +176,13 @@ function liveDeps(): AppDeps {
       requests,
       settings,
       now,
-      blockMember: memberBlocker({ invites, tableName: requireEnv('TABLE_NAME'), send, now }).block,
+      blockMember: memberBlocker({
+        members,
+        invites,
+        tableName: requireEnv('TABLE_NAME'),
+        send,
+        now,
+      }).blockAtSignIn,
     }),
     auth: createAuthRoutes({ oauth, tokens: createTokenClient(oauth), verifyIdToken }),
     api: createApi({
