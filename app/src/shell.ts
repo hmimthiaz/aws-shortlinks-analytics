@@ -192,7 +192,7 @@ export function renderShell(page: HTMLElement, me: Me): HTMLElement {
   const menu = navMenu(me)
   const shell = h(
     'div',
-    { class: 'drawer lg:drawer-open' },
+    { class: 'drawer lg:drawer-open max-w-7xl mx-auto' },
     toggle,
     h(
       'div',
@@ -224,7 +224,7 @@ export function renderShell(page: HTMLElement, me: Me): HTMLElement {
       h('label', { for: 'nav', class: 'drawer-overlay', 'aria-label': 'Close menu' }),
       h(
         'aside',
-        { class: 'bg-base-100 border-r border-base-300 w-64 min-h-full flex flex-col' },
+        { class: 'bg-base-100 border-r xl:border-l border-base-300 w-64 min-h-full flex flex-col' },
         h('div', { class: 'px-5 py-5' }, brand(me.domain)),
         h(
           'div',
