@@ -17,5 +17,5 @@
     "scripts/**/*.ts",
     "test/**/*.ts"
   ],
-  "ignoreDependencies": ["lucide", "qrcode-generator"]
+  "ignoreDependencies": ["qrcode-generator"]
 }
