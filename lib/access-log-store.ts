@@ -8,9 +8,6 @@ import { siteNames } from './naming.js'
 import { acknowledge } from './nag.js'
 
 export const ACCESS_LOG_PREFIX = 'access/'
-export const ACCESS_LOG_ERROR_PREFIX = 'errors/'
-export const APP_ACCESS_LOG_PREFIX = 'app-access/'
-export const APP_ACCESS_LOG_ERROR_PREFIX = 'app-errors/'
 
 export interface AccessLogStoreProps {
   config: DeployConfig

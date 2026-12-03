@@ -23,7 +23,6 @@ import {
   acknowledgeBucketDeployment,
   arnWildcard,
   CLOUDFRONT_GEO,
-  CLOUDFRONT_LOGGING_V2,
   FUNCTION_VERSIONS,
 } from './nag.js'
 
@@ -133,7 +132,11 @@ export class AppSiteStack extends cdk.Stack {
       },
     })
 
-    acknowledge(this.distribution, CLOUDFRONT_GEO, CLOUDFRONT_LOGGING_V2)
+    acknowledge(this.distribution, CLOUDFRONT_GEO, {
+      rule: 'CFR3',
+      reason:
+        'On the CloudFront Free flat-rate plan, which does not support standard access logs; app API requests are logged by the app Lambda and the web ACL.',
+    })
 
     const pageFiles = new s3deploy.BucketDeployment(this, 'PageFiles', {
       destinationBucket: this.pages.bucket,

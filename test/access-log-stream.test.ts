@@ -50,12 +50,7 @@ describe('AccessLogStream', () => {
     })
     const config = loadConfig('test/fixtures/deploy.json')
     const store = new AccessLogStore(stack, 'Store', { config })
-    new AccessLogStream(stack, 'Stream', {
-      store,
-      streamName: 'shortlinks-example-com-access-logs',
-      dataPrefix: 'access/',
-      errorPrefix: 'errors/',
-    })
+    new AccessLogStream(stack, 'Stream', { config, store })
     template = Template.fromStack(stack)
 
     const streams = template.findResources('AWS::KinesisFirehose::DeliveryStream') as Record<

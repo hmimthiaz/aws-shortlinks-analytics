@@ -12,18 +12,6 @@ export interface LogsStackProps extends cdk.StackProps {
   config: DeployConfig
   distributionId: string
   deliveryStreamArn: string
-  appDistributionId: string
-  appDeliveryStreamArn: string
-}
-
-interface AccessLogDelivery {
-  idPrefix: string
-  distributionId: string
-  deliveryStreamArn: string
-  logGroupName: string
-  sourceName: string
-  destinationName: string
-  subscriptionName: string
 }
 
 export class LogsStack extends cdk.Stack {
@@ -31,29 +19,8 @@ export class LogsStack extends cdk.Stack {
     super(scope, id, { ...props, crossRegionReferences: true })
     const names = siteNames(props.config.domain)
 
-    this.deliverAccessLogs({
-      idPrefix: '',
-      distributionId: props.distributionId,
-      deliveryStreamArn: props.deliveryStreamArn,
+    const logGroup = new logs.LogGroup(this, 'AccessLogs', {
       logGroupName: names.accessLogGroup,
-      sourceName: names.accessLogSource,
-      destinationName: names.accessLogDestination,
-      subscriptionName: names.accessLogSubscription,
-    })
-    this.deliverAccessLogs({
-      idPrefix: 'App',
-      distributionId: props.appDistributionId,
-      deliveryStreamArn: props.appDeliveryStreamArn,
-      logGroupName: names.appAccessLogGroup,
-      sourceName: names.appAccessLogSource,
-      destinationName: names.appAccessLogDestination,
-      subscriptionName: names.appAccessLogSubscription,
-    })
-  }
-
-  private deliverAccessLogs(d: AccessLogDelivery): void {
-    const logGroup = new logs.LogGroup(this, `${d.idPrefix}AccessLogs`, {
-      logGroupName: d.logGroupName,
       retention: logs.RetentionDays.ONE_DAY,
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     })
@@ -69,46 +36,42 @@ export class LogsStack extends cdk.Stack {
       }),
     )
 
-    const subscription = new logs.SubscriptionFilter(this, `${d.idPrefix}ToFirehose`, {
+    const subscription = new logs.SubscriptionFilter(this, 'ToFirehose', {
       logGroup,
-      filterName: d.subscriptionName,
+      filterName: names.accessLogSubscription,
       filterPattern: logs.FilterPattern.allEvents(),
       destination: new destinations.FirehoseDestination(
-        firehose.DeliveryStream.fromDeliveryStreamArn(
-          this,
-          `${d.idPrefix}Stream`,
-          d.deliveryStreamArn,
-        ),
+        firehose.DeliveryStream.fromDeliveryStreamArn(this, 'Stream', props.deliveryStreamArn),
       ),
     })
 
     const logGroupArn = this.formatArn({
       service: 'logs',
       resource: 'log-group',
-      resourceName: d.logGroupName,
+      resourceName: names.accessLogGroup,
       arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME,
     })
     const distributionArn = this.formatArn({
       service: 'cloudfront',
       region: '',
       resource: 'distribution',
-      resourceName: d.distributionId,
+      resourceName: props.distributionId,
     })
 
-    const source = new logs.CfnDeliverySource(this, `${d.idPrefix}DeliverySource`, {
-      name: d.sourceName,
+    const source = new logs.CfnDeliverySource(this, 'DeliverySource', {
+      name: names.accessLogSource,
       logType: 'ACCESS_LOGS',
       resourceArn: distributionArn,
     })
-    const destination = new logs.CfnDeliveryDestination(this, `${d.idPrefix}DeliveryDestination`, {
-      name: d.destinationName,
+    const destination = new logs.CfnDeliveryDestination(this, 'DeliveryDestination', {
+      name: names.accessLogDestination,
       destinationResourceArn: logGroupArn,
       outputFormat: 'json',
     })
     destination.node.addDependency(logGroup)
 
-    const delivery = new logs.CfnDelivery(this, `${d.idPrefix}Delivery`, {
-      deliverySourceName: d.sourceName,
+    const delivery = new logs.CfnDelivery(this, 'Delivery', {
+      deliverySourceName: names.accessLogSource,
       deliveryDestinationArn: destination.attrArn,
       recordFields: accessLogRecordFields(),
     })

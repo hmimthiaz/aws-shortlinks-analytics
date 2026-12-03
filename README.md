@@ -25,7 +25,7 @@ domain. [dxb.io](https://dxb.io) runs on it.
 - A styled website and 404/410 pages, served from S3.
 - A WAF rate limit and a monthly budget alert.
 - No visitor IP addresses stored.
-- Click logs: requests to your domain land in S3 as Parquet, usually within 15–30 minutes, queryable with Athena. Requests to the app are logged the same way, apart, and never counted as clicks.
+- Click logs: requests to your domain land in S3 as Parquet, usually within 15–30 minutes, queryable with Athena.
 - Email alarms when the WAF blocks a flood or the redirect Lambda is throttled.
 - Daily click stats per link (clicks, bots and previews, top countries, referrer domains and devices), counted from the click logs four times a day into DynamoDB.
 - An app at `app.<domain>`: sign in with Google, create, edit, disable and delete links, and read each link's daily stats.
@@ -50,7 +50,7 @@ Firehose, S3, Step Functions, Athena, Amazon SES. Google Web Risk for link check
 
 ## Privacy
 
-No visitor IP addresses are stored. Only the referrer's domain is kept, never the full URL. Raw click logs keep the time, path, status, country, referrer domain, user agent and CloudFront request id for 13 months; no visitor IP address, query string or cookies. Requests to the app (`app.<domain>`) are logged with the same fields and retention, under their own prefix that the click stats never read.
+No visitor IP addresses are stored. Only the referrer's domain is kept, never the full URL. Raw click logs keep the time, path, status, country, referrer domain, user agent and CloudFront request id for 13 months; no visitor IP address, query string or cookies.
 
 Link destinations are sent to Google Web Risk when a link is created or edited and when it is re-checked; stored redirect chains keep host and path only.
 
@@ -151,7 +151,7 @@ This checks the account first. Preview changes with `pnpm run diff`. A new insta
 
 ### What the deploy creates today
 
-A TLS certificate and WAF web ACL in `us-east-1`; a DynamoDB table (kept if the stack is deleted); a private S3 bucket for the website; the redirect Lambda; a CloudFront distribution for your domain with DNS records; a monthly AWS Budgets alert; a third stack in `us-east-1` that sends the access logs of both CloudFront distributions (your domain and `app.<domain>`) to one-day log groups and on to one Firehose stream each, which write Parquet files to a private S3 bucket (kept if the stack is deleted) with a Glue table for Athena over the redirect logs; a stats state machine with two schedules, two Lambdas, an error log group, a DynamoDB table for daily totals, an Athena workgroup and a query results bucket (results deleted after 7 days); a fourth stack (`shortlinks-<slug>-admin`, its name from before the rename) with a Cognito user pool (Google sign-in on `auth.<domain>`), the app Lambda, a private bucket for the app pages and a CloudFront distribution for `app.<domain>` with its own certificates and web ACL (the user pool is kept if the stack is deleted); the secret `shortlinks-<slug>/address-key` (kept if the stack is deleted); and the jobs Lambda `shortlinks-<slug>-jobs` with the daily schedules `shortlinks-<slug>-cleanup` and `shortlinks-<slug>-digest` and a rule for mail events. The app stack also holds the link checker: the fetcher Lambda, the re-check Lambda `shortlinks-<slug>-recheck` with its nightly schedule and failure alarm, and the SES sending identity `<mailSubdomain>.<domain>` with its DKIM records, configuration set `shortlinks-<slug>-mail` and bounce and complaint alarms. The Google Web Risk key is a secret you create yourself (`shortlinks-<slug>/web-risk`); the deploy only reads it.
+A TLS certificate and WAF web ACL in `us-east-1`; a DynamoDB table (kept if the stack is deleted); a private S3 bucket for the website; the redirect Lambda; a CloudFront distribution for your domain with DNS records; a monthly AWS Budgets alert; a third stack in `us-east-1` that sends CloudFront access logs to a one-day log group and on to a Firehose stream, which writes Parquet files to a private S3 bucket (kept if the stack is deleted) with a Glue table for Athena; a stats state machine with two schedules, two Lambdas, an error log group, a DynamoDB table for daily totals, an Athena workgroup and a query results bucket (results deleted after 7 days); a fourth stack (`shortlinks-<slug>-admin`, its name from before the rename) with a Cognito user pool (Google sign-in on `auth.<domain>`), the app Lambda, a private bucket for the app pages and a CloudFront distribution for `app.<domain>` with its own certificates and web ACL (the user pool is kept if the stack is deleted); the secret `shortlinks-<slug>/address-key` (kept if the stack is deleted); and the jobs Lambda `shortlinks-<slug>-jobs` with the daily schedules `shortlinks-<slug>-cleanup` and `shortlinks-<slug>-digest` and a rule for mail events. The app stack also holds the link checker: the fetcher Lambda, the re-check Lambda `shortlinks-<slug>-recheck` with its nightly schedule and failure alarm, and the SES sending identity `<mailSubdomain>.<domain>` with its DKIM records, configuration set `shortlinks-<slug>-mail` and bounce and complaint alarms. The Google Web Risk key is a secret you create yourself (`shortlinks-<slug>/web-risk`); the deploy only reads it.
 
 ### Website
 
@@ -281,8 +281,6 @@ CloudFront writes an access log record for each request to the log group `/aws/v
 
 Never logged: IP address, `X-Forwarded-For`, port, query string, cookies, full referrer, ASN.
 
-Requests to the app's distribution (`app.<domain>`) are logged with the same fields: CloudFront writes them to the log group `/aws/vendedlogs/shortlinks-<slug>/app-access` (kept 1 day), and the Firehose stream `shortlinks-<slug>-app-logs` writes them to the same bucket under `app-access/dt=YYYY-MM-DD-HH/` (errors under `app-errors/`), kept 13 months. The table `redirect_access` and the click stats read only `access/`, so app requests are never counted as clicks.
-
 Logs usually show up 15–30 minutes after the click. CloudFront delivers logs on a best-effort basis and can be later.
 
 Files sit under `access/dt=YYYY-MM-DD-HH/`, in UTC, by the hour the record arrived. A click can land in an earlier or later hour's folder, so filter on `ts_ms`, not only on `dt`.
@@ -391,7 +389,7 @@ A deployment made before members, link safety and mail existed upgrades in this 
 
 ### Remove
 
-While the distribution is on a flat-rate plan its web ACL cannot be removed or replaced, so never rename it. To tear down: cancel the plan in the CloudFront console and wait for it to end, then delete the stacks `shortlinks-<slug>-logs`, `shortlinks-<slug>-admin`, `shortlinks-<slug>-app` and `shortlinks-<slug>-edge` in CloudFormation, in that order (cancel the `app.<domain>` distribution's Free plan too). The DynamoDB table is kept on delete; remove it by hand if you no longer need the links. The click log bucket is kept too; empty and delete it by hand if you no longer need the logs. The daily totals table `shortlinks-<slug>-stats` is also kept on delete; remove it by hand if you no longer need the stats. The Athena query results bucket and stats workgroup are deleted with the app stack. The Cognito user pool `shortlinks-<slug>-users` is kept on delete; delete it by hand, and delete the secret `shortlinks-<slug>/google-oauth` if you no longer need it. Delete the secret `shortlinks-<slug>/web-risk` too if you no longer need it. The SES identity, configuration set and DKIM records go with the app stack; remove the Google Postmaster Tools TXT record from the hosted zone by hand.
+While the distribution is on a flat-rate plan its web ACL cannot be removed or replaced, so never rename it. To tear down: cancel the plan in the CloudFront console and wait for it to end, then delete the stacks `shortlinks-<slug>-admin`, `shortlinks-<slug>-logs`, `shortlinks-<slug>-app` and `shortlinks-<slug>-edge` in CloudFormation, in that order (cancel the `app.<domain>` distribution's Free plan too). The DynamoDB table is kept on delete; remove it by hand if you no longer need the links. The click log bucket is kept too; empty and delete it by hand if you no longer need the logs. The daily totals table `shortlinks-<slug>-stats` is also kept on delete; remove it by hand if you no longer need the stats. The Athena query results bucket and stats workgroup are deleted with the app stack. The Cognito user pool `shortlinks-<slug>-users` is kept on delete; delete it by hand, and delete the secret `shortlinks-<slug>/google-oauth` if you no longer need it. Delete the secret `shortlinks-<slug>/web-risk` too if you no longer need it. The SES identity, configuration set and DKIM records go with the app stack; remove the Google Postmaster Tools TXT record from the hosted zone by hand.
 
 ## License
 

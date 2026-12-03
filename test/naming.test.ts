@@ -30,10 +30,6 @@ describe('siteNames', () => {
       accessLogSource: 'shortlinks-example-com-log-src',
       accessLogDestination: 'shortlinks-example-com-log-dst',
       accessLogSubscription: 'shortlinks-example-com-to-firehose',
-      appAccessLogStream: 'shortlinks-example-com-app-logs',
-      appAccessLogSource: 'shortlinks-example-com-app-src',
-      appAccessLogDestination: 'shortlinks-example-com-app-dst',
-      appAccessLogSubscription: 'shortlinks-example-com-app-firehose',
       glueDatabase: 'shortlinks_example_com',
       accessLogTable: 'redirect_access',
       statsTable: 'shortlinks-example-com-stats',
@@ -61,7 +57,6 @@ describe('siteNames', () => {
       addressKeySecret: 'shortlinks-example-com/address-key',
       webRiskSecret: 'shortlinks-example-com/web-risk',
       accessLogGroup: '/aws/vendedlogs/shortlinks-example-com/redirect-access',
-      appAccessLogGroup: '/aws/vendedlogs/shortlinks-example-com/app-access',
       statsLogGroup: '/aws/vendedlogs/states/shortlinks-example-com-stats',
       recheckFailedAlarm: 'shortlinks-example-com-recheck-failed',
       mailConfigSet: 'shortlinks-example-com-mail',
@@ -111,8 +106,6 @@ describe('siteNames', () => {
     const names = siteNames('a'.repeat(35) + '.com')
     expect(names.accessLogSource.length).toBeLessThanOrEqual(60)
     expect(names.accessLogDestination.length).toBeLessThanOrEqual(60)
-    expect(names.appAccessLogSource.length).toBeLessThanOrEqual(60)
-    expect(names.appAccessLogDestination.length).toBeLessThanOrEqual(60)
   })
 
   it('does not length-check the access log group', () => {
