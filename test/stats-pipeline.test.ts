@@ -258,7 +258,7 @@ describe('StatsPipeline', () => {
     for (const r of put) expect(r.endsWith('/results/*')).toBe(true)
   })
 
-  it('logs errors to its own log group kept one month', () => {
+  it('logs every state transition, without execution data, to its own log group kept one month', () => {
     template.hasResourceProperties('AWS::Logs::LogGroup', {
       LogGroupName: '/aws/vendedlogs/states/shortlinks-example-com-stats',
       RetentionInDays: 30,
@@ -267,7 +267,7 @@ describe('StatsPipeline', () => {
       Level: string
       IncludeExecutionData?: boolean
     }
-    expect(logging.Level).toBe('ERROR')
+    expect(logging.Level).toBe('ALL')
     expect(logging.IncludeExecutionData ?? false).toBe(false)
   })
 

@@ -90,17 +90,13 @@ export class StatsPipeline extends Construct {
           retention: logs.RetentionDays.ONE_MONTH,
           removalPolicy: cdk.RemovalPolicy.DESTROY,
         }),
-        level: sfn.LogLevel.ERROR,
+        level: sfn.LogLevel.ALL,
+        includeExecutionData: false,
       },
     })
     this.stateMachine.node.addDependency(store.workgroup)
     acknowledge(
       this.stateMachine,
-      {
-        rule: 'SF1',
-        reason:
-          'TODO-REVIEW: logs at ERROR level by choice; the rule requires ALL, which logs every state transition.',
-      },
       { rule: 'SF2', reason: 'Daily batch job; X-Ray tracing is not worth the cost.' },
       { rule: arnWildcard(functions.plan, ':*'), reason: FUNCTION_VERSIONS },
       { rule: arnWildcard(functions.writeTotals, ':*'), reason: FUNCTION_VERSIONS },
@@ -115,7 +111,7 @@ export class StatsPipeline extends Construct {
       {
         rule: 'IAM5[Resource::*]',
         reason:
-          'TODO-REVIEW: CDK grants the CloudWatch Logs delivery actions Step Functions logging needs on *.',
+          'CloudWatch Logs delivery actions for Step Functions logging do not support resource-level permissions, so AWS requires them on *.',
       },
     )
 
