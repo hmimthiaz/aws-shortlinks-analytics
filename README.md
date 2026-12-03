@@ -1,5 +1,20 @@
 # aws-shortlinks-analytics
 
+<p align="center">
+  <a href="https://claude.com/claude-code"><img alt="Built with Claude Code" src="https://img.shields.io/badge/Built%20with-Claude%20Code-D97757?style=for-the-badge&logo=claude&logoColor=white"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/hmimthiaz/aws-shortlinks-analytics/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/hmimthiaz/aws-shortlinks-analytics/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/hmimthiaz/aws-shortlinks-analytics/actions/workflows/gitleaks.yml"><img alt="Gitleaks" src="https://github.com/hmimthiaz/aws-shortlinks-analytics/actions/workflows/gitleaks.yml/badge.svg?branch=main"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/hmimthiaz/aws-shortlinks-analytics"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/hmimthiaz/aws-shortlinks-analytics/badge"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+</p>
+
+> **Architected by [Imthiaz Rafiq](https://github.com/hmimthiaz), coded by Claude Code.**
+> Imthiaz designed the system, made every product and architecture call, and reviewed and ran each
+> deploy. Claude Code wrote the code, tests and docs from those specs.
+
 An invite-only URL shortener with click analytics, deployed to your own AWS account with your own
 domain. [dxb.io](https://dxb.io) runs on it.
 
@@ -378,3 +393,7 @@ While the distribution is on a flat-rate plan its web ACL cannot be removed or r
 ## License
 
 [MIT](LICENSE)
+
+## Security
+
+Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
