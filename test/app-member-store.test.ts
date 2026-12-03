@@ -251,6 +251,32 @@ describe('member store', () => {
     })
   })
 
+  it('filters a member list by via and search over email, id and name', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Items: [] })
+    await store.listByStatus('active', undefined, { via: 'invite', q: 'sara' })
+    expect(send.mock.calls[0]![0].input).toEqual({
+      TableName: 'data',
+      IndexName: 'gsi1',
+      KeyConditionExpression: 'gsi1pk = :pk',
+      FilterExpression: '(#via = :via) AND ((contains(#search, :q) OR contains(nameSearch, :q)))',
+      ExpressionAttributeNames: { '#via': 'via', '#search': 'search' },
+      ExpressionAttributeValues: { ':pk': 'MEMBERS#active', ':via': 'invite', ':q': 'sara' },
+      ScanIndexForward: false,
+      Limit: 100,
+    })
+  })
+
+  it('counts the members of a status', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Count: 4 })
+    expect(await store.countByStatus('blocked')).toBe(4)
+    expect(send.mock.calls[0]![0].input).toMatchObject({
+      Select: 'COUNT',
+      ExpressionAttributeValues: { ':pk': 'MEMBERS#blocked' },
+    })
+  })
+
   it('puts a block once and reports a conflict', async () => {
     const { send, store } = setup()
     const block = { kind: 'sub' as const, googleSub: '222', createdAt: now }

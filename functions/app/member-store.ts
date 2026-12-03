@@ -24,6 +24,13 @@ import { nameSearchOf, searchText } from '../../src/shared/search.js'
 import type { DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
 import { PAGE_ITEMS, type TableKey } from './link-store.js'
+import { andFilters, countQuery, queryBatch, searchFilter } from './list-query.js'
+
+export const MEMBER_VIAS = ['invite', 'request', 'admin', 'migration'] as const
+export interface MemberListOptions {
+  via?: (typeof MEMBER_VIAS)[number]
+  q?: string
+}
 
 export interface MemberItem {
   googleSub: string
@@ -85,7 +92,9 @@ export interface MemberStore {
   listByStatus(
     status: MemberStatus,
     startKey?: IndexPageKey,
+    options?: MemberListOptions,
   ): Promise<{ members: MemberItem[]; nextKey?: IndexPageKey }>
+  countByStatus(status: MemberStatus): Promise<number>
   getBlock(kind: BlockKind, value: string): Promise<BlockItem | undefined>
   putBlock(block: BlockItem): Promise<boolean>
   deleteBlock(kind: BlockKind, value: string): Promise<boolean>
@@ -95,6 +104,7 @@ export interface MemberStore {
   profiles(subs: string[]): Promise<Map<string, PersonProfile>>
 }
 
+const MEMBER_KEY_NAMES = ['pk', 'sk', 'gsi1pk', 'gsi1sk']
 const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk', 'search', 'nameSearch']
 
 function toMember(item: Record<string, unknown>): MemberItem {
@@ -366,7 +376,33 @@ export function dynamoMemberStore(tableName: string, send: DocSend): MemberStore
       }, undefined)
     },
 
-    async listByStatus(status, startKey) {
+    async listByStatus(status, startKey, options) {
+      if (options) {
+        const via = options.via
+          ? {
+              expression: '#via = :via',
+              names: { '#via': 'via' },
+              values: { ':via': options.via },
+            }
+          : undefined
+        const { items, nextKey } = await queryBatch(
+          send,
+          {
+            TableName: tableName,
+            IndexName: INDEX_NAME,
+            KeyConditionExpression: 'gsi1pk = :pk',
+            ExpressionAttributeValues: { ':pk': memberIndexKey(status, '', '').gsi1pk },
+            ScanIndexForward: false,
+          },
+          andFilters(via, searchFilter(options.q, true)),
+          MEMBER_KEY_NAMES,
+          startKey && { ...startKey },
+        )
+        return {
+          members: items.map(toMember),
+          ...(nextKey ? { nextKey: nextKey as unknown as IndexPageKey } : {}),
+        }
+      }
       const out = await send(
         new QueryCommand({
           TableName: tableName,
@@ -380,6 +416,19 @@ export function dynamoMemberStore(tableName: string, send: DocSend): MemberStore
       )
       const nextKey = out.LastEvaluatedKey as IndexPageKey | undefined
       return { members: (out.Items ?? []).map(toMember), ...(nextKey ? { nextKey } : {}) }
+    },
+
+    async countByStatus(status) {
+      return await countQuery(
+        send,
+        {
+          TableName: tableName,
+          IndexName: INDEX_NAME,
+          KeyConditionExpression: 'gsi1pk = :pk',
+          ExpressionAttributeValues: { ':pk': memberIndexKey(status, '', '').gsi1pk },
+        },
+        undefined,
+      )
     },
 
     async getBlock(kind, value) {

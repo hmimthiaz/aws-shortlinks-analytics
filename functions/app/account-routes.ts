@@ -13,14 +13,17 @@ import { decodeIndexCursor, encodeIndexCursor, type IndexPageKey } from './index
 import { inviteView } from './invite-routes.js'
 import type { InviteStore } from './invite-store.js'
 import { decodeCursor, encodeCursor, type TableKey } from './link-store.js'
+import { qParam } from './list-query.js'
 import {
   blockDelete,
   blockKey,
   blockPut,
+  MEMBER_VIAS,
   statusUpdate,
   type BlockItem,
   type BlockKind,
   type MemberItem,
+  type MemberListOptions,
   type MemberStore,
   type TransactItem,
 } from './member-store.js'
@@ -327,11 +330,43 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
         return invalidRequest()
       }
     }
-    const page = await members.listByStatus(typed, startKey)
+    const options: MemberListOptions = {}
+    if (query.via !== undefined) {
+      if (!(MEMBER_VIAS as readonly string[]).includes(query.via)) return invalidRequest()
+      options.via = query.via as (typeof MEMBER_VIAS)[number]
+    }
+    if (query.q !== undefined) {
+      const q = qParam.safeParse(query.q)
+      if (!q.success) return invalidRequest()
+      options.q = q.data
+    }
+    const [page, counts] = await Promise.all([
+      members.listByStatus(typed, startKey, options),
+      startKey ? undefined : memberCounts(),
+    ])
+    const inviters = await inviterProfiles(page.members)
     return json(200, {
-      items: page.members,
+      items: page.members.map((member) => {
+        const inviter = member.invitedBy ? inviters.get(member.invitedBy) : undefined
+        return inviter
+          ? { ...member, inviter: { email: inviter.email, name: inviter.name } }
+          : member
+      }),
       nextCursor: page.nextKey ? encodeIndexCursor(page.nextKey) : null,
+      ...(counts ? { counts } : {}),
     })
+  }
+
+  async function memberCounts(): Promise<Record<(typeof STATUSES)[number], number>> {
+    const [active, blocked, deleted] = await Promise.all(
+      STATUSES.map((status) => members.countByStatus(status)),
+    )
+    return { active: active ?? 0, blocked: blocked ?? 0, deleted: deleted ?? 0 }
+  }
+
+  async function inviterProfiles(items: { invitedBy?: string }[]) {
+    const subs = [...new Set(items.flatMap((item) => (item.invitedBy ? [item.invitedBy] : [])))]
+    return subs.length > 0 ? await members.profiles(subs) : new Map<string, never>()
   }
 
   async function showMember(sub: string, query: ApiRequest['query']): Promise<Result> {

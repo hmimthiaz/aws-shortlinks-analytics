@@ -99,6 +99,7 @@ function setup() {
     restoreSelfDeleted: vi.fn(),
     setAdminFields: vi.fn(),
     listByStatus: vi.fn().mockResolvedValue({ members: [] }),
+    countByStatus: vi.fn().mockResolvedValue(0),
     getBlock: vi.fn(),
     putBlock: vi.fn().mockResolvedValue(true),
     deleteBlock: vi.fn().mockResolvedValue(true),
@@ -597,13 +598,37 @@ describe('admin member fields and lists', () => {
     members.listByStatus.mockResolvedValue({ members: [member()], nextKey: INDEX_KEY('active') })
     const res = await call('GET', '/api/admin/members')
     expect(res.statusCode).toBe(200)
-    expect(members.listByStatus).toHaveBeenCalledWith('active', undefined)
+    expect(members.listByStatus).toHaveBeenCalledWith('active', undefined, {})
     const cursor = parse(res).nextCursor as string
-    await call('GET', '/api/admin/members', { query: { cursor } })
-    expect(members.listByStatus).toHaveBeenLastCalledWith('active', INDEX_KEY('active'))
+    members.countByStatus.mockClear()
+    const next = await call('GET', '/api/admin/members', { query: { cursor } })
+    expect(members.listByStatus).toHaveBeenLastCalledWith('active', INDEX_KEY('active'), {})
+    expect(members.countByStatus).not.toHaveBeenCalled()
+    expect(parse(next)).not.toHaveProperty('counts')
     const wrong = await call('GET', '/api/admin/members', { query: { status: 'blocked', cursor } })
     expect(outcome(wrong)).toEqual([400, 'invalid_request'])
     const bad = await call('GET', '/api/admin/members', { query: { status: 'gone' } })
+    expect(outcome(bad)).toEqual([400, 'invalid_request'])
+  })
+
+  it('maps via and q, counts the first batch and names the inviter', async () => {
+    const { members, call } = setup()
+    members.countByStatus.mockImplementation((status: string) =>
+      Promise.resolve(status === 'active' ? 3 : status === 'blocked' ? 2 : 1),
+    )
+    members.listByStatus.mockResolvedValue({ members: [member({ invitedBy: '111' })] })
+    members.profiles.mockResolvedValue(new Map([['111', { email: 'b@x.test', name: 'Bo' }]]))
+    const res = await call('GET', '/api/admin/members', { query: { q: ' Sara ', via: 'invite' } })
+    expect(members.listByStatus).toHaveBeenCalledWith('active', undefined, {
+      via: 'invite',
+      q: 'sara',
+    })
+    expect(members.profiles).toHaveBeenCalledWith(['111'])
+    expect(parse(res)).toMatchObject({
+      counts: { active: 3, blocked: 2, deleted: 1 },
+      items: [{ inviter: { email: 'b@x.test', name: 'Bo' } }],
+    })
+    const bad = await call('GET', '/api/admin/members', { query: { via: 'friend' } })
     expect(outcome(bad)).toEqual([400, 'invalid_request'])
   })
 
