@@ -11,7 +11,15 @@ import { icon, type IconName } from './ui/icons.js'
 import { mountList } from './ui/list.js'
 import { statTiles } from './ui/page.js'
 import { openQrDialog } from './ui/qr.js'
-import { emptyState, inviteRow, linkRow, memberHref, rowMenu, shortId } from './ui/rows.js'
+import {
+  emptyCard,
+  emptyState,
+  inviteRow,
+  linkRow,
+  memberHref,
+  rowMenu,
+  shortId,
+} from './ui/rows.js'
 import { extraInvitesError, shortReasonError } from './ui/rules.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
@@ -280,16 +288,7 @@ export async function renderAdminMember(root: HTMLElement, ctx: ViewContext): Pr
         'Members',
       )
       top.replaceChildren(
-        h(
-          'div',
-          { class: CARD },
-          emptyState(
-            'user-x',
-            'Member not found',
-            'Check the link, or find them in Members.',
-            action,
-          ),
-        ),
+        emptyCard('user-x', 'Member not found', 'Check the link, or find them in Members.', action),
       )
       return false
     }
@@ -682,12 +681,7 @@ export async function renderAdminMember(root: HTMLElement, ctx: ViewContext): Pr
           ]),
         })
       },
-      empty: () =>
-        h(
-          'div',
-          { class: CARD },
-          emptyState('link-2', 'No links', 'This member hasn’t created any links.'),
-        ),
+      empty: () => emptyState('link-2', 'No links', 'This member hasn’t created any links.'),
       onSignedOut,
     })
   }
@@ -707,12 +701,7 @@ export async function renderAdminMember(root: HTMLElement, ctx: ViewContext): Pr
       },
       noun: ['invite', 'invites'],
       renderRow: (item) => inviteRow(item, settings.timeZone, true),
-      empty: () =>
-        h(
-          'div',
-          { class: CARD },
-          emptyState('mail', 'No invites sent', 'Invites this member sends appear here.'),
-        ),
+      empty: () => emptyState('mail', 'No invites sent', 'Invites this member sends appear here.'),
       onSignedOut,
     })
   }

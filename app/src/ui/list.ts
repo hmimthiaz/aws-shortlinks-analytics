@@ -171,18 +171,18 @@ export function mountList<T>(root: HTMLElement, options: ListOptions<T>): void {
     }
     if (items.length === 0 && !cursor) {
       body.replaceChildren(
-        hasQuery()
-          ? h(
-              'div',
-              { class: CARD },
-              emptyState(
+        h(
+          'div',
+          { class: CARD },
+          hasQuery()
+            ? emptyState(
                 'search-x',
                 'No matches',
                 'Try a different search or clear the filter.',
                 clearAction(),
-              ),
-            )
-          : options.empty(),
+              )
+            : options.empty(),
+        ),
       )
       return
     }

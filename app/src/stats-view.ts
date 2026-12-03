@@ -3,7 +3,7 @@ import { clear, h } from './dom.js'
 import { errorText, formatDate, formatDateTime, statsQuery } from './format.js'
 import { icon, type IconName } from './ui/icons.js'
 import { pageHeader, statTiles } from './ui/page.js'
-import { emptyState } from './ui/rows.js'
+import { emptyCard } from './ui/rows.js'
 import type { ViewContext } from './view.js'
 
 type Counts = [string, number][]
@@ -405,14 +405,10 @@ export async function renderStats(root: HTMLElement, ctx: ViewContext): Promise<
 
   if (body.totals.clicks + body.totals.bots === 0) {
     results.append(
-      h(
-        'div',
-        { class: 'card bg-base-100 border border-base-300' },
-        emptyState(
-          'chart-no-axes-column',
-          'No clicks in this range',
-          `Share the link, or pick a wider date range. Stats update ${timesADay(body.runTimes)}.`,
-        ),
+      emptyCard(
+        'chart-no-axes-column',
+        'No clicks in this range',
+        `Share the link, or pick a wider date range. Stats update ${timesADay(body.runTimes)}.`,
       ),
       details,
     )

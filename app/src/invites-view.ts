@@ -5,7 +5,7 @@ import { busy } from './ui/busy.js'
 import { applyServerError, field, formAlert } from './ui/field.js'
 import { icon } from './ui/icons.js'
 import { pageHeader, statTiles } from './ui/page.js'
-import { emptyState, inviteRow } from './ui/rows.js'
+import { emptyCard, inviteRow } from './ui/rows.js'
 import { emailError } from './ui/rules.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
@@ -204,14 +204,10 @@ export async function renderInvites(root: HTMLElement, ctx: ViewContext): Promis
     clear(listSlot)
     listSlot.append(
       shown === 0
-        ? h(
-            'div',
-            { class: CARD },
-            emptyState(
-              'mail-plus',
-              'No invites sent yet',
-              'Invites you send appear here with their status.',
-            ),
+        ? emptyCard(
+            'mail-plus',
+            'No invites sent yet',
+            'Invites you send appear here with their status.',
           )
         : h(
             'div',

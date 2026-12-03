@@ -223,6 +223,19 @@ export function emptyState(
   return box
 }
 
+export function emptyCard(
+  iconName: IconName,
+  title: string,
+  body: string,
+  action?: Node,
+): HTMLElement {
+  return h(
+    'div',
+    { class: 'card bg-base-100 border border-base-300 overflow-hidden' },
+    emptyState(iconName, title, body, action),
+  )
+}
+
 const ID_EDGE = 4
 
 export function shortId(id: string): string {

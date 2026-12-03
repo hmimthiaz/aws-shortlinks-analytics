@@ -97,7 +97,7 @@ export function renderLinks(root: HTMLElement, ctx: ViewContext): Promise<void> 
           'link-2',
           'No links yet',
           'Create your first short link. It takes a few seconds and starts counting clicks straight away.',
-          h('a', { href: '#/new', class: 'btn btn-primary btn-sm' }, icon('plus'), 'Create a link'),
+          h('a', { href: '#/new', class: 'btn btn-primary btn-sm' }, icon('plus'), 'New link'),
         ),
       onSignedOut,
     })

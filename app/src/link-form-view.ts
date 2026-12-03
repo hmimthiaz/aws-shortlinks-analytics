@@ -9,7 +9,7 @@ import { applyServerError, checkAll, field, formAlert, type Field } from './ui/f
 import { icon, type IconName } from './ui/icons.js'
 import { pageHeader } from './ui/page.js'
 import { openQrDialog } from './ui/qr.js'
-import { emptyState } from './ui/rows.js'
+import { emptyCard } from './ui/rows.js'
 import { codeError, destinationError } from './ui/rules.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
@@ -476,13 +476,9 @@ export async function renderEditLink(root: HTMLElement, ctx: ViewContext): Promi
   if (res.status !== 200) {
     root.append(
       pageHeader({ title: 'Link not found', back: { href: '#/', label: 'My links' } }),
-      h(
-        'div',
-        { class: CARD },
-        res.status === 404
-          ? emptyState('search-x', 'Link not found', 'Check the address, or find it in My links.')
-          : emptyState('cloud-off', 'Couldn’t load this link', errorText(res.body)),
-      ),
+      res.status === 404
+        ? emptyCard('search-x', 'Link not found', 'Check the address, or find it in My links.')
+        : emptyCard('cloud-off', 'Couldn’t load this link', errorText(res.body)),
     )
     return
   }
@@ -784,15 +780,11 @@ export async function renderEditLink(root: HTMLElement, ctx: ViewContext): Promi
       })()
     })
     const until = link.restoreUntil ? formatDate(link.restoreUntil, timeZone) : ''
-    return h(
-      'div',
-      { class: CARD },
-      emptyState(
-        'trash-2',
-        'This link is deleted',
-        `It stopped working on ${formatDate(link.deletedAt ?? '', timeZone)}. You can restore it until ${until}.`,
-        restore,
-      ),
+    return emptyCard(
+      'trash-2',
+      'This link is deleted',
+      `It stopped working on ${formatDate(link.deletedAt ?? '', timeZone)}. You can restore it until ${until}.`,
+      restore,
     )
   }
 

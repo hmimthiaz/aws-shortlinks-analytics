@@ -265,6 +265,15 @@ describe('mountList', () => {
     await flush()
     expect(root.all()).toContain(empty)
   })
+
+  it('puts the empty state inside the list card', async () => {
+    apiMock.mockResolvedValueOnce({ status: 200, body: { items: [] } })
+    const empty = new FakeNode('div', 'Nothing here')
+    const root = mount(empty)
+    await flush()
+    const card = root.all().find((n) => n.children.includes(empty))
+    expect(card?.attrs.class).toBe('card bg-base-100 border border-base-300 overflow-hidden')
+  })
 })
 
 describe('rowMenu', () => {

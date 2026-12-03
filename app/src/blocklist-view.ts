@@ -337,15 +337,15 @@ export function renderBlocklist(root: HTMLElement, ctx: ViewContext): Promise<vo
       note: noteLine(config.note),
       renderRow,
       empty: () =>
-        h(
-          'div',
-          { class: 'card bg-base-100 border border-base-300 overflow-hidden' },
-          emptyState(
-            'shield',
-            `No ${config.label.toLowerCase()} entries`,
-            tab === 'drafts' ? 'Entries you add start here.' : '',
-            tab === 'active' ? addButton() : undefined,
-          ),
+        emptyState(
+          'shield',
+          `No ${config.label.toLowerCase()} entries`,
+          tab === 'drafts'
+            ? 'Entries you add start here.'
+            : tab === 'removed'
+              ? 'Entries you remove appear here.'
+              : 'Domains and addresses you block appear here.',
+          tab === 'active' ? addButton() : undefined,
         ),
       onSignedOut,
     })
