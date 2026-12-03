@@ -266,6 +266,21 @@ Four alarms email `alertEmail` (default `adminEmail`) through SNS. Confirm the t
 
 To see who is behind an attack, turn on logging for the web ACL `shortlinks-<slug>-redirect-acl` in the WAF console (it records client IPs). Investigate, then turn it off and delete the logs. Never rename or replace the web ACL.
 
+### Upgrading to phase 6: owner index and data migration
+
+Sites deployed before phase 6 upgrade in two steps, after the earlier phase 6 deploys.
+
+1. Deploy this version on its own. The only change is a new index `gsi1` on the table `shortlinks-<slug>-data` (DynamoDB adds one index per deploy); `pnpm run diff` also shows the redirect and stats roles gaining `<table>/index/*` in their table permissions. Wait until the index is active:
+   `aws dynamodb describe-table --profile <profile> --region <region> --table-name shortlinks-<slug>-data --query 'Table.GlobalSecondaryIndexes[].IndexStatus'` prints `["ACTIVE"]`.
+2. Run `pnpm run migrate:phase6`. It is a dry run: it checks the AWS account, reads the whole table and prints what it would change. Then run `pnpm run migrate:phase6 --apply`. It:
+   - creates your member record from `adminEmail` and `adminGoogleSub` (joined on your oldest link's date);
+   - gives you every link created by `link:put` (`seed-script`) or by your old sign-in ID;
+   - turns the old "disabled" into "disabled by owner" and adds the index keys, keeping each link's status, so live links keep redirecting and disabled links stay disabled;
+   - deletes the daily totals of removed links (their codes stay taken).
+3. Run `pnpm run migrate:phase6` again: it must print `updates 0` and `stats rows 0`. If the apply run printed conflicts (a link changed while it ran), run the apply again; every write checks the item is unchanged, so re-running is always safe.
+
+The script refuses to run once anyone besides you is a member. Links added with `pnpm run link:put` after the migration belong to `seed-script` until you run the migration again.
+
 ### Remove
 
 While the distribution is on a flat-rate plan its web ACL cannot be removed or replaced, so never rename it. To tear down: cancel the plan in the CloudFront console and wait for it to end, then delete the stacks `shortlinks-<slug>-admin`, `shortlinks-<slug>-logs`, `shortlinks-<slug>-app` and `shortlinks-<slug>-edge` in CloudFormation, in that order (cancel the `app.<domain>` distribution's Free plan too). The DynamoDB table is kept on delete; remove it by hand if you no longer need the links. The click log bucket is kept too; empty and delete it by hand if you no longer need the logs. The daily totals table `shortlinks-<slug>-stats` is also kept on delete; remove it by hand if you no longer need the stats. The Athena query results bucket and stats workgroup are deleted with the app stack. The Cognito user pool `shortlinks-<slug>-users` is kept on delete; delete it by hand, and delete the secret `shortlinks-<slug>/google-oauth` if you no longer need it.

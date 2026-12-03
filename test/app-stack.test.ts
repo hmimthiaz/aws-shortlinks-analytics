@@ -117,6 +117,35 @@ describe('AppStack', () => {
     template.resourceCountIs('AWS::Glue::Table', 1)
   })
 
+  it('adds the owner index gsi1 and nothing else to the data table', () => {
+    const tables = synth().findResources('AWS::DynamoDB::Table') as Record<
+      string,
+      { Properties: Record<string, unknown> }
+    >
+    const byName = (name: string) =>
+      Object.values(tables).find((t) => t.Properties.TableName === name)
+    const data = byName('shortlinks-example-com-data')
+    expect(data?.Properties.GlobalSecondaryIndexes).toEqual([
+      {
+        IndexName: 'gsi1',
+        KeySchema: [
+          { AttributeName: 'gsi1pk', KeyType: 'HASH' },
+          { AttributeName: 'gsi1sk', KeyType: 'RANGE' },
+        ],
+        Projection: { ProjectionType: 'ALL' },
+      },
+    ])
+    expect(data?.Properties.AttributeDefinitions).toEqual([
+      { AttributeName: 'pk', AttributeType: 'S' },
+      { AttributeName: 'sk', AttributeType: 'S' },
+      { AttributeName: 'gsi1pk', AttributeType: 'S' },
+      { AttributeName: 'gsi1sk', AttributeType: 'S' },
+    ])
+    expect(
+      byName('shortlinks-example-com-stats')?.Properties.GlobalSecondaryIndexes,
+    ).toBeUndefined()
+  })
+
   it('defines the single-table data store', () => {
     const template = synth()
     template.hasResourceProperties('AWS::DynamoDB::Table', {

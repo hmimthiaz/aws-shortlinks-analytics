@@ -17,6 +17,7 @@ import { SiteBucket } from './site-bucket.js'
 import { StatsFunctions } from './stats-functions.js'
 import { StatsPipeline } from './stats-pipeline.js'
 import { StatsStore } from './stats-store.js'
+import { INDEX_NAME } from '../src/shared/table-keys.js'
 
 const THROTTLES_THRESHOLD = 10
 
@@ -50,6 +51,12 @@ export class AppStack extends cdk.Stack {
       pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
       timeToLiveAttribute: 'ttl',
       removalPolicy: cdk.RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
+    })
+    this.table.addGlobalSecondaryIndex({
+      indexName: INDEX_NAME,
+      partitionKey: { name: 'gsi1pk', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'gsi1sk', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
     })
 
     this.site = new SiteBucket(this, 'Site')
