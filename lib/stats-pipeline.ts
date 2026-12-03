@@ -2,6 +2,7 @@ import * as cdk from 'aws-cdk-lib'
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch'
 import * as actions from 'aws-cdk-lib/aws-cloudwatch-actions'
 import * as iam from 'aws-cdk-lib/aws-iam'
+import * as logs from 'aws-cdk-lib/aws-logs'
 import * as scheduler from 'aws-cdk-lib/aws-scheduler'
 import * as targets from 'aws-cdk-lib/aws-scheduler-targets'
 import type * as sns from 'aws-cdk-lib/aws-sns'
@@ -13,6 +14,7 @@ import { ACCESS_LOG_PREFIX, type AccessLogStore } from './access-log-store.js'
 import { siteNames } from './naming.js'
 import type { StatsFunctions } from './stats-functions.js'
 import { RESULTS_PREFIX, type StatsStore } from './stats-store.js'
+import { acknowledge, arnWildcard, FUNCTION_VERSIONS } from './nag.js'
 
 export interface StatsPipelineProps {
   config: DeployConfig
@@ -82,8 +84,40 @@ export class StatsPipeline extends Construct {
     this.stateMachine = new sfn.StateMachine(this, 'StateMachine', {
       stateMachineName: names.statsStateMachine,
       definitionBody: sfn.DefinitionBody.fromChainable(plan.next(days)),
+      logs: {
+        destination: new logs.LogGroup(this, 'Logs', {
+          logGroupName: names.statsLogGroup,
+          retention: logs.RetentionDays.ONE_MONTH,
+          removalPolicy: cdk.RemovalPolicy.DESTROY,
+        }),
+        level: sfn.LogLevel.ERROR,
+      },
     })
     this.stateMachine.node.addDependency(store.workgroup)
+    acknowledge(
+      this.stateMachine,
+      {
+        rule: 'SF1',
+        reason:
+          'TODO-REVIEW: logs at ERROR level by choice; the rule requires ALL, which logs every state transition.',
+      },
+      { rule: 'SF2', reason: 'Daily batch job; X-Ray tracing is not worth the cost.' },
+      { rule: arnWildcard(functions.plan, ':*'), reason: FUNCTION_VERSIONS },
+      { rule: arnWildcard(functions.writeTotals, ':*'), reason: FUNCTION_VERSIONS },
+      {
+        rule: arnWildcard(accessLogs.bucket, `/${ACCESS_LOG_PREFIX}*`),
+        reason: 'Scoped to the redirect access-log prefix of our own bucket.',
+      },
+      {
+        rule: arnWildcard(store.resultsBucket, `/${RESULTS_PREFIX}*`),
+        reason: 'Scoped to the query results prefix of our own bucket.',
+      },
+      {
+        rule: 'IAM5[Resource::*]',
+        reason:
+          'TODO-REVIEW: CDK grants the CloudWatch Logs delivery actions Step Functions logging needs on *.',
+      },
+    )
 
     this.stateMachine.addToRolePolicy(
       new iam.PolicyStatement({

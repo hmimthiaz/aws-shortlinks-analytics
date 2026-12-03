@@ -21,6 +21,10 @@ export interface SiteNames {
   accessLogSource: string
   accessLogDestination: string
   accessLogSubscription: string
+  appAccessLogStream: string
+  appAccessLogSource: string
+  appAccessLogDestination: string
+  appAccessLogSubscription: string
   glueDatabase: string
   accessLogTable: string
   statsTable: string
@@ -49,6 +53,8 @@ export interface SiteNames {
   webRiskSecret: string
   mailConfigSet: string
   accessLogGroup: string
+  appAccessLogGroup: string
+  statsLogGroup: string
   recheckFailedAlarm: string
   mailBounceAlarm: string
   mailComplaintAlarm: string
@@ -58,7 +64,12 @@ export function siteNames(domain: string): SiteNames {
   const prefix = `shortlinks-${siteSlug(domain)}`
   const names: Omit<
     SiteNames,
-    'accessLogGroup' | 'recheckFailedAlarm' | 'mailBounceAlarm' | 'mailComplaintAlarm'
+    | 'accessLogGroup'
+    | 'appAccessLogGroup'
+    | 'statsLogGroup'
+    | 'recheckFailedAlarm'
+    | 'mailBounceAlarm'
+    | 'mailComplaintAlarm'
   > = {
     prefix,
     edgeStack: `${prefix}-edge`,
@@ -78,6 +89,10 @@ export function siteNames(domain: string): SiteNames {
     accessLogSource: `${prefix}-log-src`,
     accessLogDestination: `${prefix}-log-dst`,
     accessLogSubscription: `${prefix}-to-firehose`,
+    appAccessLogStream: `${prefix}-app-logs`,
+    appAccessLogSource: `${prefix}-app-src`,
+    appAccessLogDestination: `${prefix}-app-dst`,
+    appAccessLogSubscription: `${prefix}-app-firehose`,
     glueDatabase: `shortlinks_${siteSlug(domain).replace(/-/g, '_')}`,
     accessLogTable: 'redirect_access',
     statsTable: `${prefix}-stats`,
@@ -116,6 +131,8 @@ export function siteNames(domain: string): SiteNames {
   return {
     ...names,
     accessLogGroup: `/aws/vendedlogs/${prefix}/redirect-access`,
+    appAccessLogGroup: `/aws/vendedlogs/${prefix}/app-access`,
+    statsLogGroup: `/aws/vendedlogs/states/${prefix}-stats`,
     recheckFailedAlarm: `${prefix}-recheck-failed`,
     mailBounceAlarm: `${prefix}-mail-bounces`,
     mailComplaintAlarm: `${prefix}-mail-complaints`,

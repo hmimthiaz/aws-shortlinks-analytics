@@ -8,7 +8,13 @@ import * as sns from 'aws-cdk-lib/aws-sns'
 import * as subs from 'aws-cdk-lib/aws-sns-subscriptions'
 import type { Construct } from 'constructs'
 import { alertEmail, type DeployConfig } from '../config/schema.js'
-import { AccessLogStore } from './access-log-store.js'
+import {
+  ACCESS_LOG_ERROR_PREFIX,
+  ACCESS_LOG_PREFIX,
+  APP_ACCESS_LOG_ERROR_PREFIX,
+  APP_ACCESS_LOG_PREFIX,
+  AccessLogStore,
+} from './access-log-store.js'
 import { AccessLogStream } from './access-log-stream.js'
 import { FetcherFunction } from './fetcher-function.js'
 import { MailIdentity } from './mail-identity.js'
@@ -37,6 +43,7 @@ export class AppStack extends cdk.Stack {
   readonly cdn: RedirectDistribution
   readonly accessLogs: AccessLogStore
   readonly accessLogStream: AccessLogStream
+  readonly appAccessLogStream: AccessLogStream
   readonly alerts: sns.Topic
   readonly statsStore: StatsStore
   readonly statsFunctions: StatsFunctions
@@ -78,14 +85,25 @@ export class AppStack extends cdk.Stack {
       certificate,
       webAclArn,
     })
+    const names = siteNames(config.domain)
     this.accessLogs = new AccessLogStore(this, 'AccessLogs', { config })
     this.accessLogStream = new AccessLogStream(this, 'AccessLogStream', {
-      config,
       store: this.accessLogs,
+      streamName: names.accessLogStream,
+      dataPrefix: ACCESS_LOG_PREFIX,
+      errorPrefix: ACCESS_LOG_ERROR_PREFIX,
+    })
+    this.appAccessLogStream = new AccessLogStream(this, 'AppAccessLogStream', {
+      store: this.accessLogs,
+      streamName: names.appAccessLogStream,
+      dataPrefix: APP_ACCESS_LOG_PREFIX,
+      errorPrefix: APP_ACCESS_LOG_ERROR_PREFIX,
     })
 
-    const names = siteNames(config.domain)
-    this.alerts = new sns.Topic(this, 'Alerts', { topicName: names.alertsTopic })
+    this.alerts = new sns.Topic(this, 'Alerts', {
+      topicName: names.alertsTopic,
+      enforceSSL: true,
+    })
     this.alerts.addSubscription(new subs.EmailSubscription(alertEmail(config)))
     new cloudwatch.Alarm(this, 'ThrottlesAlarm', {
       alarmName: names.throttlesAlarm,

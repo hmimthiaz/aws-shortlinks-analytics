@@ -39,6 +39,8 @@ requests are merged with a merge commit, never squashed or rebased, so history s
   IDs. If a change alters what is stored or for how long, update `site/privacy.html` in the same
   pull request.
 - **Docs.** Update the README when behaviour, configuration or deployment steps change.
+- **Infrastructure checks.** Infrastructure changes must pass cdk-nag (AwsSolutions), which runs
+  on every synth; any exception is acknowledged next to its resource with a written reason.
 - **Deployed identity.** Renames must not change deployed resources; `test/stack-identity.test.ts`
   guards this. See [AGENTS.md](AGENTS.md) for the full list of project rules.
 

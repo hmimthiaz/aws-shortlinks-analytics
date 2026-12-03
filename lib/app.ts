@@ -28,13 +28,6 @@ export function buildApp(config: DeployConfig, app: cdk.App = new cdk.App()): Sh
     certificate: edge.certificate,
     webAclArn: edge.webAclArn,
   })
-  const logs = new LogsStack(app, 'Logs', {
-    stackName: names.logsStack,
-    env: { account: config.expectedAccountId, region: 'us-east-1' },
-    config,
-    distributionId: main.cdn.distribution.distributionId,
-    deliveryStreamArn: main.accessLogStream.stream.deliveryStreamArn,
-  })
   const appSite = new AppSiteStack(app, 'Admin', {
     stackName: names.appSiteStack,
     env: { account: config.expectedAccountId, region: config.region },
@@ -44,6 +37,15 @@ export function buildApp(config: DeployConfig, app: cdk.App = new cdk.App()): Sh
     webAclArn: edge.appWebAclArn,
   })
   appSite.addDependency(main)
+  const logs = new LogsStack(app, 'Logs', {
+    stackName: names.logsStack,
+    env: { account: config.expectedAccountId, region: 'us-east-1' },
+    config,
+    distributionId: main.cdn.distribution.distributionId,
+    deliveryStreamArn: main.accessLogStream.stream.deliveryStreamArn,
+    appDistributionId: appSite.distribution.distributionId,
+    appDeliveryStreamArn: main.appAccessLogStream.stream.deliveryStreamArn,
+  })
   cdk.Tags.of(app).add('project', 'aws-shortlinks-analytics')
   cdk.Tags.of(app).add('site', config.domain)
   return { app, edge, main, logs, appSite }

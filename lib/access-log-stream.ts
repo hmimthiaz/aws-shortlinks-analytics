@@ -2,14 +2,15 @@ import * as cdk from 'aws-cdk-lib'
 import * as firehose from 'aws-cdk-lib/aws-kinesisfirehose'
 import * as logs from 'aws-cdk-lib/aws-logs'
 import { Construct } from 'constructs'
-import type { DeployConfig } from '../config/schema.js'
 import { accessLogColumnMappings } from './access-log-fields.js'
 import type { AccessLogStore } from './access-log-store.js'
-import { siteNames } from './naming.js'
+import { acknowledge } from './nag.js'
 
 export interface AccessLogStreamProps {
-  config: DeployConfig
   store: AccessLogStore
+  streamName: string
+  dataPrefix: string
+  errorPrefix: string
 }
 
 export class AccessLogStream extends Construct {
@@ -17,7 +18,7 @@ export class AccessLogStream extends Construct {
 
   constructor(scope: Construct, id: string, props: AccessLogStreamProps) {
     super(scope, id)
-    const { config, store } = props
+    const { store, streamName, dataPrefix, errorPrefix } = props
 
     const errors = new logs.LogGroup(this, 'StreamErrors', {
       retention: logs.RetentionDays.ONE_MONTH,
@@ -38,14 +39,20 @@ export class AccessLogStream extends Construct {
       },
       bufferingInterval: cdk.Duration.seconds(900),
       bufferingSize: cdk.Size.mebibytes(128),
-      dataOutputPrefix: 'access/dt=!{timestamp:yyyy-MM-dd-HH}/',
-      errorOutputPrefix: 'errors/!{firehose:error-output-type}/dt=!{timestamp:yyyy-MM-dd-HH}/',
+      dataOutputPrefix: `${dataPrefix}dt=!{timestamp:yyyy-MM-dd-HH}/`,
+      errorOutputPrefix: `${errorPrefix}!{firehose:error-output-type}/dt=!{timestamp:yyyy-MM-dd-HH}/`,
       loggingConfig: new firehose.EnableLogging(errors),
     })
 
     this.stream = new firehose.DeliveryStream(this, 'Stream', {
-      deliveryStreamName: siteNames(config.domain).accessLogStream,
+      deliveryStreamName: streamName,
       destination,
+      encryption: firehose.StreamEncryption.awsOwnedKey(),
+    })
+    acknowledge(this.stream.node.findChild('S3 Destination Role'), {
+      rule: 'IAM5',
+      reason:
+        'CDK Firehose destination grant: S3 actions are scoped to the access-log bucket and CDK grants glue:GetSchemaVersion for Parquet conversion.',
     })
   }
 }

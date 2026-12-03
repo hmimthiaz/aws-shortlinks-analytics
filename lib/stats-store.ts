@@ -5,6 +5,7 @@ import * as s3 from 'aws-cdk-lib/aws-s3'
 import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { siteNames } from './naming.js'
+import { acknowledge } from './nag.js'
 
 export const RESULTS_PREFIX = 'results/'
 
@@ -44,6 +45,11 @@ export class StatsStore extends Construct {
           abortIncompleteMultipartUploadAfter: cdk.Duration.days(1),
         },
       ],
+    })
+
+    acknowledge(this.resultsBucket, {
+      rule: 'S1',
+      reason: 'Athena query scratch space whose objects expire after 7 days.',
     })
 
     this.workgroupName = names.statsWorkgroup

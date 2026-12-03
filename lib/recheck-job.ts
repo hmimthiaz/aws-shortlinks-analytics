@@ -15,6 +15,7 @@ import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
 import { sendMailStatement } from './mail-identity.js'
 import { siteHosts, siteNames } from './naming.js'
+import { acknowledge, arnWildcard, FUNCTION_VERSIONS, NODE_LTS_RUNTIME } from './nag.js'
 
 export interface RecheckJobProps {
   config: DeployConfig
@@ -116,6 +117,8 @@ export class RecheckJob extends Construct {
         retryAttempts: 3,
       }),
     })
+    acknowledge(this.fn, NODE_LTS_RUNTIME)
+    acknowledge(cdk.Stack.of(this), { rule: arnWildcard(this.fn, ':*'), reason: FUNCTION_VERSIONS })
 
     new cloudwatch.Alarm(this, 'FailedAlarm', {
       alarmName: names.recheckFailedAlarm,

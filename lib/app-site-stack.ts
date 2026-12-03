@@ -18,6 +18,14 @@ import { buildAppPages } from './app-pages.js'
 import { JobsFunction } from './jobs-function.js'
 import { siteHosts, siteNames } from './naming.js'
 import { SiteBucket } from './site-bucket.js'
+import {
+  acknowledge,
+  acknowledgeBucketDeployment,
+  arnWildcard,
+  CLOUDFRONT_GEO,
+  CLOUDFRONT_LOGGING_V2,
+  FUNCTION_VERSIONS,
+} from './nag.js'
 
 export interface AppSiteStackProps extends cdk.StackProps {
   config: DeployConfig
@@ -83,6 +91,11 @@ export class AppSiteStack extends cdk.Stack {
       generateSecretString: { passwordLength: 64, excludePunctuation: true },
       removalPolicy: cdk.RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
     })
+    acknowledge(addressKey, {
+      rule: 'SMG4',
+      reason: 'HMAC key for stored address hashes; rotation would invalidate every stored hash.',
+    })
+    acknowledge(this, { rule: arnWildcard(this.jobs.fn, ':*'), reason: FUNCTION_VERSIONS })
     for (const fn of [this.api.fn, this.jobs.fn]) {
       addressKey.grantRead(fn)
       fn.addEnvironment('ADDRESS_KEY_SECRET', names.addressKeySecret)
@@ -120,7 +133,9 @@ export class AppSiteStack extends cdk.Stack {
       },
     })
 
-    new s3deploy.BucketDeployment(this, 'PageFiles', {
+    acknowledge(this.distribution, CLOUDFRONT_GEO, CLOUDFRONT_LOGGING_V2)
+
+    const pageFiles = new s3deploy.BucketDeployment(this, 'PageFiles', {
       destinationBucket: this.pages.bucket,
       sources: [...buildAppPages(config.domain)].map(([key, body]) =>
         s3deploy.Source.data(key, body),
@@ -133,6 +148,7 @@ export class AppSiteStack extends cdk.Stack {
         removalPolicy: cdk.RemovalPolicy.DESTROY,
       }),
     })
+    acknowledgeBucketDeployment(pageFiles)
 
     const zone = route53.HostedZone.fromHostedZoneAttributes(this, 'Zone', {
       hostedZoneId: config.hostedZoneId,

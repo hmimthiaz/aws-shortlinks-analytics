@@ -50,7 +50,12 @@ describe('AccessLogStream', () => {
     })
     const config = loadConfig('test/fixtures/deploy.json')
     const store = new AccessLogStore(stack, 'Store', { config })
-    new AccessLogStream(stack, 'Stream', { config, store })
+    new AccessLogStream(stack, 'Stream', {
+      store,
+      streamName: 'shortlinks-example-com-access-logs',
+      dataPrefix: 'access/',
+      errorPrefix: 'errors/',
+    })
     template = Template.fromStack(stack)
 
     const streams = template.findResources('AWS::KinesisFirehose::DeliveryStream') as Record<
@@ -70,6 +75,12 @@ describe('AccessLogStream', () => {
     template.hasResourceProperties('AWS::KinesisFirehose::DeliveryStream', {
       DeliveryStreamName: 'shortlinks-example-com-access-logs',
       DeliveryStreamType: 'DirectPut',
+    })
+  })
+
+  it('encrypts the stream with an AWS-owned key', () => {
+    template.hasResourceProperties('AWS::KinesisFirehose::DeliveryStream', {
+      DeliveryStreamEncryptionConfigurationInput: { KeyType: 'AWS_OWNED_CMK' },
     })
   })
 

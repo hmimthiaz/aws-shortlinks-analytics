@@ -11,6 +11,7 @@ import { settingsFromConfig } from '../src/shared/settings.js'
 import { INDEX_NAME } from '../src/shared/table-keys.js'
 import { sendMailStatement } from './mail-identity.js'
 import { siteHosts, siteNames } from './naming.js'
+import { acknowledge, NODE_LTS_RUNTIME } from './nag.js'
 
 export interface AppFunctionProps {
   config: DeployConfig
@@ -90,6 +91,7 @@ export class AppFunction extends Construct {
       },
     })
 
+    acknowledge(this.fn, NODE_LTS_RUNTIME)
     this.fn.addToRolePolicy(sendMailStatement(this, config))
     linkTable.grant(
       this.fn,

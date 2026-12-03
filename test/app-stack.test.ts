@@ -117,10 +117,72 @@ describe('AppStack', () => {
     ).toBe(true)
   })
 
-  it('contains the access log stream and Glue table', () => {
+  it('contains the redirect and app access log streams and one Glue table', () => {
     const template = synth()
-    template.resourceCountIs('AWS::KinesisFirehose::DeliveryStream', 1)
+    template.resourceCountIs('AWS::KinesisFirehose::DeliveryStream', 2)
     template.resourceCountIs('AWS::Glue::Table', 1)
+  })
+
+  it('keeps app access logs out of the table the click stats read', () => {
+    const template = synth()
+    type Stream = {
+      Properties: {
+        DeliveryStreamName: string
+        ExtendedS3DestinationConfiguration: { Prefix: string; ErrorOutputPrefix: string }
+      }
+    }
+    const streams = Object.values(
+      template.findResources('AWS::KinesisFirehose::DeliveryStream'),
+    ) as Stream[]
+    const prefixOf = (name: string) =>
+      streams.find((s) => s.Properties.DeliveryStreamName === name)!.Properties
+        .ExtendedS3DestinationConfiguration
+    const redirect = prefixOf('shortlinks-example-com-access-logs')
+    const app = prefixOf('shortlinks-example-com-app-logs')
+    expect(redirect.Prefix.startsWith('access/')).toBe(true)
+    expect(app.Prefix.startsWith('app-access/')).toBe(true)
+    expect(app.ErrorOutputPrefix.startsWith('app-errors/')).toBe(true)
+
+    const [table] = Object.values(template.findResources('AWS::Glue::Table')) as {
+      Properties: {
+        TableInput: {
+          StorageDescriptor: { Location: unknown }
+          Parameters: Record<string, unknown>
+        }
+      }
+    }[]
+    const input = table!.Properties.TableInput
+    const location = JSON.stringify(input.StorageDescriptor.Location)
+    const template_ = JSON.stringify(input.Parameters['storage.location.template'])
+    for (const text of [location, template_]) {
+      expect(text).toContain('/access/')
+      expect(text).not.toContain('app-access')
+    }
+
+    const machinePolicies = Object.entries(template.findResources('AWS::IAM::Policy')).filter(
+      ([id]) => id.startsWith('StatsStateMachineRole'),
+    )
+    const reads = JSON.stringify(machinePolicies)
+    expect(reads).toContain('/access/*')
+    expect(reads).not.toContain('app-access')
+  })
+
+  it('encrypts both access log streams with an AWS-owned key', () => {
+    const streams = Object.values(
+      synth().findResources('AWS::KinesisFirehose::DeliveryStream'),
+    ) as { Properties: Record<string, unknown> }[]
+    expect(streams).toHaveLength(2)
+    for (const stream of streams) {
+      expect(stream.Properties.DeliveryStreamEncryptionConfigurationInput).toEqual({
+        KeyType: 'AWS_OWNED_CMK',
+      })
+    }
+  })
+
+  it('requires TLS to publish to the alerts topic', () => {
+    const template = synth()
+    const policies = Object.values(template.findResources('AWS::SNS::TopicPolicy'))
+    expect(JSON.stringify(policies)).toContain('"aws:SecureTransport":"false"')
   })
 
   it('adds the owner index gsi1 and nothing else to the data table', () => {

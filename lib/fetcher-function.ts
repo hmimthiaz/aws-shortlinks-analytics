@@ -7,6 +7,7 @@ import * as logs from 'aws-cdk-lib/aws-logs'
 import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { siteNames } from './naming.js'
+import { acknowledge, NODE_LTS_RUNTIME } from './nag.js'
 
 export interface FetcherFunctionProps {
   config: DeployConfig
@@ -57,5 +58,6 @@ export class FetcherFunction extends Construct {
           "import { createRequire } from 'module'; const require = createRequire(import.meta.url);",
       },
     })
+    acknowledge(this.fn, NODE_LTS_RUNTIME)
   }
 }

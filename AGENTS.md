@@ -23,3 +23,4 @@ Step Functions, Athena). Open source (MIT).
 - `pnpm run gate`: typecheck, lint, tests and a synth with `test/fixtures/deploy.json`. Run before finishing.
 - Agents never run `pnpm run deploy`, `pnpm run diff`, `pnpm run bootstrap` or any AWS write; deployers do.
 - Physical names come from `lib/naming.ts`; config shape from `config/schema.ts`.
+- Synth runs cdk-nag (AwsSolutions) and fails on findings; acknowledge an exception next to its resource (`lib/nag.ts`) with a one-sentence reason.
