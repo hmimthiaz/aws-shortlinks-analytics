@@ -129,10 +129,24 @@ describe('linkRow', () => {
     expect(writeText).toHaveBeenCalledWith('https://example.com/abc')
   })
 
+  it('shows 0 clicks for a link the stats job has not counted yet', () => {
+    const li = node(
+      linkRow(
+        { ...link, clicks: undefined },
+        {
+          domain: 'example.com',
+          timeZone: 'UTC',
+          menu: new FakeNode('div') as unknown as HTMLElement,
+        },
+      ),
+    )
+    expect(li.textContent).toContain('0 clicks')
+  })
+
   it('badges a link that is not active and links the owner', () => {
     const li = node(
       linkRow(
-        { ...link, status: 'disabled', clicks: undefined },
+        { ...link, status: 'removed', clicks: undefined },
         {
           domain: 'example.com',
           timeZone: 'UTC',

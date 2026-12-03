@@ -112,6 +112,8 @@ export function linkRow(
     copyButton(`https://${shortLink}`),
   )
   if (linkState(link) !== 'active') title.append(linkBadge(link))
+  // A link has no clicks attribute until the stats job first counts it; a removed one has none to show.
+  const clicks = linkState(link) === 'removed' ? undefined : (link.clicks ?? 0)
   const destination = destinationLine(link.destination)
   const desktopMeta = h(
     'span',
@@ -132,9 +134,7 @@ export function linkRow(
       class: 'sm:hidden flex flex-wrap items-center gap-x-1.5 text-xs text-base-content/60 mt-0.5',
     },
     ...joined([
-      link.clicks === undefined
-        ? undefined
-        : h('span', { class: 'tabular-nums' }, clicksText(link.clicks)),
+      clicks === undefined ? undefined : h('span', { class: 'tabular-nums' }, clicksText(clicks)),
       date,
       ownerLink(o.owner),
     ]),
@@ -144,12 +144,12 @@ export function linkRow(
     { class: `flex items-center gap-3 ${ROW_LINE}` },
     h('div', { class: 'min-w-0 flex-1' }, title, second, phone),
   )
-  if (link.clicks !== undefined)
+  if (clicks !== undefined)
     li.append(
       h(
         'div',
         { class: 'hidden sm:block text-right shrink-0' },
-        h('div', { class: 'font-medium tabular-nums' }, link.clicks.toLocaleString('en-GB')),
+        h('div', { class: 'font-medium tabular-nums' }, clicks.toLocaleString('en-GB')),
         h('div', { class: 'text-xs text-base-content/50' }, 'clicks'),
       ),
     )
