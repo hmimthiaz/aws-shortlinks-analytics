@@ -18,8 +18,6 @@ export interface EdgeStackProps extends cdk.StackProps {
 
 export class EdgeStack extends cdk.Stack {
   readonly certificate: acm.ICertificate
-  // Replaced by certificate; kept until the next release so a failed App deploy can roll back.
-  readonly legacyCertificate: acm.ICertificate
   readonly webAclArn: string
   readonly appCertificate: acm.ICertificate
   readonly authCertificate: acm.ICertificate
@@ -34,10 +32,6 @@ export class EdgeStack extends cdk.Stack {
       zoneName: config.domain,
     })
 
-    this.legacyCertificate = new acm.Certificate(this, 'Certificate', {
-      domainName: config.domain,
-      validation: acm.CertificateValidation.fromDns(zone),
-    })
     this.certificate = new acm.Certificate(this, 'SiteCertificate', {
       domainName: config.domain,
       ...(config.redirectWww ? { subjectAlternativeNames: [`www.${config.domain}`] } : {}),

@@ -248,8 +248,8 @@ describe('www redirect', () => {
     ).toHaveLength(0)
   })
 
-  it('keeps the legacy certificate referenced until it is removed', () => {
-    template.hasOutput('LegacyRedirectCertificateArn', {})
+  it('no longer outputs the old redirect certificate', () => {
+    expect(Object.keys(template.findOutputs('*'))).not.toContain('LegacyRedirectCertificateArn')
   })
 })
 

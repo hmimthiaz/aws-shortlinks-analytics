@@ -27,7 +27,6 @@ const THROTTLES_THRESHOLD = 10
 export interface AppStackProps extends cdk.StackProps {
   config: DeployConfig
   certificate: acm.ICertificate
-  legacyCertificate: acm.ICertificate
   webAclArn: string
 }
 
@@ -48,7 +47,7 @@ export class AppStack extends cdk.Stack {
 
   constructor(scope: Construct, id: string, props: AppStackProps) {
     super(scope, id, { ...props, crossRegionReferences: true })
-    const { config, certificate, legacyCertificate, webAclArn } = props
+    const { config, certificate, webAclArn } = props
 
     this.table = new dynamodb.Table(this, 'Data', {
       tableName: siteNames(config.domain).table,
@@ -78,9 +77,6 @@ export class AppStack extends cdk.Stack {
       siteBucket: this.site.bucket,
       certificate,
       webAclArn,
-    })
-    new cdk.CfnOutput(this, 'LegacyRedirectCertificateArn', {
-      value: legacyCertificate.certificateArn,
     })
     this.accessLogs = new AccessLogStore(this, 'AccessLogs', { config })
     this.accessLogStream = new AccessLogStream(this, 'AccessLogStream', {

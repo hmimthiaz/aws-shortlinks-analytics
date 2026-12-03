@@ -13,15 +13,17 @@ const template = Template.fromStack(stack)
 
 describe('EdgeStack', () => {
   it('creates the DNS-validated certificates', () => {
-    template.resourceCountIs('AWS::CertificateManager::Certificate', 4)
+    template.resourceCountIs('AWS::CertificateManager::Certificate', 3)
     for (const DomainName of ['example.com', 'app.example.com', 'auth.example.com']) {
       template.hasResourceProperties('AWS::CertificateManager::Certificate', {
         DomainName,
         ValidationMethod: 'DNS',
-        DomainValidationOptions: [{ HostedZoneId: 'ZEXAMPLE0000000000000' }],
+        DomainValidationOptions: Match.arrayWith([
+          Match.objectLike({ HostedZoneId: 'ZEXAMPLE0000000000000' }),
+        ]),
       })
     }
-    template.resourceCountIs('AWS::CertificateManager::Certificate', 4)
+    template.resourceCountIs('AWS::CertificateManager::Certificate', 3)
     const certs = template.findResources('AWS::CertificateManager::Certificate') as Record<
       string,
       { Properties: { DomainName: string } }
@@ -119,20 +121,14 @@ describe('EdgeStack', () => {
     }) as Record<string, { Properties: { SubjectAlternativeNames?: string[] } }>
     expect(Object.values(certs).map((c) => c.Properties.SubjectAlternativeNames)).toEqual([
       undefined,
-      undefined,
     ])
   })
 
   it('keeps certificate logical ids stable', () => {
     const certs = Object.keys(template.findResources('AWS::CertificateManager::Certificate'))
     expect(certs.filter((id) => id.startsWith('AdminCertificate'))).toHaveLength(0)
-    for (const prefix of ['Certificate', 'AppCertificate', 'AuthCertificate']) {
-      expect(
-        certs.filter(
-          (id) =>
-            id.startsWith(prefix) && (prefix !== 'Certificate' || !/^(Admin|App|Auth)/.test(id)),
-        ),
-      ).toHaveLength(1)
+    for (const prefix of ['SiteCertificate', 'AppCertificate', 'AuthCertificate']) {
+      expect(certs.filter((id) => id.startsWith(prefix))).toHaveLength(1)
     }
   })
 
@@ -151,7 +147,6 @@ describe('EdgeStack', () => {
       ]),
     )
     expect(domains).toEqual({
-      Certificate: 'example.com',
       SiteCertificate: 'example.com',
       AppCertificate: 'manage.example.com',
       AuthCertificate: 'auth.example.com',

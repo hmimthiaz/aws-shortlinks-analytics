@@ -37,6 +37,10 @@ const PLANNED_CHANGES: Record<string, Names> = {
   },
 }
 
+// '<stack id>/<logical id>' of snapshot resources deliberately removed; deploy the release that
+// replaced each one first.
+const PLANNED_REMOVALS: ReadonlySet<string> = new Set(['Edge/Certificate4E7ABB08'])
+
 const plain = (v: unknown): unknown =>
   typeof v === 'string' || (Array.isArray(v) && v.every((i) => typeof i === 'string'))
     ? v
@@ -75,11 +79,20 @@ describe('stack identity', () => {
     for (const [stackId, entries] of Object.entries(snapshot)) {
       for (const [logicalId, entry] of Object.entries(entries)) {
         const key = `${stackId}/${logicalId}`
+        if (PLANNED_REMOVALS.has(key)) continue
         const now = current[stackId]?.[logicalId]
         expect(now, key).toBeDefined()
         expect(now?.Type, key).toBe(entry.Type)
         expect(now?.names, key).toEqual({ ...entry.names, ...PLANNED_CHANGES[key] })
       }
+    }
+  })
+
+  it('removes only snapshot resources listed in PLANNED_REMOVALS', () => {
+    for (const key of PLANNED_REMOVALS) {
+      const [stackId = '', logicalId = ''] = key.split('/')
+      expect(snapshot[stackId]?.[logicalId], key).toBeDefined()
+      expect(current[stackId]?.[logicalId], key).toBeUndefined()
     }
   })
 

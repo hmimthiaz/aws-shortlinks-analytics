@@ -167,7 +167,6 @@ describe('SES grants across the App and Admin stacks', () => {
     env,
     config,
     certificate: edge.certificate,
-    legacyCertificate: edge.legacyCertificate,
     webAclArn: edge.webAclArn,
   })
   const adminStack = new AppSiteStack(app, 'Admin', {
