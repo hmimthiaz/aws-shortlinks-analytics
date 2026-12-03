@@ -58,8 +58,13 @@
       <p>
         Every new or changed destination is checked before it is saved, and links that are being
         clicked are checked again from time to time: we follow the destination's redirects and send
-        each address, in full, to the Google Web Risk API, and compare it with our own blocklist. We
-        store the redirect chain as host and path only, never query strings.
+        each address, in full, to the Google Web Risk API, and compare it with our own blocklist.
+      </p>
+      <p>
+        What we store: the destination itself is kept in full, exactly as it was entered, query
+        string included, because that is where the short link sends people. The addresses passed
+        through on the way (the redirect chain) are kept as host and path only, never their query
+        strings.
       </p>
       <h2>Deleted links and accounts</h2>
       <p>
