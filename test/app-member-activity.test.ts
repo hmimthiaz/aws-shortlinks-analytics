@@ -4,42 +4,47 @@ import type { DocCommand, DocSend } from '../functions/app/dynamo.js'
 import { linksToday, memberActivity } from '../functions/app/member-activity.js'
 
 const NOW = Date.parse('2026-12-03T10:00:00Z')
-const SINCE = '2026-11-26T10:00:00.000Z'
 
 type Input = Record<string, unknown> & {
-  KeyConditionExpression?: string
-  FilterExpression?: string
-  ExpressionAttributeNames?: Record<string, string>
   ExpressionAttributeValues?: Record<string, unknown>
+  ExclusiveStartKey?: Record<string, unknown>
 }
 
-const counts: Record<string, number> = {
-  links: 11,
-  links7d: 7,
-  flaggedLinks: 2,
-  invitesSent: 9,
-  invites7d: 4,
-  invitesWaiting: 3,
-  invitesAccepted: 5,
-}
+const OLD = '2026-11-01T00:00:00.000Z'
+const NEW = '2026-12-01T00:00:00.000Z'
+const LATER = NOW + 1000
 
-function nameOf(input: Input): string {
-  const pk = String(input.ExpressionAttributeValues?.[':pk'])
-  const since = input.KeyConditionExpression?.includes(':since') === true
-  const filter = input.FilterExpression ?? ''
-  if (pk.startsWith('OWNER#')) {
-    if (filter.includes('safetyDisabled')) return 'flaggedLinks'
-    return since ? 'links7d' : 'links'
-  }
-  if (filter.includes(':open')) return 'invitesWaiting'
-  if (filter.includes(':accepted')) return 'invitesAccepted'
-  return since ? 'invites7d' : 'invitesSent'
-}
+const linkPages = [
+  [
+    { createdAt: NEW },
+    { createdAt: OLD },
+    { createdAt: NEW, deletedAt: NEW },
+    { createdAt: OLD, safetyDisabled: NEW },
+  ],
+  [
+    { createdAt: NEW, adminDisabled: NEW },
+    { createdAt: OLD, adminDisabled: NEW, deletedAt: NEW },
+  ],
+]
+const invitePages = [
+  [
+    { state: 'open', sentAt: NEW, expiresAt: LATER },
+    { state: 'open', sentAt: OLD, expiresAt: NOW },
+    { state: 'accepted', sentAt: OLD, expiresAt: NOW },
+  ],
+  [{ state: 'accepted', sentAt: NEW, expiresAt: LATER }],
+]
 
 function fakeSend(item?: Record<string, unknown>) {
   return vi.fn<DocSend>((command: DocCommand) => {
     if (command instanceof GetCommand) return Promise.resolve(item ? { Item: item } : {})
-    return Promise.resolve({ Count: counts[nameOf(command.input as Input)] })
+    const input = command.input as Input
+    const pages = String(input.ExpressionAttributeValues?.[':pk']).startsWith('OWNER#')
+      ? linkPages
+      : invitePages
+    const page = Number(input.ExclusiveStartKey?.page ?? 0)
+    const next = page + 1 < pages.length ? { LastEvaluatedKey: { page: page + 1 } } : {}
+    return Promise.resolve({ Items: pages[page], ...next })
   })
 }
 
@@ -57,94 +62,70 @@ async function run() {
     .map(([command]) => command)
     .filter((command) => command instanceof QueryCommand)
     .map((command) => command.input as Input)
-  const byName = Object.fromEntries(queries.map((input) => [nameOf(input), input]))
-  return { send, result, queries, byName }
+  return { send, result, queries }
 }
 
 describe('memberActivity', () => {
-  it('sends seven COUNT queries on gsi1 and one GetItem', async () => {
+  it('pages one projected query per partition on gsi1 and reads the day counter', async () => {
     const { send, queries } = await run()
-    expect(send).toHaveBeenCalledTimes(8)
-    expect(queries).toHaveLength(7)
-    for (const input of queries) {
-      expect(input.Select).toBe('COUNT')
-      expect(input.IndexName).toBe('gsi1')
-      expect(input.TableName).toBe('t')
-    }
+    expect(send).toHaveBeenCalledTimes(5)
     expect(send.mock.calls.filter(([c]) => c instanceof GetCommand)).toHaveLength(1)
-  })
-
-  it('counts live links', async () => {
-    const { byName } = await run()
-    expect(byName.links).toMatchObject({
-      KeyConditionExpression: 'gsi1pk = :pk',
-      FilterExpression: 'attribute_not_exists(deletedAt)',
-      ExpressionAttributeValues: { ':pk': 'OWNER#sub1' },
-    })
-  })
-
-  it('counts live links of the last seven days', async () => {
-    const { byName } = await run()
-    expect(byName.links7d).toMatchObject({
-      KeyConditionExpression: 'gsi1pk = :pk AND gsi1sk >= :since',
-      FilterExpression: 'attribute_not_exists(deletedAt)',
-      ExpressionAttributeValues: { ':pk': 'OWNER#sub1', ':since': SINCE },
-    })
-  })
-
-  it('counts flagged live links', async () => {
-    const { byName } = await run()
-    expect(byName.flaggedLinks).toMatchObject({
-      KeyConditionExpression: 'gsi1pk = :pk',
-      FilterExpression:
-        '(attribute_exists(safetyDisabled) OR attribute_exists(adminDisabled)) AND attribute_not_exists(deletedAt)',
-      ExpressionAttributeValues: { ':pk': 'OWNER#sub1' },
-    })
-  })
-
-  it('counts invites sent', async () => {
-    const { byName } = await run()
-    expect(byName.invitesSent).toEqual(
-      expect.objectContaining({
+    expect(queries).toEqual([
+      {
+        TableName: 't',
+        IndexName: 'gsi1',
+        KeyConditionExpression: 'gsi1pk = :pk',
+        ExpressionAttributeValues: { ':pk': 'OWNER#sub1' },
+        ProjectionExpression: 'createdAt, deletedAt, safetyDisabled, adminDisabled',
+      },
+      {
+        TableName: 't',
+        IndexName: 'gsi1',
         KeyConditionExpression: 'gsi1pk = :pk',
         ExpressionAttributeValues: { ':pk': 'INVITER#sub1' },
+        ProjectionExpression: '#st, sentAt, expiresAt',
+        ExpressionAttributeNames: { '#st': 'state' },
+      },
+      expect.objectContaining({
+        ExpressionAttributeValues: { ':pk': 'OWNER#sub1' },
+        ExclusiveStartKey: { page: 1 },
       }),
-    )
-    expect(byName.invitesSent?.FilterExpression).toBeUndefined()
+      expect.objectContaining({
+        ExpressionAttributeValues: { ':pk': 'INVITER#sub1' },
+        ExclusiveStartKey: { page: 1 },
+      }),
+    ])
+    for (const input of queries) expect(input).not.toHaveProperty('Select')
   })
 
-  it('counts invites of the last seven days', async () => {
-    const { byName } = await run()
-    expect(byName.invites7d).toMatchObject({
-      KeyConditionExpression: 'gsi1pk = :pk AND gsi1sk >= :since',
-      ExpressionAttributeValues: { ':pk': 'INVITER#sub1', ':since': SINCE },
-    })
-    expect(byName.invites7d?.FilterExpression).toBeUndefined()
-  })
-
-  it('counts open unexpired invites against now in epoch ms', async () => {
-    const { byName } = await run()
-    expect(byName.invitesWaiting).toMatchObject({
-      KeyConditionExpression: 'gsi1pk = :pk',
-      FilterExpression: '#st = :open AND expiresAt > :now',
-      ExpressionAttributeNames: { '#st': 'state' },
-      ExpressionAttributeValues: { ':pk': 'INVITER#sub1', ':open': 'open', ':now': NOW },
-    })
-  })
-
-  it('counts accepted invites', async () => {
-    const { byName } = await run()
-    expect(byName.invitesAccepted).toMatchObject({
-      KeyConditionExpression: 'gsi1pk = :pk',
-      FilterExpression: '#st = :accepted',
-      ExpressionAttributeNames: { '#st': 'state' },
-      ExpressionAttributeValues: { ':pk': 'INVITER#sub1', ':accepted': 'accepted' },
-    })
-  })
-
-  it('maps each count to its field', async () => {
+  it('counts live, recent and flagged links and invites by state, recency and expiry', async () => {
     const { result } = await run()
-    expect(result).toEqual({ ...counts, linksToday: 6 })
+    expect(result).toEqual({
+      links: 4,
+      links7d: 2,
+      linksToday: 6,
+      flaggedLinks: 2,
+      invitesSent: 4,
+      invites7d: 2,
+      invitesWaiting: 1,
+      invitesAccepted: 2,
+    })
+  })
+
+  it('counts nothing for a member with no links or invites', async () => {
+    const send = vi.fn<DocSend>((command: DocCommand) =>
+      Promise.resolve(command instanceof GetCommand ? {} : { Items: [] }),
+    )
+    expect(await memberActivity(deps(send), 'sub1')).toEqual({
+      links: 0,
+      links7d: 0,
+      linksToday: 0,
+      flaggedLinks: 0,
+      invitesSent: 0,
+      invites7d: 0,
+      invitesWaiting: 0,
+      invitesAccepted: 0,
+    })
   })
 })
 

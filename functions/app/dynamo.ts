@@ -1,6 +1,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import {
   DynamoDBDocumentClient,
+  type BatchGetCommand,
   type BatchWriteCommand,
   type DeleteCommand,
   type GetCommand,
@@ -12,6 +13,7 @@ import {
 } from '@aws-sdk/lib-dynamodb'
 
 export type DocCommand =
+  | BatchGetCommand
   | BatchWriteCommand
   | DeleteCommand
   | GetCommand
@@ -28,6 +30,8 @@ export interface DocOutput {
   LastEvaluatedKey?: Record<string, unknown>
   Count?: number
   UnprocessedItems?: Record<string, Record<string, unknown>[]>
+  Responses?: Record<string, Record<string, unknown>[]>
+  UnprocessedKeys?: Record<string, { Keys?: Record<string, unknown>[] }>
 }
 
 export type DocSend = (command: DocCommand) => Promise<DocOutput>

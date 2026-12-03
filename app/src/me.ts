@@ -29,7 +29,8 @@ export interface Me {
   invites?: { pending: number; available: number }
   invitesOpen?: boolean
   requestsOpen: boolean
-  settings: MeSettings
+  // Sent to members only.
+  settings?: MeSettings
   linksToday?: number
   pendingRequests?: number
   adminSetup?: true
@@ -50,7 +51,27 @@ const SETTINGS_NUMBERS = [
   'rejectionCooldownDays',
 ]
 
-function validSettings(value: unknown): boolean {
+// Member pages only render for members, whose body always carries settings.
+const NO_SETTINGS: MeSettings = {
+  timeZone: 'UTC',
+  linksPerUserPerDay: 0,
+  openInvitesPerMember: 0,
+  inviteExpiryDays: 0,
+  deletedLinkRecoveryDays: 0,
+  deletedAccountRecoveryDays: 0,
+  editCooldownHours: 0,
+  recheckIntervalDays: 0,
+  maxRedirectHops: 0,
+  pendingRequestDays: 0,
+  rejectionCooldownDays: 0,
+}
+
+export function memberSettings(me: Me): MeSettings {
+  return me.settings ?? NO_SETTINGS
+}
+
+function validSettings(value: unknown, required: boolean): boolean {
+  if (value === undefined) return !required
   if (typeof value !== 'object' || value === null) return false
   const s = value as Record<string, unknown>
   return typeof s.timeZone === 'string' && SETTINGS_NUMBERS.every((k) => typeof s[k] === 'number')
@@ -77,7 +98,7 @@ export function parseMe(body: unknown): Me | undefined {
     typeof b.contactEmail !== 'string' ||
     typeof b.requestReasonMaxChars !== 'number' ||
     typeof b.requestsOpen !== 'boolean' ||
-    !validSettings(b.settings) ||
+    !validSettings(b.settings, b.state === 'member') ||
     !optionalNumber(b.linksToday) ||
     !optionalNumber(b.pendingRequests) ||
     !optionalText(b.name) ||

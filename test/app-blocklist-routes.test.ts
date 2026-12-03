@@ -147,6 +147,26 @@ describe('blocklist routes', () => {
     expect(ids).toEqual(all.map((e) => e.entryId).reverse())
   })
 
+  it('pages mixed-case ids that share one createdAt without skips or duplicates', async () => {
+    const { blocklist, call } = setup()
+    const letters = 'aAbBcCdDeEfFgGhHiIjJkKlLmMnNoO'
+    const all = [...letters].map((letter) => entry({ entryId: `${letter}-entry-0001` }))
+    blocklist.list.mockResolvedValue(all)
+    const first = parse(await call('GET', '/api/admin/blocklist'))
+    const second = parse(
+      await call('GET', '/api/admin/blocklist', undefined, {
+        cursor: first.nextCursor as string,
+      }),
+    )
+    expect(second.nextCursor).toBeNull()
+    const ids = [...(first.items as BlocklistEntry[]), ...(second.items as BlocklistEntry[])].map(
+      (e) => e.entryId,
+    )
+    const expected = all.map((e) => e.entryId).sort((a, b) => (a < b ? 1 : -1))
+    expect(ids).toEqual(expected)
+    expect(new Set(ids).size).toBe(30)
+  })
+
   it('filters by state, category and q; counts ignore filters', async () => {
     const { blocklist, call } = setup()
     blocklist.list.mockResolvedValue([

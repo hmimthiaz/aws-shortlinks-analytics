@@ -108,12 +108,7 @@ describe('runBackfill', () => {
       Key: { pk: 'LINK#abc', sk: 'LINK' },
       ConsistentRead: true,
     })
-    expect(sent(send, QueryCommand)[0]!.input).toMatchObject({
-      TableName: 'stats',
-      ConsistentRead: true,
-      KeyConditionExpression: 'pk = :pk AND begins_with(sk, :day)',
-      ExpressionAttributeValues: { ':pk': 'LINK#abc', ':day': 'DAY#' },
-    })
+    expect(sent(send, QueryCommand)).toHaveLength(0)
   })
 
   it('applies one update per stale item, conditioned on what was read', async () => {
@@ -122,6 +117,12 @@ describe('runBackfill', () => {
     expect(lines).toEqual([
       'links 1  members 1  requests 1  blocks 1  invites 1  already done 1  updated 4  conflicts 0',
     ])
+    expect(sent(send, QueryCommand)[0]!.input).toMatchObject({
+      TableName: 'stats',
+      ConsistentRead: true,
+      KeyConditionExpression: 'pk = :pk AND begins_with(sk, :day)',
+      ExpressionAttributeValues: { ':pk': 'LINK#abc', ':day': 'DAY#' },
+    })
     const [linkUpdate, memberUpdate, blockUpdate, inviteUpdate, extra] = updates(send)
     expect(extra).toBeUndefined()
     expect(linkUpdate).toEqual({
@@ -179,20 +180,25 @@ describe('runBackfill', () => {
     })
   })
 
-  it('counts a link done when its clicks equal the day totals and its index fields match', async () => {
-    const { send, run } = setup([link({ ...linkDone, clicks: 7 })], stats)
+  it('counts a link done when it has clicks and its index fields match, without reading stats', async () => {
+    const { send, run } = setup([link({ ...linkDone, clicks: 5 })], stats)
     const counts = await run(true)
     expect(counts).toMatchObject({ links: 1, done: 1, updated: 0 })
     expect(updates(send)).toHaveLength(0)
+    expect(sent(send, QueryCommand)).toHaveLength(0)
   })
 
-  it('conditions on the stored clicks when they disagree with the day totals', async () => {
-    const { send, run } = setup([link({ ...linkDone, clicks: 5 })], stats)
-    await run(true)
-    expect(updates(send)[0]).toMatchObject({
-      ConditionExpression: 'attribute_exists(pk) AND destination = :d AND clicks = :c0',
-      ExpressionAttributeValues: { ':c0': 5, ':sum': 7 },
+  it('fixes the index fields of a link with clicks but never changes its clicks', async () => {
+    const { send, run } = setup([link({ clicks: 5 })], stats)
+    const counts = await run(true)
+    expect(counts).toMatchObject({ links: 1, updated: 1 })
+    expect(sent(send, QueryCommand)).toHaveLength(0)
+    const input = updates(send)[0]!
+    expect(input).toMatchObject({
+      UpdateExpression: 'SET #search = :search, gsi2pk = :gsi2pk, gsi2sk = :gsi2sk',
+      ConditionExpression: 'attribute_exists(pk) AND destination = :d',
     })
+    expect(input.ExpressionAttributeValues).not.toHaveProperty(':sum')
   })
 
   it('sums the day totals across stats pages', async () => {

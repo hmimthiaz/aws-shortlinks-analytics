@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { parseMe, type Me } from '../app/src/me.js'
+import { memberSettings, parseMe, type Me } from '../app/src/me.js'
 import { renderState } from '../app/src/state-view.js'
 
 class FakeNode {
@@ -93,13 +93,19 @@ describe('parseMe', () => {
     expect(parseMe({ ...stranger, picture: {} })).toBeUndefined()
   })
 
-  it('requires settings and checks the optional counters', () => {
+  it('takes settings as optional except for a member, and checks the optional counters', () => {
     const noSettings: Record<string, unknown> = { ...stranger }
     delete noSettings.settings
-    expect(parseMe(noSettings)).toBeUndefined()
+    const parsed = parseMe(noSettings)
+    expect(parsed).toBeDefined()
+    expect(parsed).not.toHaveProperty('settings')
+    expect(memberSettings(parsed!).timeZone).toBe('UTC')
+    expect(parseMe({ ...noSettings, state: 'member' })).toBeUndefined()
+    expect(memberSettings(parseMe({ ...stranger, state: 'member' })!)).toEqual(stranger.settings)
     expect(
       parseMe({ ...stranger, settings: { ...stranger.settings, timeZone: 4 } }),
     ).toBeUndefined()
+    expect(parseMe({ ...stranger, settings: null })).toBeUndefined()
     expect(parseMe({ ...stranger, linksToday: '3' })).toBeUndefined()
     expect(parseMe({ ...stranger, pendingRequests: 2 })?.pendingRequests).toBe(2)
   })

@@ -98,18 +98,27 @@ export function inviteView(invite: InviteItem, now: number) {
 
 type InviteView = ReturnType<typeof inviteView>
 
-// One profile read per page; accepted rows can then name the person who joined.
+type AcceptedProfile = { email: string; name?: string } | { name: string }
+
+// One profile read per page; accepted rows can then name the person who joined. Admins see the
+// email and name; a member sees only the name of an active member, never the email.
 export async function withAcceptedProfiles(
   views: InviteView[],
   members: Pick<MemberStore, 'profiles'>,
-): Promise<(InviteView & { acceptedByProfile?: { email: string; name?: string } })[]> {
+  audience: 'admin' | 'member',
+): Promise<(InviteView & { acceptedByProfile?: AcceptedProfile })[]> {
   const subs = [...new Set(views.flatMap((view) => (view.acceptedBy ? [view.acceptedBy] : [])))]
   if (subs.length === 0) return views
   const found = await members.profiles(subs)
   return views.map((view) => {
     const profile = view.acceptedBy === undefined ? undefined : found.get(view.acceptedBy)
     if (!profile) return view
-    const { email, name } = profile
+    const { email, name, status } = profile
+    if (audience === 'member') {
+      return status === 'active' && name !== undefined
+        ? { ...view, acceptedByProfile: { name } }
+        : view
+    }
     return { ...view, acceptedByProfile: name === undefined ? { email } : { email, name } }
   })
 }
@@ -132,7 +141,7 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
     const page = await invites.listByInviter(actor.googleSub, startKey)
     const items = page.invites.map((invite) => inviteView(invite, now))
     return json(200, {
-      items: await withAcceptedProfiles(items, deps.members),
+      items: await withAcceptedProfiles(items, deps.members, 'member'),
       nextCursor: page.nextKey ? encodeIndexCursor(page.nextKey) : null,
       invites: actor.isAdmin
         ? null

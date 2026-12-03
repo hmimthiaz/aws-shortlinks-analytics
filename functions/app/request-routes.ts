@@ -96,17 +96,21 @@ export function createRequestRoutes(deps: RequestDeps): Routes {
       startKey = decodeIndexCursor(query.cursor)
       if (!startKey || startKey.gsi1pk !== `REQUESTS#${state}`) return invalidRequest()
     }
-    let options: { q?: string } = {}
+    const now = deps.now()
+    const options: { q?: string; now: number } = { now }
     if (query.q !== undefined) {
       const q = qParam.safeParse(query.q)
       if (!q.success) return invalidRequest()
-      options = { q: q.data }
+      options.q = q.data
     }
     const [page, counts] = await Promise.all([
       requests.listByState(state, startKey, options),
       startKey
         ? undefined
-        : Promise.all([requests.countByState('pending'), requests.countByState('rejected')]),
+        : Promise.all([
+            requests.countByState('pending', now),
+            requests.countByState('rejected', now),
+          ]),
     ])
     return json(200, {
       items: page.requests.map(view),

@@ -165,31 +165,51 @@ export function rowMenu(
     class:
       'dropdown-content menu bg-base-100 border border-base-300 rounded-box w-44 shadow-lg z-10',
   })
+  const trigger = h(
+    'div',
+    {
+      tabindex: '0',
+      role: 'button',
+      class: 'btn btn-ghost btn-xs btn-square',
+      'aria-label': 'More actions',
+      'aria-haspopup': 'menu',
+      'aria-expanded': 'false',
+    },
+    icon('ellipsis'),
+  )
+  // dropdown-close overrides daisyUI's focus-within opening, so focus can rest on the trigger.
+  const wrapper = h('div', { class: 'dropdown dropdown-end dropdown-close' }, trigger, list)
+  const setOpen = (open: boolean): void => {
+    wrapper.classList.toggle('dropdown-close', !open)
+    trigger.setAttribute('aria-expanded', String(open))
+  }
+  trigger.addEventListener('click', () => setOpen(wrapper.classList.contains('dropdown-close')))
+  trigger.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'ArrowDown') return
+    event.preventDefault()
+    setOpen(true)
+  })
+  wrapper.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || wrapper.classList.contains('dropdown-close')) return
+    setOpen(false)
+    trigger.focus()
+  })
+  wrapper.addEventListener('focusout', (event) => {
+    const next = event.relatedTarget as Node | null
+    if (!next || !wrapper.contains(next)) setOpen(false)
+  })
   for (const item of items) {
     const entry = item.href
       ? h('a', { href: item.href }, icon(item.icon), item.label)
       : h('button', { type: 'button' }, icon(item.icon), item.label)
     entry.addEventListener('click', () => {
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      setOpen(false)
+      trigger.focus()
       item.onSelect?.()
     })
     list.append(h('li', {}, entry))
   }
-  return h(
-    'div',
-    { class: 'dropdown dropdown-end' },
-    h(
-      'div',
-      {
-        tabindex: '0',
-        role: 'button',
-        class: 'btn btn-ghost btn-xs btn-square',
-        'aria-label': 'More actions',
-      },
-      icon('ellipsis'),
-    ),
-    list,
-  )
+  return wrapper
 }
 
 export function copyButton(text: string): HTMLElement {
@@ -249,8 +269,9 @@ export function memberHref(sub: string): string {
 // An accepted invite is titled by who joined; the invited address may be gone by then.
 export function inviteTitle(invite: InviteView): string {
   const profile = invite.acceptedByProfile
-  if (profile) return profile.name ?? profile.email
-  if (invite.acceptedBy !== undefined) return 'Invite accepted'
+  const who = profile?.name ?? profile?.email
+  if (who) return who
+  if (invite.acceptedBy !== undefined || invite.state === 'accepted') return 'Invite accepted'
   return invite.email ?? '—'
 }
 

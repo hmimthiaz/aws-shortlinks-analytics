@@ -106,9 +106,21 @@ describe('queryBatch', () => {
     expect(inputOf(send, 1).ExclusiveStartKey).toEqual({ pk: 'P', sk: 'K0' })
     expect(inputOf(send, 4).ExclusiveStartKey).toEqual({ pk: 'P', sk: 'K3' })
     for (let call = 0; call < 5; call += 1) {
-      expect(inputOf(send, call).Limit).toBe(100)
+      expect(inputOf(send, call).Limit).toBe(25 - call * 3)
       expect(inputOf(send, call)).not.toHaveProperty('FilterExpression')
     }
+  })
+
+  it('reads only what the batch still needs when there is no filter', async () => {
+    const send = fakeSend([
+      { Items: rows(0, 10), LastEvaluatedKey: { pk: 'P', sk: 'S9' } },
+      { Items: rows(10, 15), LastEvaluatedKey: { pk: 'P', sk: 'S24' } },
+    ])
+    const result = await queryBatch(send, base, undefined, keyNames)
+    expect(result.items).toHaveLength(25)
+    expect(result.nextKey).toEqual({ pk: 'P', sk: 'S24' })
+    expect(inputOf(send, 0).Limit).toBe(25)
+    expect(inputOf(send, 1).Limit).toBe(15)
   })
 
   it('ends without a cursor when a call has no last evaluated key', async () => {

@@ -6,10 +6,11 @@ import { confirmDialog } from './ui/confirm.js'
 import { icon } from './ui/icons.js'
 import { pageHeader } from './ui/page.js'
 import type { ViewContext } from './view.js'
+import { memberSettings } from './me.js'
 
 export function renderAccount(root: HTMLElement, ctx: ViewContext): Promise<void> {
   const { me, onSignedOut } = ctx
-  const days = me.settings.deletedAccountRecoveryDays
+  const days = memberSettings(me).deletedAccountRecoveryDays
   clear(root)
   root.append(pageHeader({ title: 'Account', description: 'Your sign-in and account settings.' }))
 

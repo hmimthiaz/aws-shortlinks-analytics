@@ -4,6 +4,7 @@ import { ENTRY_KINDS, ENTRY_TYPES, parseEntry } from '../../src/check/blocklist-
 import { MAX_DESTINATION_LENGTH } from '../../src/shared/destination.js'
 import type { ApiDeps, ApiRequest } from './api.js'
 import { errorResult, json, type Result } from './http.js'
+import { qParam } from './list-query.js'
 
 type Deps = Pick<ApiDeps, 'blocklist' | 'startJob' | 'now' | 'domain'>
 
@@ -22,7 +23,7 @@ const BATCH = 25
 const listParams = z.object({
   state: z.enum(['preview', 'active', 'removed']).optional(),
   category: z.enum(ENTRY_TYPES).optional(),
-  q: z.string().trim().toLowerCase().min(2).max(100).optional(),
+  q: qParam.optional(),
   cursor: z.string().max(400).optional(),
 })
 const cursorShape = z.strictObject({
@@ -42,6 +43,12 @@ function decodeCursor(raw: string): z.infer<typeof cursorShape> | undefined {
   }
 }
 
+// Plain code-unit order, the same order the cursor filter below uses.
+function descending(a: string, b: string): number {
+  if (a === b) return 0
+  return a < b ? 1 : -1
+}
+
 async function listEntries(deps: Deps, query: ApiRequest['query']): Promise<Result> {
   const params = listParams.safeParse(query)
   if (!params.success) return errorResult(400, 'invalid_request')
@@ -56,11 +63,7 @@ async function listEntries(deps: Deps, query: ApiRequest['query']): Promise<Resu
         (!category || e.type === category) &&
         (!q || e.value.toLowerCase().includes(q) || e.reason.toLowerCase().includes(q)),
     )
-    .sort((a, b) =>
-      a.createdAt === b.createdAt
-        ? b.entryId.localeCompare(a.entryId)
-        : b.createdAt.localeCompare(a.createdAt),
-    )
+    .sort((a, b) => descending(a.createdAt, b.createdAt) || descending(a.entryId, b.entryId))
   const rest = after
     ? sorted.filter(
         (e) =>

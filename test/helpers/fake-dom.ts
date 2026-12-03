@@ -103,8 +103,10 @@ export class FakeNode {
   }
   querySelector(selector: string): FakeNode | null {
     const attr = /^\[([a-z-]+)\]$/.exec(selector)?.[1]
-    if (!attr) return null
-    return this.all().find((n) => n !== this && attr in n.attrs) ?? null
+    if (attr) return this.all().find((n) => n !== this && attr in n.attrs) ?? null
+    if (!/^[a-z0-9]+(, *[a-z0-9]+)*$/.test(selector)) return null
+    const tags = selector.split(',').map((tag) => tag.trim())
+    return this.all().find((n) => n !== this && tags.includes(n.tag)) ?? null
   }
   addEventListener(type: string, listener: Listener): void {
     ;(this.listeners[type] ??= []).push(listener)

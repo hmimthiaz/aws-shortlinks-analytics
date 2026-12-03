@@ -5,7 +5,7 @@ vi.mock('../app/src/api.js', () => ({ api: apiMock }))
 
 const { mountList } = await import('../app/src/ui/list.js')
 const { noteLine, pageHeader, statTiles } = await import('../app/src/ui/page.js')
-const { copyButton, emptyState, linkRow, row, rowMenu } = await import('../app/src/ui/rows.js')
+const { copyButton, emptyState, linkRow, row } = await import('../app/src/ui/rows.js')
 
 class FakeNode {
   children: FakeNode[] = []
@@ -112,21 +112,21 @@ describe('linkRow', () => {
       linkRow(
         { ...link, destination: 'https://example.com/path?x=1' },
         {
-          domain: 'dxb.io',
+          domain: 'example.com',
           timeZone: 'UTC',
           menu: new FakeNode('div') as unknown as HTMLElement,
         },
       ),
     )
     const anchor = byTag(li, 'a')[0]
-    expect(anchor?.textContent).toBe('dxb.io/abc')
+    expect(anchor?.textContent).toBe('example.com/abc')
     expect(anchor?.attrs.href).toBe('#/links/abc')
     expect(li.textContent).toContain('example.com/path?x=1')
     expect(li.textContent).toContain('1 click')
     const copy = li.all().find((n) => n.attrs['aria-label'] === 'Copy short link')
     copy?.fire('click')
     await flush()
-    expect(writeText).toHaveBeenCalledWith('https://dxb.io/abc')
+    expect(writeText).toHaveBeenCalledWith('https://example.com/abc')
   })
 
   it('badges a link that is not active and links the owner', () => {
@@ -134,7 +134,7 @@ describe('linkRow', () => {
       linkRow(
         { ...link, status: 'disabled', clicks: undefined },
         {
-          domain: 'dxb.io',
+          domain: 'example.com',
           timeZone: 'UTC',
           owner: { label: 'Sam', href: '#/members/sam' },
           menu: new FakeNode('div') as unknown as HTMLElement,
@@ -149,7 +149,11 @@ describe('linkRow', () => {
     const li = node(
       linkRow(
         { ...link, status: 'removed' },
-        { domain: 'dxb.io', timeZone: 'UTC', menu: new FakeNode('div') as unknown as HTMLElement },
+        {
+          domain: 'example.com',
+          timeZone: 'UTC',
+          menu: new FakeNode('div') as unknown as HTMLElement,
+        },
       ),
     )
     const second = li.all().find((n) => (n.attrs.class ?? '').includes('mt-0.5 flex gap-x-1.5'))
@@ -276,26 +280,6 @@ describe('mountList', () => {
   })
 })
 
-describe('rowMenu', () => {
-  it('renders link and button items, blurs focus and runs onSelect', () => {
-    vi.stubGlobal('HTMLElement', FakeNode)
-    const focused = { blurred: false, blur: () => (focused.blurred = true) }
-    Object.setPrototypeOf(focused, FakeNode.prototype)
-    ;(globalThis as { document: { activeElement?: unknown } }).document.activeElement = focused
-    const onSelect = vi.fn()
-    const menu = node(
-      rowMenu([
-        { label: 'Open', icon: 'arrow-right', href: '#/links/abc' },
-        { label: 'Pause', icon: 'ban', onSelect },
-      ]),
-    )
-    expect(byTag(menu, 'a')[0]?.attrs.href).toBe('#/links/abc')
-    button(menu, 'Pause')?.fire('click')
-    expect(onSelect).toHaveBeenCalledOnce()
-    expect(focused.blurred).toBe(true)
-  })
-})
-
 describe('copyButton', () => {
   it('tells the person when copying fails', async () => {
     vi.stubGlobal('navigator', { clipboard: { writeText: () => Promise.reject(new Error('no')) } })
@@ -307,7 +291,7 @@ describe('copyButton', () => {
       created.push(n)
       return n
     }
-    node(copyButton('https://dxb.io/abc')).fire('click')
+    node(copyButton('https://example.com/abc')).fire('click')
     await flush()
     expect(created.some((n) => n.textContent.includes("Couldn't copy"))).toBe(true)
   })

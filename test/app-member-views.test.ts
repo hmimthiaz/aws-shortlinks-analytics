@@ -42,8 +42,8 @@ function me(isAdmin = false): Me {
     googleSub: 'sub-1',
     state: 'member',
     isAdmin,
-    domain: 'dxb.io',
-    contactEmail: 'help@dxb.io',
+    domain: 'example.com',
+    contactEmail: 'help@example.com',
     requestReasonMaxChars: 500,
     requestsOpen: true,
     settings: SETTINGS,
@@ -116,10 +116,10 @@ describe('renderLinks', () => {
     await renderLinks(asElement(root), ctx({ name: 'list' }))
     await flush()
     expect(text(root)).toContain('My links')
-    expect(text(root)).toContain('dxb.io/abc')
+    expect(text(root)).toContain('example.com/abc')
     button(root, 'Copy short URL')?.fire('click')
     await flush()
-    expect(writeText).toHaveBeenCalledWith('https://dxb.io/abc')
+    expect(writeText).toHaveBeenCalledWith('https://example.com/abc')
     expect(toastMock).toHaveBeenCalledWith('Copied')
   })
 
@@ -193,6 +193,12 @@ describe('inviteTitle', () => {
     expect(inviteTitle({ ...accepted, acceptedByProfile: { email: 'a@x.test' } })).toBe('a@x.test')
     expect(inviteTitle(accepted)).toBe('Invite accepted')
   })
+  it('names who joined from the member route, which sends only a name', () => {
+    const accepted = { ...base, state: 'accepted', acceptedBy: '1' }
+    expect(inviteTitle({ ...accepted, acceptedByProfile: { name: 'Ann' } })).toBe('Ann')
+    expect(inviteTitle({ ...accepted, acceptedByProfile: {} })).toBe('Invite accepted')
+    expect(inviteTitle({ ...base, state: 'accepted' })).toBe('Invite accepted')
+  })
   it('uses the invited address until someone joins', () => {
     expect(inviteTitle({ ...base, state: 'open', email: 'b@x.test' })).toBe('b@x.test')
     expect(inviteTitle({ ...base, state: 'open' })).toBe('—')
@@ -231,13 +237,10 @@ describe('renderInvites', () => {
       body: {
         items: [
           invite('accepted', {
-            acceptedBy: '116011540594934610237',
-            acceptedByProfile: { email: 'ann@x.test', name: 'Ann Lee' },
+            acceptedBy: '123456789012345678901',
+            acceptedByProfile: { name: 'Ann Lee' },
           }),
-          invite('accepted', {
-            acceptedBy: '222',
-            acceptedByProfile: { email: 'bo@x.test' },
-          }),
+          invite('accepted', { acceptedBy: '222' }),
         ],
         nextCursor: null,
         invites: null,
@@ -246,17 +249,21 @@ describe('renderInvites', () => {
     })
     await renderInvites(asElement(root), ctx({ name: 'invites' }, true))
     expect(text(root)).toContain('Ann Lee')
-    expect(text(root)).toContain('bo@x.test')
-    expect(text(root)).not.toContain('joined as')
+    expect(text(root)).toContain('Invite accepted')
+    expect(text(root)).toContain('joined as 222')
+    expect(text(root)).not.toContain('@')
     const link = byTag(root, 'a').find((a) => a.textContent === 'Ann Lee')
-    expect(link?.attrs.href).toBe('#/admin/members/116011540594934610237')
+    expect(link?.attrs.href).toBe('#/admin/members/123456789012345678901')
   })
 
   it('falls back to Invite accepted without a profile and links nothing for a member', async () => {
     apiMock.mockResolvedValueOnce({
       status: 200,
       body: {
-        items: [invite('accepted', { acceptedBy: '116011540594934610237' })],
+        items: [
+          invite('accepted', { acceptedBy: '123456789012345678901' }),
+          invite('accepted', { acceptedBy: '333', acceptedByProfile: { name: 'Bo' } }),
+        ],
         nextCursor: null,
         invites: { pending: 0, available: 3 },
         invitesOpen: true,
@@ -264,7 +271,8 @@ describe('renderInvites', () => {
     })
     await renderInvites(asElement(root), ctx({ name: 'invites' }))
     expect(text(root)).toContain('Invite accepted')
-    expect(text(root)).toContain('joined as 1160…0237')
+    expect(text(root)).toContain('joined as 1234…8901')
+    expect(text(root)).toContain('Bo')
     expect(byTag(root, 'a').some((a) => a.attrs.href?.startsWith('#/admin/members/'))).toBe(false)
   })
 
@@ -371,7 +379,7 @@ describe('renderStats', () => {
   it('draws tiles, chart and bar cards', async () => {
     apiMock.mockResolvedValueOnce({ status: 200, body: STATS })
     await renderStats(asElement(root), ctx(route))
-    expect(text(root)).toContain('Stats for dxb.io/abc')
+    expect(text(root)).toContain('Stats for example.com/abc')
     expect(text(root)).toContain('Human clicks14')
     expect(text(root)).toContain('Best day9')
     expect(text(root)).toContain('Clicks per day')

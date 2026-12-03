@@ -9,6 +9,7 @@ import { emptyCard, inviteRow } from './ui/rows.js'
 import { emailError } from './ui/rules.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
+import { memberSettings } from './me.js'
 
 interface InvitesBody {
   items: InviteView[]
@@ -21,7 +22,7 @@ const CARD = 'card bg-base-100 border border-base-300 overflow-hidden'
 
 export async function renderInvites(root: HTMLElement, ctx: ViewContext): Promise<void> {
   const { me, onSignedOut } = ctx
-  const { timeZone, openInvitesPerMember, inviteExpiryDays } = me.settings
+  const { timeZone, openInvitesPerMember, inviteExpiryDays } = memberSettings(me)
   clear(root)
 
   const quotaSlot = h('div')

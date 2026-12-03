@@ -263,7 +263,7 @@ describe('GET /api/admin/requests', () => {
     const { requests, call } = setup()
     const res = await call('GET', '/api/admin/requests', { actor: admin() })
     expect(res.statusCode).toBe(200)
-    expect(requests.listByState).toHaveBeenCalledWith('pending', undefined, {})
+    expect(requests.listByState).toHaveBeenCalledWith('pending', undefined, { now: NOW })
     expect(JSON.parse(res.body ?? '')).toEqual({
       items: [
         {
@@ -289,7 +289,14 @@ describe('GET /api/admin/requests', () => {
       actor: admin(),
       query: { q: '  Promo ' },
     })
-    expect(requests.listByState).toHaveBeenCalledWith('pending', undefined, { q: 'promo' })
+    expect(requests.listByState).toHaveBeenCalledWith('pending', undefined, {
+      now: NOW,
+      q: 'promo',
+    })
+    expect(requests.countByState.mock.calls).toEqual([
+      ['pending', NOW],
+      ['rejected', NOW],
+    ])
     expect(parse(res).counts).toEqual({ pending: 3, rejected: 2 })
   })
 
@@ -308,7 +315,7 @@ describe('GET /api/admin/requests', () => {
       actor: admin(),
       query: { state: 'rejected', cursor: encodeIndexCursor(key) },
     })
-    expect(requests.listByState).toHaveBeenCalledWith('rejected', key, {})
+    expect(requests.listByState).toHaveBeenCalledWith('rejected', key, { now: NOW })
     expect(parse(res).nextCursor).toBe(encodeIndexCursor(key))
     expect(parse(res)).not.toHaveProperty('counts')
     expect(requests.countByState).not.toHaveBeenCalled()

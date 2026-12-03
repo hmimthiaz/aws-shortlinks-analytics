@@ -21,21 +21,25 @@ describe('linksText', () => {
 
 describe('entryValueError', () => {
   it('accepts a plain domain', () => {
-    expect(entryValueError('domain', 'example.com', 'dxb.io')).toBe('')
+    expect(entryValueError('domain', 'example.org', 'example.com')).toBe('')
   })
 
   it('refuses a domain with a scheme', () => {
-    expect(entryValueError('domain', 'https://example.com', 'dxb.io')).not.toBe('')
+    expect(entryValueError('domain', 'https://example.org', 'example.com')).not.toBe('')
   })
 
   it('refuses the own domain and its subdomains', () => {
-    expect(entryValueError('domain', 'DXB.io', 'dxb.io')).toBe('You can’t block dxb.io itself.')
-    expect(entryValueError('domain', 'app.dxb.io', 'dxb.io')).toBe('You can’t block dxb.io itself.')
+    expect(entryValueError('domain', 'EXAMPLE.com', 'example.com')).toBe(
+      'You can’t block example.com itself.',
+    )
+    expect(entryValueError('domain', 'app.example.com', 'example.com')).toBe(
+      'You can’t block example.com itself.',
+    )
   })
 
   it('checks an address like a destination', () => {
-    expect(entryValueError('address', 'https://example.com/page', 'dxb.io')).toBe('')
-    expect(entryValueError('address', 'example.com/page', 'dxb.io')).not.toBe('')
+    expect(entryValueError('address', 'https://example.org/page', 'example.com')).toBe('')
+    expect(entryValueError('address', 'example.org/page', 'example.com')).not.toBe('')
   })
 })
 

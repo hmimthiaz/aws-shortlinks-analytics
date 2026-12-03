@@ -164,6 +164,7 @@ describe('AppFunction', () => {
         'logs:CreateLogStream',
         'logs:PutLogEvents',
         'dynamodb:GetItem',
+        'dynamodb:BatchGetItem',
         'dynamodb:PutItem',
         'dynamodb:UpdateItem',
         'dynamodb:Query',

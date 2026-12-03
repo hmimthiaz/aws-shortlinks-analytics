@@ -282,7 +282,7 @@ describe('invite routes', () => {
     expect([bad.statusCode, parse(bad).error]).toEqual([400, 'invalid_cursor'])
   })
 
-  it('names who accepted with one profile read for the unique subs', async () => {
+  it('names an active joiner by name only, with one profile read for the unique subs', async () => {
     const { invites, members, call } = setup()
     invites.listByInviter.mockResolvedValue({
       invites: [
@@ -293,27 +293,38 @@ describe('invite routes', () => {
       ],
     })
     members.profiles.mockResolvedValue(
-      new Map([['777', { email: 'j@x.test', name: 'Jo', picture: 'https://p.test/j' }]]),
+      new Map([
+        [
+          '777',
+          { email: 'j@example.com', name: 'Jo', picture: 'https://p.test/j', status: 'active' },
+        ],
+      ]),
     )
     const body = parse(await call('GET', '/api/invites'))
     expect(members.profiles).toHaveBeenCalledTimes(1)
     expect(members.profiles).toHaveBeenCalledWith(['777', '888'])
     expect(body.items?.map((i) => i.acceptedByProfile)).toEqual([
-      { email: 'j@x.test', name: 'Jo' },
+      { name: 'Jo' },
       undefined,
-      { email: 'j@x.test', name: 'Jo' },
+      { name: 'Jo' },
       undefined,
     ])
+    expect(JSON.stringify(body)).not.toContain('j@example.com')
   })
 
-  it('keeps a profile without a name to its email', async () => {
+  it.each([
+    ['without a name', { email: 'j@example.com', status: 'active' }],
+    ['blocked', { email: 'j@example.com', name: 'Jo', status: 'blocked' }],
+    ['deleted', { email: 'j@example.com', name: 'Jo', status: 'deleted' }],
+  ])('gives a member no profile of a joiner %s', async (_, profile) => {
     const { invites, members, call } = setup()
     invites.listByInviter.mockResolvedValue({
       invites: [invite({ state: 'accepted', acceptedBy: '777' })],
     })
-    members.profiles.mockResolvedValue(new Map([['777', { email: 'j@x.test' }]]))
+    members.profiles.mockResolvedValue(new Map([['777', profile]]))
     const body = parse(await call('GET', '/api/invites'))
-    expect(body.items?.[0]?.acceptedByProfile).toEqual({ email: 'j@x.test' })
+    expect(body.items?.[0]).not.toHaveProperty('acceptedByProfile')
+    expect(JSON.stringify(body)).not.toContain('j@example.com')
   })
 
   it('skips the profile read when no invite was accepted', async () => {

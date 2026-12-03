@@ -13,6 +13,7 @@ import { emptyCard } from './ui/rows.js'
 import { codeError, destinationError } from './ui/rules.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
+import { memberSettings } from './me.js'
 
 interface LinkView {
   code: string
@@ -44,7 +45,7 @@ function wrapControl(f: Field, wrapper: HTMLElement): void {
 }
 
 function nextCard(ctx: ViewContext): HTMLElement {
-  const { maxRedirectHops, recheckIntervalDays } = ctx.me.settings
+  const { maxRedirectHops, recheckIntervalDays } = memberSettings(ctx.me)
   const item = (name: IconName, text: string): HTMLElement =>
     h('li', { class: 'flex gap-2' }, icon(name, 'mt-0.5'), h('span', {}, text))
   return h(
@@ -78,7 +79,7 @@ function nextCard(ctx: ViewContext): HTMLElement {
 
 function quotaCard(ctx: ViewContext): HTMLElement {
   const used = ctx.me.linksToday ?? 0
-  const limit = ctx.me.settings.linksPerUserPerDay
+  const limit = memberSettings(ctx.me).linksPerUserPerDay
   return h(
     'div',
     { class: 'card bg-base-100 border border-base-300' },
@@ -95,7 +96,7 @@ function quotaCard(ctx: ViewContext): HTMLElement {
       h(
         'p',
         { class: 'text-xs text-base-content/50' },
-        `The daily limit resets at midnight, ${ctx.me.settings.timeZone} time.`,
+        `The daily limit resets at midnight, ${memberSettings(ctx.me).timeZone} time.`,
       ),
     ),
   )
@@ -461,7 +462,7 @@ function drawStats(target: HTMLElement, stats: StatsBody): void {
 
 export async function renderEditLink(root: HTMLElement, ctx: ViewContext): Promise<void> {
   const { me, onSignedOut } = ctx
-  const { timeZone, editCooldownHours, deletedLinkRecoveryDays } = me.settings
+  const { timeZone, editCooldownHours, deletedLinkRecoveryDays } = memberSettings(me)
   const code = ctx.route.name === 'edit' ? ctx.route.code : ''
   const shortLink = `${me.domain}/${code}`
   const path = `/api/links/${encodeURIComponent(code)}`

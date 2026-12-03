@@ -1,5 +1,6 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import {
+  BatchGetCommand,
   DeleteCommand,
   GetCommand,
   PutCommand,
@@ -353,7 +354,7 @@ describe('member store', () => {
       KeyConditionExpression: 'gsi1pk = :pk',
       ExpressionAttributeValues: { ':pk': 'BLOCKS' },
       ScanIndexForward: false,
-      Limit: 100,
+      Limit: 25,
     })
   })
 
@@ -437,18 +438,68 @@ describe('member profile', () => {
     await expect(store.updateProfile('111', { name: 'A' }, 1)).resolves.toBeUndefined()
   })
 
-  it('reads the profiles of distinct people once each', async () => {
+  it('reads the profiles of distinct people in one batch', async () => {
     const { send, store } = setup()
-    send.mockImplementation((command) => {
-      const sub = String((command as GetCommand).input.Key?.pk).slice('MEMBER#'.length)
-      return Promise.resolve(
-        sub === '222' ? {} : { Item: { googleSub: sub, email: `${sub}@x.test`, name: `N${sub}` } },
-      )
+    send.mockResolvedValueOnce({
+      Responses: {
+        data: [
+          { googleSub: '111', email: '111@example.com', name: 'N111', status: 'active' },
+          { googleSub: '333', email: '333@example.com', status: 'blocked' },
+        ],
+      },
     })
-    const found = await store.profiles(['111', '222', '111'])
+    const found = await store.profiles(['111', '222', '111', '333'])
+    expect(send).toHaveBeenCalledTimes(1)
+    const command = send.mock.calls[0]![0]
+    expect(command).toBeInstanceOf(BatchGetCommand)
+    expect(command.input).toEqual({
+      RequestItems: {
+        data: {
+          Keys: [
+            { pk: 'MEMBER#111', sk: 'PROFILE' },
+            { pk: 'MEMBER#222', sk: 'PROFILE' },
+            { pk: 'MEMBER#333', sk: 'PROFILE' },
+          ],
+          ProjectionExpression: 'googleSub, email, #name, picture, #status',
+          ExpressionAttributeNames: { '#name': 'name', '#status': 'status' },
+        },
+      },
+    })
+    expect([...found.entries()]).toEqual([
+      ['111', { email: '111@example.com', name: 'N111', status: 'active' }],
+      ['333', { email: '333@example.com', status: 'blocked' }],
+    ])
+  })
+
+  it('reads profiles 100 keys a call', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValue({ Responses: { data: [] } })
+    await store.profiles(Array.from({ length: 150 }, (_, i) => String(i)))
     expect(send).toHaveBeenCalledTimes(2)
-    const input = (send.mock.calls[0]![0] as GetCommand).input
-    expect(input.ProjectionExpression).toBe('googleSub, email, #name, picture')
-    expect([...found.entries()]).toEqual([['111', { email: '111@x.test', name: 'N111' }]])
+    const keysOf = (call: number) =>
+      (send.mock.calls[call]![0] as BatchGetCommand).input.RequestItems!.data!.Keys!
+    expect(keysOf(0)).toHaveLength(100)
+    expect(keysOf(1)).toHaveLength(50)
+  })
+
+  it('retries unprocessed profile keys and fails after a few attempts', async () => {
+    const { send, store } = setup()
+    const left = { data: { Keys: [{ pk: 'MEMBER#222', sk: 'PROFILE' }] } }
+    send
+      .mockResolvedValueOnce({
+        Responses: { data: [{ googleSub: '111', email: '111@example.com' }] },
+        UnprocessedKeys: left,
+      })
+      .mockResolvedValueOnce({
+        Responses: { data: [{ googleSub: '222', email: '222@example.com' }] },
+      })
+    const found = await store.profiles(['111', '222'])
+    expect([...found.keys()]).toEqual(['111', '222'])
+    const retry = (send.mock.calls[1]![0] as BatchGetCommand).input.RequestItems!.data!
+    expect(retry.Keys).toEqual([{ pk: 'MEMBER#222', sk: 'PROFILE' }])
+    send.mockReset()
+    send.mockResolvedValue({ UnprocessedKeys: left })
+    await expect(store.profiles(['222'])).rejects.toThrow('member profiles left unread')
+    expect(send).toHaveBeenCalledTimes(4)
   })
 })

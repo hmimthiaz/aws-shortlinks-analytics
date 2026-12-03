@@ -35,7 +35,7 @@ export function confirmDialog(options: ConfirmOptions): DialogHandle {
     'button',
     { type: 'button', class: 'btn btn-sm btn-ghost', 'data-cancel': '' },
     'Cancel',
-  )
+  ) as HTMLButtonElement
   const action = h(
     'button',
     { type: 'button', class: danger ? 'btn btn-sm btn-error' : 'btn btn-sm btn-primary' },
@@ -59,9 +59,14 @@ export function confirmDialog(options: ConfirmOptions): DialogHandle {
   }
   content.push(error, h('div', { class: 'modal-action' }, cancel, action))
 
-  const handle = openDialog(content)
-  cancel.addEventListener('click', () => handle.close())
+  let running = false
+  const handle = openDialog(content, { locked: () => running })
+  cancel.addEventListener('click', () => {
+    if (!running) handle.close()
+  })
   const run = async (): Promise<void> => {
+    running = true
+    cancel.disabled = true
     const restore = busy(action, `${options.confirmLabel}…`)
     let failure: string | undefined
     try {
@@ -69,6 +74,8 @@ export function confirmDialog(options: ConfirmOptions): DialogHandle {
     } catch {
       failure = FAILED
     }
+    running = false
+    cancel.disabled = false
     if (failure === undefined) {
       handle.close()
       return

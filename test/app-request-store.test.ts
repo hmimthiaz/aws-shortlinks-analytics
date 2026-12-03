@@ -96,44 +96,71 @@ describe('request store', () => {
     await expect(store.put(request, NOW)).rejects.toThrow('boom')
   })
 
-  it('lists a state newest first with a page size', async () => {
+  it('lists pending requests newest first without the expired ones', async () => {
     const { send, store } = setup()
-    const next = { pk: 'p', sk: 's', gsi1pk: 'REQUESTS#pending', gsi1sk: 'g' }
-    send.mockResolvedValueOnce({ Items: [{ pk: 'a', ...request }], LastEvaluatedKey: next })
-    expect(await store.listByState('pending')).toEqual({ requests: [request], nextKey: next })
+    send.mockResolvedValueOnce({ Items: [{ pk: 'a', ...request }] })
+    expect(await store.listByState('pending', undefined, { now: NOW })).toEqual({
+      requests: [request],
+    })
     const command = send.mock.calls[0]![0] as QueryCommand
     expect(command.input).toMatchObject({
       IndexName: 'gsi1',
-      ExpressionAttributeValues: { ':pk': 'REQUESTS#pending' },
+      FilterExpression: '(expiresAt > :now)',
+      ExpressionAttributeValues: { ':pk': 'REQUESTS#pending', ':now': NOW },
       ScanIndexForward: false,
+      Limit: 100,
     })
-    expect(command.input.Limit).toBeGreaterThan(0)
+    expect(command.input).not.toHaveProperty('ExpressionAttributeNames')
+  })
+
+  it('lists rejected requests whatever their cooldown end', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Items: [] })
+    await store.listByState('rejected', undefined, { now: NOW })
+    const command = send.mock.calls[0]![0] as QueryCommand
+    expect(command.input).not.toHaveProperty('FilterExpression')
+    expect(command.input.ExpressionAttributeValues).toEqual({ ':pk': 'REQUESTS#rejected' })
+    expect(command.input.Limit).toBe(25)
   })
 
   it('searches a state through the batch query with the name filter', async () => {
     const { send, store } = setup()
     send.mockResolvedValueOnce({ Items: [{ pk: 'a', ...request }] })
-    expect(await store.listByState('pending', undefined, { q: 'ab' })).toEqual({
+    expect(await store.listByState('pending', undefined, { q: 'ab', now: NOW })).toEqual({
       requests: [request],
     })
     const command = send.mock.calls[0]![0] as QueryCommand
     expect(command.input).toMatchObject({
-      FilterExpression: '(contains(#search, :q) OR contains(nameSearch, :q))',
+      FilterExpression:
+        '(expiresAt > :now) AND ((contains(#search, :q) OR contains(nameSearch, :q)))',
       ExpressionAttributeNames: { '#search': 'search' },
-      ExpressionAttributeValues: { ':pk': 'REQUESTS#pending', ':q': 'ab' },
+      ExpressionAttributeValues: { ':pk': 'REQUESTS#pending', ':now': NOW, ':q': 'ab' },
       Limit: 100,
     })
   })
 
-  it('counts a state', async () => {
+  it('counts pending requests that have not expired', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Count: 3 })
+    expect(await store.countByState('pending', NOW)).toBe(3)
+    const command = send.mock.calls[0]![0] as QueryCommand
+    expect(command.input).toMatchObject({
+      Select: 'COUNT',
+      FilterExpression: 'expiresAt > :now',
+      ExpressionAttributeValues: { ':pk': 'REQUESTS#pending', ':now': NOW },
+    })
+  })
+
+  it('counts rejected requests without a time filter', async () => {
     const { send, store } = setup()
     send.mockResolvedValueOnce({ Count: 4 })
-    expect(await store.countByState('rejected')).toBe(4)
+    expect(await store.countByState('rejected', NOW)).toBe(4)
     const command = send.mock.calls[0]![0] as QueryCommand
     expect(command.input).toMatchObject({
       Select: 'COUNT',
       ExpressionAttributeValues: { ':pk': 'REQUESTS#rejected' },
     })
+    expect(command.input).not.toHaveProperty('FilterExpression')
   })
 
   it('reads an address item consistently', async () => {
@@ -208,10 +235,11 @@ describe('request store', () => {
       Key: { pk: 'REQUEST#111', sk: 'REQUEST' },
       UpdateExpression:
         'SET #st = :rejected, decidedAt = :nowIso, expiresAt = :until, #ttl = :ttl, gsi1pk = :gpk',
-      ConditionExpression: '#st = :pending AND createdAt = :created',
+      ConditionExpression: '#st = :pending AND expiresAt > :now AND createdAt = :created',
       ExpressionAttributeValues: {
         ':rejected': 'rejected',
         ':pending': 'pending',
+        ':now': NOW,
         ':created': '2026-12-03T08:00:00.000Z',
         ':until': until,
         ':ttl': Math.ceil(until / 1000),

@@ -21,7 +21,8 @@ import { siteNames } from '../lib/naming.js'
 import { checkAccount } from './aws-account.js'
 
 // Gives existing items the search text, index keys and lifetime clicks the writers now keep.
-// Re-running is safe: an item whose stored values already match is left alone.
+// Re-running is safe: an item whose stored values already match is left alone, and a link's
+// clicks are set only when it has none, so a re-run never changes an existing click count.
 
 const USAGE = 'Usage: pnpm run backfill:search [--apply]'
 
@@ -246,18 +247,16 @@ async function settleLink(deps: Deps, scanned: Item): Promise<Outcome> {
   if (link === undefined) return 'done'
   const code = String(link.pk).slice('LINK#'.length)
   if (link.status === 'removed') return await settleRemovedLink(deps, link, code)
-  // clicks is read before the day totals: a stats write in between fails the condition below.
-  const c0 = typeof link.clicks === 'number' ? link.clicks : undefined
-  const sum = await sumDayTotals(deps.send, deps.statsTableName, String(link.pk))
+  // A link that already has clicks keeps them; only a link without clicks gets its day totals.
+  const hasClicks = link.clicks !== undefined
   const destination = link.destination as string | undefined
   const expected = linkIndexFields(code, destination, String(link.createdAt))
-  if (matches(link, { expected, absent: [], sources: [] }) && c0 === sum) return 'done'
+  if (matches(link, { expected, absent: [], sources: [] }) && hasClicks) return 'done'
   if (!deps.apply) return 'updated'
   const values: Record<string, unknown> = {
     ':search': expected.search,
     ':gsi2pk': expected.gsi2pk,
     ':gsi2sk': expected.gsi2sk,
-    ':sum': sum,
   }
   const conditions = ['attribute_exists(pk)']
   if (destination === undefined) {
@@ -266,16 +265,18 @@ async function settleLink(deps: Deps, scanned: Item): Promise<Outcome> {
     values[':d'] = destination
     conditions.push('destination = :d')
   }
-  if (c0 === undefined) {
+  let setClicks = ''
+  if (!hasClicks) {
+    // A click recorded after this read creates clicks first, so the condition fails and a re-run
+    // finds the link done.
+    values[':sum'] = await sumDayTotals(deps.send, deps.statsTableName, String(link.pk))
     conditions.push('attribute_not_exists(clicks)')
-  } else {
-    values[':c0'] = c0
-    conditions.push('clicks = :c0')
+    setClicks = ', clicks = :sum'
   }
   return await update(deps, {
     TableName: deps.tableName,
     Key: key,
-    UpdateExpression: 'SET #search = :search, gsi2pk = :gsi2pk, gsi2sk = :gsi2sk, clicks = :sum',
+    UpdateExpression: `SET #search = :search, gsi2pk = :gsi2pk, gsi2sk = :gsi2sk${setClicks}`,
     ConditionExpression: conditions.join(' AND '),
     ExpressionAttributeNames: { '#search': 'search' },
     ExpressionAttributeValues: values,

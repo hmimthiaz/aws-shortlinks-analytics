@@ -23,6 +23,7 @@ import {
 import { extraInvitesError, shortReasonError } from './ui/rules.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
+import { memberSettings } from './me.js'
 
 export interface Activity {
   links: number
@@ -254,7 +255,8 @@ function cancelButton(): HTMLElement {
 
 export async function renderAdminMember(root: HTMLElement, ctx: ViewContext): Promise<void> {
   const { me, onSignedOut } = ctx
-  const { settings, domain } = me
+  const { domain } = me
+  const settings = memberSettings(me)
   const sub = ctx.route.name === 'adminMember' ? ctx.route.sub : ''
   const tab = ctx.route.name === 'adminMember' ? ctx.route.tab : 'links'
   const base = memberHref(sub)

@@ -12,6 +12,7 @@ import { emptyState, row } from './ui/rows.js'
 import { blocklistDomainError, destinationError, shortReasonError } from './ui/rules.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
+import { memberSettings } from './me.js'
 
 type Tab = 'active' | 'drafts' | 'removed'
 type EntryState = 'preview' | 'active' | 'removed'
@@ -132,7 +133,7 @@ function actionButton(className: string, iconName: IconName, label: string): HTM
 
 export function renderBlocklist(root: HTMLElement, ctx: ViewContext): Promise<void> {
   const { me, onSignedOut } = ctx
-  const { timeZone } = me.settings
+  const { timeZone } = memberSettings(me)
   const tab: Tab = ctx.route.name === 'blocklist' ? ctx.route.tab : 'active'
   const config = TABS[tab]
   let polls = 0

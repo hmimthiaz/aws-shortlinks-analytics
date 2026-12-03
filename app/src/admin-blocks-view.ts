@@ -13,6 +13,7 @@ import { blockValueError, shortReasonError } from './ui/rules.js'
 import { emptyState, row } from './ui/rows.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
+import { memberSettings } from './me.js'
 
 type BlockKind = 'sub' | 'email'
 
@@ -223,7 +224,7 @@ function lead(item: BlockItem): Node {
 }
 
 export function renderAdminBlocks(root: HTMLElement, ctx: ViewContext): Promise<void> {
-  const { timeZone } = ctx.me.settings
+  const { timeZone } = memberSettings(ctx.me)
   const { onSignedOut } = ctx
   clear(root)
   const listRoot = h('div')

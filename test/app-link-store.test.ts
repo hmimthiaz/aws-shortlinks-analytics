@@ -495,7 +495,7 @@ describe('allLinks', () => {
       KeyConditionExpression: 'gsi2pk = :pk',
       ExpressionAttributeValues: { ':pk': 'LINK' },
       ScanIndexForward: false,
-      Limit: 100,
+      Limit: 25,
     })
   })
 
@@ -520,6 +520,7 @@ describe('allLinks', () => {
       { '#s': 'status' },
       { ':removed': 'removed' },
     ],
+    ['deleted', 'attribute_exists(deletedAt)', undefined, {}],
   ] as const)('filters status %s', async (status, expression, names, values) => {
     const { send, store } = setup()
     send.mockResolvedValue({})

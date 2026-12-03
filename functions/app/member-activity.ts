@@ -1,4 +1,4 @@
-import { GetCommand } from '@aws-sdk/lib-dynamodb'
+import { GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb'
 import {
   INDEX_NAME,
   inviteIndexKey,
@@ -8,7 +8,6 @@ import {
 import { DAY_MS } from '../../src/shared/time.js'
 import { localDate } from '../stats/day-window.js'
 import type { DocSend } from './dynamo.js'
-import { countQuery, type BaseQuery, type Filter } from './list-query.js'
 
 export interface MemberActivity {
   links: number
@@ -28,19 +27,33 @@ export interface ActivityDeps {
   now: () => number
 }
 
-const LIVE: Filter = { expression: 'attribute_not_exists(deletedAt)' }
-const FLAGGED: Filter = {
-  expression:
-    '(attribute_exists(safetyDisabled) OR attribute_exists(adminDisabled)) AND attribute_not_exists(deletedAt)',
-}
+type Row = Record<string, unknown>
 
-function indexQuery(tableName: string, pk: string, since?: string): BaseQuery {
-  return {
-    TableName: tableName,
-    IndexName: INDEX_NAME,
-    KeyConditionExpression: since ? 'gsi1pk = :pk AND gsi1sk >= :since' : 'gsi1pk = :pk',
-    ExpressionAttributeValues: since ? { ':pk': pk, ':since': since } : { ':pk': pk },
-  }
+// Reads every item of one gsi1 partition, only the projected attributes.
+async function readPartition(
+  deps: ActivityDeps,
+  pk: string,
+  projection: string,
+  names?: Record<string, string>,
+): Promise<Row[]> {
+  const rows: Row[] = []
+  let cursor: Record<string, unknown> | undefined
+  do {
+    const out = await deps.send(
+      new QueryCommand({
+        TableName: deps.tableName,
+        IndexName: INDEX_NAME,
+        KeyConditionExpression: 'gsi1pk = :pk',
+        ExpressionAttributeValues: { ':pk': pk },
+        ProjectionExpression: projection,
+        ...(names ? { ExpressionAttributeNames: names } : {}),
+        ...(cursor ? { ExclusiveStartKey: cursor } : {}),
+      }),
+    )
+    rows.push(...(out.Items ?? []))
+    cursor = out.LastEvaluatedKey
+  } while (cursor)
+  return rows
 }
 
 async function linksTodayAt(deps: ActivityDeps, sub: string, now: number): Promise<number> {
@@ -58,47 +71,37 @@ export async function linksToday(deps: ActivityDeps, sub: string): Promise<numbe
   return await linksTodayAt(deps, sub, deps.now())
 }
 
+const recent = (value: unknown, since: string): boolean =>
+  typeof value === 'string' && value >= since
+
 export async function memberActivity(deps: ActivityDeps, sub: string): Promise<MemberActivity> {
-  const { tableName, send } = deps
   const now = deps.now()
   const since = new Date(now - 7 * DAY_MS).toISOString()
-  const ownerPk = linkIndexKey(sub, '', '').gsi1pk
-  const inviterPk = inviteIndexKey(sub, '', '').gsi1pk
-  const [
-    links,
-    links7d,
-    flaggedLinks,
-    invitesSent,
-    invites7d,
-    invitesWaiting,
-    invitesAccepted,
-    today,
-  ] = await Promise.all([
-    countQuery(send, indexQuery(tableName, ownerPk), LIVE),
-    countQuery(send, indexQuery(tableName, ownerPk, since), LIVE),
-    countQuery(send, indexQuery(tableName, ownerPk), FLAGGED),
-    countQuery(send, indexQuery(tableName, inviterPk)),
-    countQuery(send, indexQuery(tableName, inviterPk, since)),
-    countQuery(send, indexQuery(tableName, inviterPk), {
-      expression: '#st = :open AND expiresAt > :now',
-      names: { '#st': 'state' },
-      values: { ':open': 'open', ':now': now },
-    }),
-    countQuery(send, indexQuery(tableName, inviterPk), {
-      expression: '#st = :accepted',
-      names: { '#st': 'state' },
-      values: { ':accepted': 'accepted' },
+  const [links, invites, today] = await Promise.all([
+    readPartition(
+      deps,
+      linkIndexKey(sub, '', '').gsi1pk,
+      'createdAt, deletedAt, safetyDisabled, adminDisabled',
+    ),
+    readPartition(deps, inviteIndexKey(sub, '', '').gsi1pk, '#st, sentAt, expiresAt', {
+      '#st': 'state',
     }),
     linksTodayAt(deps, sub, now),
   ])
+  const live = links.filter((link) => link.deletedAt === undefined)
   return {
-    links,
-    links7d,
+    links: live.length,
+    links7d: live.filter((link) => recent(link.createdAt, since)).length,
     linksToday: today,
-    flaggedLinks,
-    invitesSent,
-    invites7d,
-    invitesWaiting,
-    invitesAccepted,
+    flaggedLinks: live.filter(
+      (link) => link.safetyDisabled !== undefined || link.adminDisabled !== undefined,
+    ).length,
+    invitesSent: invites.length,
+    invites7d: invites.filter((invite) => recent(invite.sentAt, since)).length,
+    invitesWaiting: invites.filter(
+      (invite) =>
+        invite.state === 'open' && typeof invite.expiresAt === 'number' && invite.expiresAt > now,
+    ).length,
+    invitesAccepted: invites.filter((invite) => invite.state === 'accepted').length,
   }
 }

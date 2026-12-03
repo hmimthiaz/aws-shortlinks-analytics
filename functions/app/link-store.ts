@@ -67,7 +67,10 @@ interface CreateInput {
 }
 
 export const LINK_FILTERS = ['active', 'paused', 'hold', 'admin', 'removed'] as const
+// Only All links filters on deletion; a member's own list has its own deleted switch.
+export const ALL_LINK_FILTERS = [...LINK_FILTERS, 'deleted'] as const
 type LinkFilter = (typeof LINK_FILTERS)[number]
+type AllLinkFilter = (typeof ALL_LINK_FILTERS)[number]
 
 interface LinkListOptions {
   status?: LinkFilter
@@ -78,7 +81,7 @@ interface LinkListOptions {
 const OWNER_KEY_NAMES = ['pk', 'sk', 'gsi1pk', 'gsi1sk'] as const
 const ALL_KEY_NAMES = ['pk', 'sk', 'gsi2pk', 'gsi2sk'] as const
 
-const STATUS_EXPRESSIONS: Record<LinkFilter, string> = {
+const STATUS_EXPRESSIONS: Record<AllLinkFilter, string> = {
   active: '#s = :active',
   paused:
     '#s = :disabled AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(adminDisabled) AND attribute_not_exists(deletedAt)',
@@ -87,15 +90,16 @@ const STATUS_EXPRESSIONS: Record<LinkFilter, string> = {
     'attribute_exists(adminDisabled) AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(deletedAt)',
   removed:
     '#s = :removed AND attribute_not_exists(deletedAt) AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(adminDisabled)',
+  deleted: 'attribute_exists(deletedAt)',
 }
 
-const STATUS_VALUES: Partial<Record<LinkFilter, Record<string, string>>> = {
+const STATUS_VALUES: Partial<Record<AllLinkFilter, Record<string, string>>> = {
   active: { ':active': 'active' },
   paused: { ':disabled': 'disabled' },
   removed: { ':removed': 'removed' },
 }
 
-function statusFilter(status: LinkFilter | undefined): Filter | undefined {
+function statusFilter(status: AllLinkFilter | undefined): Filter | undefined {
   if (status === undefined) return undefined
   const values = STATUS_VALUES[status]
   return {
@@ -113,7 +117,7 @@ export interface LinkStore {
     startKey?: IndexPageKey,
   ): Promise<{ links: LinkView[]; nextKey?: IndexPageKey }>
   allLinks(
-    options: Omit<LinkListOptions, 'deleted'>,
+    options: { status?: AllLinkFilter; q?: string },
     startKey?: AllLinksPageKey,
   ): Promise<{ links: LinkView[]; nextKey?: AllLinksPageKey }>
   update(

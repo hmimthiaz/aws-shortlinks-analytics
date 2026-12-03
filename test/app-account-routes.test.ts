@@ -803,22 +803,27 @@ describe("admin member's links and invites", () => {
     })
   })
 
-  it('names who accepted a member invite with one profile read', async () => {
+  it('names who accepted a member invite by email and name, whatever their status', async () => {
     const { members, invites, call } = setup()
     members.get.mockResolvedValue(member())
     invites.listByInviter.mockResolvedValue({
       invites: [invite('i1', 'accepted'), invite('i2', 'accepted'), invite('i3', 'open')],
     })
     members.profiles.mockResolvedValue(
-      new Map([['222', { email: 'b@x.test', name: 'Bo', picture: 'https://p.test/b' }]]),
+      new Map([
+        [
+          '222',
+          { email: 'b@example.com', name: 'Bo', picture: 'https://p.test/b', status: 'blocked' },
+        ],
+      ]),
     )
     const res = await call('GET', '/api/admin/members/111/invites')
     expect(members.profiles).toHaveBeenCalledTimes(1)
     expect(members.profiles).toHaveBeenCalledWith(['222'])
     const items = parse(res).items as Record<string, unknown>[]
     expect(items.map((item) => item.acceptedByProfile)).toEqual([
-      { email: 'b@x.test', name: 'Bo' },
-      { email: 'b@x.test', name: 'Bo' },
+      { email: 'b@example.com', name: 'Bo' },
+      { email: 'b@example.com', name: 'Bo' },
       undefined,
     ])
   })

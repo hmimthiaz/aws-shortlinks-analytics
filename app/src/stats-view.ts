@@ -5,6 +5,7 @@ import { icon, type IconName } from './ui/icons.js'
 import { pageHeader, statTiles } from './ui/page.js'
 import { emptyCard } from './ui/rows.js'
 import type { ViewContext } from './view.js'
+import { memberSettings } from './me.js'
 
 type Counts = [string, number][]
 interface Day {
@@ -286,7 +287,7 @@ function howCountedBlock(runTimes: string[], timeZone: string): HTMLDetailsEleme
 
 export async function renderStats(root: HTMLElement, ctx: ViewContext): Promise<void> {
   const { onSignedOut } = ctx
-  const timeZone = ctx.me.settings.timeZone
+  const timeZone = memberSettings(ctx.me).timeZone
   const code = ctx.route.name === 'stats' ? ctx.route.code : ''
   const base = `#/links/${encodeURIComponent(code)}/stats`
   const range = queryRange(location.hash)

@@ -1,5 +1,6 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import {
+  BatchGetCommand,
   DeleteCommand,
   GetCommand,
   PutCommand,
@@ -54,7 +55,7 @@ export interface MemberItem {
   // Seconds: the sign-in the name and picture came from.
   profileAt?: number
 }
-type PersonProfile = Profile & { email: string }
+type PersonProfile = Profile & { email: string; status?: MemberStatus }
 type DeletedBy = 'admin' | 'self'
 export type BlockKind = 'sub' | 'email'
 export interface BlockItem {
@@ -107,6 +108,25 @@ export interface MemberStore {
 }
 
 const MEMBER_KEY_NAMES = ['pk', 'sk', 'gsi1pk', 'gsi1sk']
+// BatchGetItem reads at most 100 keys a call; unread keys are retried with a short backoff.
+const PROFILE_BATCH = 100
+const PROFILE_ATTEMPTS = 4
+const PROFILE_RETRY_MS = 50
+const MEMBER_STATUSES: readonly string[] = ['active', 'blocked', 'deleted']
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function personProfile(item: Record<string, unknown>): PersonProfile | undefined {
+  if (typeof item.googleSub !== 'string' || typeof item.email !== 'string') return undefined
+  return {
+    email: item.email,
+    ...(typeof item.name === 'string' ? { name: item.name } : {}),
+    ...(typeof item.picture === 'string' ? { picture: item.picture } : {}),
+    ...(MEMBER_STATUSES.includes(String(item.status))
+      ? { status: item.status as MemberStatus }
+      : {}),
+  }
+}
 const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk', 'search', 'nameSearch']
 
 function toMember(item: Record<string, unknown>): MemberItem {
@@ -509,25 +529,32 @@ export function dynamoMemberStore(tableName: string, send: DocSend): MemberStore
 
     async profiles(subs) {
       const found = new Map<string, PersonProfile>()
-      await Promise.all(
-        [...new Set(subs)].map(async (sub) => {
+      const unique = [...new Set(subs)]
+      for (let start = 0; start < unique.length; start += PROFILE_BATCH) {
+        let keys: Record<string, unknown>[] = unique
+          .slice(start, start + PROFILE_BATCH)
+          .map((sub): Record<string, unknown> => ({ ...memberKey(sub) }))
+        for (let attempt = 0; keys.length > 0; attempt += 1) {
+          if (attempt === PROFILE_ATTEMPTS) throw new Error('member profiles left unread')
+          if (attempt > 0) await pause(PROFILE_RETRY_MS * 2 ** (attempt - 1))
           const out = await send(
-            new GetCommand({
-              TableName: tableName,
-              Key: memberKey(sub),
-              ProjectionExpression: 'googleSub, email, #name, picture',
-              ExpressionAttributeNames: { '#name': 'name' },
+            new BatchGetCommand({
+              RequestItems: {
+                [tableName]: {
+                  Keys: keys,
+                  ProjectionExpression: 'googleSub, email, #name, picture, #status',
+                  ExpressionAttributeNames: { '#name': 'name', '#status': 'status' },
+                },
+              },
             }),
           )
-          const item = out.Item
-          if (typeof item?.email !== 'string') return
-          found.set(sub, {
-            email: item.email,
-            ...(typeof item.name === 'string' ? { name: item.name } : {}),
-            ...(typeof item.picture === 'string' ? { picture: item.picture } : {}),
-          })
-        }),
-      )
+          for (const item of out.Responses?.[tableName] ?? []) {
+            const profile = personProfile(item)
+            if (profile) found.set(String(item.googleSub), profile)
+          }
+          keys = out.UnprocessedKeys?.[tableName]?.Keys ?? []
+        }
+      }
       return found
     },
   }

@@ -1,11 +1,5 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
-import {
-  GetCommand,
-  PutCommand,
-  QueryCommand,
-  TransactWriteCommand,
-  UpdateCommand,
-} from '@aws-sdk/lib-dynamodb'
+import { GetCommand, PutCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import type { Profile } from '../../src/shared/profile.js'
 import { nameSearchOf, searchText } from '../../src/shared/search.js'
 import {
@@ -19,7 +13,6 @@ import {
 } from '../../src/shared/table-keys.js'
 import type { DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
-import { PAGE_ITEMS } from './link-store.js'
 import {
   memberMark,
   memberPut,
@@ -27,7 +20,14 @@ import {
   type MemberItem,
   type TransactItem,
 } from './member-store.js'
-import { countQuery, queryBatch, searchFilter, type BaseQuery } from './list-query.js'
+import {
+  andFilters,
+  countQuery,
+  queryBatch,
+  searchFilter,
+  type BaseQuery,
+  type Filter,
+} from './list-query.js'
 
 export interface RequestItem {
   googleSub: string
@@ -61,10 +61,11 @@ export interface RequestStore {
   put(item: RequestItem, now: number): Promise<boolean>
   listByState(
     state: RequestState,
-    startKey?: IndexPageKey,
-    options?: { q?: string },
+    startKey: IndexPageKey | undefined,
+    options: { q?: string; now: number },
   ): Promise<{ requests: RequestItem[]; nextKey?: IndexPageKey }>
-  countByState(state: RequestState): Promise<number>
+  // Pending counts and lists leave out expired requests; now is epoch milliseconds.
+  countByState(state: RequestState, now: number): Promise<number>
   getAddr(digest: string): Promise<AddrItem | undefined>
   // createdAt is the one the admin saw; a request replaced since then fails at index 0.
   // Index 4 marks the address as this member's; it fails if another member holds it.
@@ -117,6 +118,12 @@ function toAddr(item: Record<string, unknown>): AddrItem {
 
 const INDEX_KEY_NAMES = ['pk', 'sk', 'gsi1pk', 'gsi1sk']
 
+// A pending request past expiresAt is gone; a rejected one's expiresAt ends its cooldown instead.
+function liveFilter(state: RequestState, now: number): Filter | undefined {
+  if (state !== 'pending') return undefined
+  return { expression: 'expiresAt > :now', values: { ':now': now } }
+}
+
 export function dynamoRequestStore(tableName: string, send: DocSend): RequestStore {
   function stateQuery(state: RequestState): BaseQuery {
     return {
@@ -159,32 +166,21 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
     },
 
     async listByState(state, startKey, options) {
-      if (options) {
-        const { items, nextKey } = await queryBatch(
-          send,
-          stateQuery(state),
-          searchFilter(options.q, true),
-          INDEX_KEY_NAMES,
-          startKey && { ...startKey },
-        )
-        return {
-          requests: items.map(toRequest),
-          ...(nextKey ? { nextKey: nextKey as unknown as IndexPageKey } : {}),
-        }
-      }
-      const out = await send(
-        new QueryCommand({
-          ...stateQuery(state),
-          Limit: PAGE_ITEMS,
-          ...(startKey ? { ExclusiveStartKey: startKey } : {}),
-        }),
+      const { items, nextKey } = await queryBatch(
+        send,
+        stateQuery(state),
+        andFilters(liveFilter(state, options.now), searchFilter(options.q, true)),
+        INDEX_KEY_NAMES,
+        startKey && { ...startKey },
       )
-      const nextKey = out.LastEvaluatedKey as IndexPageKey | undefined
-      return { requests: (out.Items ?? []).map(toRequest), ...(nextKey ? { nextKey } : {}) }
+      return {
+        requests: items.map(toRequest),
+        ...(nextKey ? { nextKey: nextKey as unknown as IndexPageKey } : {}),
+      }
     },
 
-    countByState(state) {
-      return countQuery(send, stateQuery(state))
+    countByState(state, now) {
+      return countQuery(send, stateQuery(state), liveFilter(state, now))
     },
 
     async getAddr(digest) {
@@ -253,11 +249,12 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
             Key: requestKey(request.googleSub),
             UpdateExpression:
               'SET #st = :rejected, decidedAt = :nowIso, expiresAt = :until, #ttl = :ttl, gsi1pk = :gpk',
-            ConditionExpression: '#st = :pending AND createdAt = :created',
+            ConditionExpression: '#st = :pending AND expiresAt > :now AND createdAt = :created',
             ExpressionAttributeNames: { '#st': 'state', '#ttl': 'ttl' },
             ExpressionAttributeValues: {
               ':rejected': 'rejected',
               ':pending': 'pending',
+              ':now': now,
               ':created': createdAt,
               ':nowIso': new Date(now).toISOString(),
               ':until': until,

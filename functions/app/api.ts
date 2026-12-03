@@ -26,6 +26,7 @@ import {
   type IndexPageKey,
 } from './index-cursor.js'
 import {
+  ALL_LINK_FILTERS,
   LINK_FILTERS,
   type LinkPatch,
   type LinkStore,
@@ -173,7 +174,9 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
     deleted: z.literal('1').optional(),
     cursor: z.string().optional(),
   })
-  const allListQuery = ownListQuery.omit({ deleted: true })
+  const allListQuery = ownListQuery
+    .omit({ deleted: true })
+    .extend({ status: z.enum(ALL_LINK_FILTERS).optional() })
 
   async function listAll(query: ApiRequest['query']): Promise<Result> {
     const parsed = allListQuery.safeParse(query)
@@ -424,7 +427,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
           }
         : {}
     const pending = actor.isAdmin
-      ? { pendingRequests: await deps.requests.countByState('pending') }
+      ? { pendingRequests: await deps.requests.countByState('pending', deps.now()) }
       : {}
     const { limits } = settings
     const adminSetup =
@@ -440,19 +443,23 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       contactEmail: settings.contactEmail,
       requestReasonMaxChars: settings.limits.requestReasonMaxChars,
       requestsOpen: settings.invitesEnabled,
-      settings: {
-        timeZone: settings.timeZone,
-        linksPerUserPerDay: limits.linksPerUserPerDay,
-        openInvitesPerMember: limits.openInvitesPerMember,
-        inviteExpiryDays: limits.inviteExpiryDays,
-        deletedLinkRecoveryDays: limits.deletedLinkRecoveryDays,
-        deletedAccountRecoveryDays: limits.deletedAccountRecoveryDays,
-        editCooldownHours: limits.editCooldownHours,
-        recheckIntervalDays: limits.recheckIntervalDays,
-        maxRedirectHops: limits.maxRedirectHops,
-        pendingRequestDays: limits.pendingRequestDays,
-        rejectionCooldownDays: limits.rejectionCooldownDays,
-      },
+      ...(actor.state === 'member'
+        ? {
+            settings: {
+              timeZone: settings.timeZone,
+              linksPerUserPerDay: limits.linksPerUserPerDay,
+              openInvitesPerMember: limits.openInvitesPerMember,
+              inviteExpiryDays: limits.inviteExpiryDays,
+              deletedLinkRecoveryDays: limits.deletedLinkRecoveryDays,
+              deletedAccountRecoveryDays: limits.deletedAccountRecoveryDays,
+              editCooldownHours: limits.editCooldownHours,
+              recheckIntervalDays: limits.recheckIntervalDays,
+              maxRedirectHops: limits.maxRedirectHops,
+              pendingRequestDays: limits.pendingRequestDays,
+              rejectionCooldownDays: limits.rejectionCooldownDays,
+            },
+          }
+        : {}),
       ...counts,
       ...activity,
       ...pending,

@@ -7,6 +7,7 @@ import { mountList } from './ui/list.js'
 import { pageHeader } from './ui/page.js'
 import { emptyState, row } from './ui/rows.js'
 import type { ViewContext } from './view.js'
+import { memberSettings } from './me.js'
 
 interface MemberItem {
   googleSub: string
@@ -39,7 +40,7 @@ function joinedVia(member: MemberItem): Node | string | undefined {
 
 export function renderAdminMembers(root: HTMLElement, ctx: ViewContext): Promise<void> {
   const status = ctx.route.name === 'adminMembers' ? ctx.route.status : 'active'
-  const { timeZone } = ctx.me.settings
+  const { timeZone } = memberSettings(ctx.me)
   clear(root)
   root.append(
     pageHeader({ title: 'Members', description: 'Everyone who can sign in and create links.' }),

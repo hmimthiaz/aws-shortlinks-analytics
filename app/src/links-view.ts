@@ -10,6 +10,7 @@ import { emptyState, linkRow, row, rowMenu } from './ui/rows.js'
 import { toast } from './ui/toast.js'
 import type { LinkLike } from './ui/badges.js'
 import type { ViewContext } from './view.js'
+import { memberSettings } from './me.js'
 
 type LinkItem = LinkLike & {
   code: string
@@ -38,8 +39,8 @@ async function copyShortUrl(domain: string, code: string): Promise<void> {
 export function renderLinks(root: HTMLElement, ctx: ViewContext): Promise<void> {
   const { me, onSignedOut } = ctx
   const deleted = ctx.route.name === 'deleted'
-  const days = me.settings.deletedLinkRecoveryDays
-  const timeZone = me.settings.timeZone
+  const days = memberSettings(me).deletedLinkRecoveryDays
+  const timeZone = memberSettings(me).timeZone
   clear(root)
 
   const newLink = h(

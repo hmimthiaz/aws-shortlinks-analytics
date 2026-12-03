@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QR_QUIET, openQrDialog, qrMatrix, qrPngScale, qrSvg, qrSvgText } from '../app/src/ui/qr.js'
 
-const LINK = 'https://dxb.io/abc'
+const LINK = 'https://example.com/abc'
 
 describe('qrMatrix', () => {
   it('is square with 25 modules', () => {
@@ -151,10 +151,10 @@ describe('qr DOM', () => {
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:qr')
     vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined)
-    openQrDialog('dxb.io', 'abc')
+    openQrDialog('example.com', 'abc')
     const dialog = body.children.find((n) => n.tag === 'dialog')
     expect(dialog?.calls).toContain('showModal')
-    expect(dialog?.textContent).toContain('dxb.io/abc')
+    expect(dialog?.textContent).toContain('example.com/abc')
     const buttons = dialog?.all().filter((n) => n.tag === 'button') ?? []
     const find = (label: string) => buttons.find((b) => b.textContent === label)
 
@@ -162,11 +162,14 @@ describe('qr DOM', () => {
     find('PNG')?.fire('click')
     await flush()
     const downloads = created.filter((n) => n.tag === 'a' && n.attrs.download)
-    expect(downloads.map((a) => a.attrs.download)).toEqual(['dxb.io-abc.svg', 'dxb.io-abc.png'])
+    expect(downloads.map((a) => a.attrs.download)).toEqual([
+      'example.com-abc.svg',
+      'example.com-abc.png',
+    ])
     expect(downloads.every((a) => a.calls.includes('click'))).toBe(true)
 
     find('Copy link')?.fire('click')
     await flush()
-    expect(writeText).toHaveBeenCalledWith('https://dxb.io/abc')
+    expect(writeText).toHaveBeenCalledWith('https://example.com/abc')
   })
 })

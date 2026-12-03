@@ -438,7 +438,7 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
     const page = await invites.listByInviter(sub, startKey, options)
     const items = page.invites.map((invite) => inviteView(invite, now))
     return json(200, {
-      items: await withAcceptedProfiles(items, members),
+      items: await withAcceptedProfiles(items, members, 'admin'),
       nextCursor: page.nextKey ? encodeIndexCursor(page.nextKey) : null,
     })
   }

@@ -80,7 +80,7 @@ export async function queryBatch(
     const out = await send(
       new QueryCommand({
         ...base,
-        Limit: LIST_CALL_LIMIT,
+        Limit: filter ? LIST_CALL_LIMIT : LIST_BATCH - items.length,
         ...(cursor ? { ExclusiveStartKey: cursor } : {}),
       }),
     )

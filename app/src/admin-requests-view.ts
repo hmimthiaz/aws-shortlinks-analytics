@@ -11,6 +11,7 @@ import { noteLine, pageHeader } from './ui/page.js'
 import { emptyState, row } from './ui/rows.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
+import { memberSettings } from './me.js'
 
 interface RequestItem {
   googleSub: string
@@ -58,7 +59,7 @@ function showReason(item: RequestItem): void {
       h(
         'div',
         { class: 'min-w-0' },
-        h('div', { class: 'font-medium truncate' }, personLabel(item)),
+        h('h3', { class: 'font-medium truncate' }, personLabel(item)),
         h('div', { class: 'text-xs text-base-content/50 font-mono break-all' }, item.googleSub),
       ),
     ),
@@ -71,8 +72,8 @@ function showReason(item: RequestItem): void {
 export async function renderAdminRequests(root: HTMLElement, ctx: ViewContext): Promise<void> {
   const { me, onSignedOut } = ctx
   const rejected = ctx.route.name === 'adminRequests' && ctx.route.state === 'rejected'
-  const { pendingRequestDays, rejectionCooldownDays } = me.settings
-  const timeZone = me.settings.timeZone
+  const { pendingRequestDays, rejectionCooldownDays } = memberSettings(me)
+  const timeZone = memberSettings(me).timeZone
   clear(root)
 
   async function answer(

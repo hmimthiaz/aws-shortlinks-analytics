@@ -6,6 +6,7 @@ import { emptyState, linkRow, rowMenu } from './ui/rows.js'
 import { mountList } from './ui/list.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
+import { memberSettings } from './me.js'
 
 interface AdminLink extends LinkLike {
   code: string
@@ -40,7 +41,8 @@ async function copyShortUrl(url: string): Promise<void> {
 }
 
 export function renderAdminLinks(root: HTMLElement, ctx: ViewContext): Promise<void> {
-  const { domain, settings } = ctx.me
+  const { domain } = ctx.me
+  const settings = memberSettings(ctx.me)
   clear(root)
   root.append(
     pageHeader({
@@ -63,6 +65,7 @@ export function renderAdminLinks(root: HTMLElement, ctx: ViewContext): Promise<v
         ['hold', 'Safety hold'],
         ['admin', 'Disabled by admin'],
         ['removed', 'Removed'],
+        ['deleted', 'Deleted'],
       ],
     },
     noun: ['link', 'links'],

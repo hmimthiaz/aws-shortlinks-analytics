@@ -5,7 +5,8 @@ export interface InviteView {
   sentAt: string
   expiresAt: string
   acceptedBy?: string
-  acceptedByProfile?: { email: string; name?: string }
+  // Admin routes send { email, name }; the member route sends only { name }, for active members.
+  acceptedByProfile?: { email?: string; name?: string }
 }
 
 const ERROR_TEXTS: Record<string, string> = {

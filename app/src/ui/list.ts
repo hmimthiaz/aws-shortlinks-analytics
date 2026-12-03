@@ -1,4 +1,4 @@
-import { SEARCH_MIN_CHARS } from '../../../src/shared/search.js'
+import { SEARCH_MAX_CHARS, SEARCH_MIN_CHARS } from '../../../src/shared/search.js'
 import { api } from '../api.js'
 import { h } from '../dom.js'
 import { countText } from '../format.js'
@@ -99,6 +99,7 @@ export function mountList<T>(root: HTMLElement, options: ListOptions<T>): void {
     class: 'grow',
     placeholder: options.searchPlaceholder,
     'aria-label': options.searchPlaceholder,
+    maxlength: String(SEARCH_MAX_CHARS),
   }) as HTMLInputElement
   searchInput.value = q
   const clearButton = h(
@@ -137,14 +138,19 @@ export function mountList<T>(root: HTMLElement, options: ListOptions<T>): void {
   toolbar.append(clearButton)
 
   function hasQuery(): boolean {
-    return q !== '' || filterValue !== ''
+    return effectiveQuery() !== '' || filterValue !== ''
   }
 
   function syncClear(): void {
     clearButton.hidden = !hasQuery()
   }
 
+  function detached(): boolean {
+    return !root.isConnected || parseListHash(location.hash).path !== start.path
+  }
+
   function saveHash(): void {
+    if (detached()) return
     const params: Record<string, string> = { ...start.params, q }
     if (filterParam) params[filterParam] = filterValue
     history.replaceState(history.state, '', listHash({ path: start.path, params }))
@@ -257,7 +263,11 @@ export function mountList<T>(root: HTMLElement, options: ListOptions<T>): void {
     const res = await api(apiPath(options.endpoint, requestParams(), from), {
       signal: controller.signal,
     })
-    if (mine !== generation || !root.isConnected) return
+    if (mine !== generation) return
+    if (!root.isConnected) {
+      teardown()
+      return
+    }
     if (res.status === 401) {
       options.onSignedOut()
       return
@@ -291,6 +301,10 @@ export function mountList<T>(root: HTMLElement, options: ListOptions<T>): void {
   searchInput.addEventListener('input', () => {
     clearTimeout(timer)
     timer = setTimeout(() => {
+      if (detached()) {
+        teardown()
+        return
+      }
       q = searchInput.value.trim()
       syncClear()
       saveHash()
@@ -305,9 +319,15 @@ export function mountList<T>(root: HTMLElement, options: ListOptions<T>): void {
   })
   clearButton.addEventListener('click', clearAll)
 
-  const onKey = (event: KeyboardEvent): void => {
+  function teardown(): void {
+    clearTimeout(timer)
+    controller?.abort()
+    document.removeEventListener('keydown', onKey)
+  }
+
+  function onKey(event: KeyboardEvent): void {
     if (!root.isConnected) {
-      document.removeEventListener('keydown', onKey)
+      teardown()
       return
     }
     if (event.key !== '/' || isEditable(event.target)) return
@@ -330,18 +350,14 @@ function tabBar(
   tabs: NonNullable<ListOptions<unknown>['tabs']>,
   badges: Map<string, HTMLElement>,
 ): HTMLElement {
-  const bar = h('div', { role: 'tablist', class: 'tabs tabs-border mb-4' })
+  const bar = h('nav', { class: 'tabs tabs-border mb-4', 'aria-label': 'Sections' })
   for (const tab of tabs) {
     const link = h(
       'a',
-      {
-        role: 'tab',
-        href: tab.href,
-        class: tab.active ? 'tab tab-active gap-2' : 'tab gap-2',
-        'aria-selected': String(tab.active),
-      },
+      { href: tab.href, class: tab.active ? 'tab tab-active gap-2' : 'tab gap-2' },
       tab.label,
     )
+    if (tab.active) link.setAttribute('aria-current', 'page')
     if (tab.countKey) {
       const badge = h('span', {
         class: tab.active ? 'badge badge-xs badge-primary' : 'badge badge-xs badge-ghost',

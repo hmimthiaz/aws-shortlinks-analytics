@@ -84,6 +84,7 @@ function setup() {
     chain: ['example.org/'],
   })
   const members = { profiles: vi.fn().mockResolvedValue(new Map()) }
+  const requests = { get: vi.fn(), countByState: vi.fn().mockResolvedValue(2) }
   const api = createApi({
     links: links,
     quota,
@@ -91,10 +92,7 @@ function setup() {
     checkLink,
     blocklist,
     startJob,
-    requests: {
-      get: vi.fn(),
-      countByState: vi.fn().mockResolvedValue(2),
-    } as unknown as RequestStore,
+    requests: requests as unknown as RequestStore,
     invites: {
       counts: vi.fn().mockResolvedValue({ pending: 1, available: 4 }),
       get: vi.fn().mockResolvedValue(undefined),
@@ -127,7 +125,7 @@ function setup() {
       ...extra,
     })
   }
-  return { links, members, quota, readDays, checkLink, blocklist, startJob, call }
+  return { links, members, requests, quota, readDays, checkLink, blocklist, startJob, call }
 }
 
 const parse = (result: { body?: string }) =>
@@ -140,7 +138,6 @@ describe('app api', () => {
     const res = await call('GET', '/api/me', { claims: STRANGER, actor })
     expect(res.statusCode).toBe(200)
     expect(parse(res)).toEqual({
-      settings: expect.anything() as unknown,
       email: 'Someone@X.test',
       googleSub: '555',
       state: 'stranger',
@@ -208,8 +205,8 @@ describe('app api', () => {
     expect(parse(admin)).toHaveProperty('invitesOpen', false)
   })
 
-  it('sends settings to everyone, links today to members and pending requests to the admin', async () => {
-    const { call } = setup()
+  it('sends settings and links today to members and pending requests to the admin', async () => {
+    const { call, requests } = setup()
     const member = parse(
       await call('GET', '/api/me', { claims: STRANGER, actor: actorFor(STRANGER) }),
     )
@@ -220,6 +217,8 @@ describe('app api', () => {
     expect(member).not.toHaveProperty('pendingRequests')
     const admin = parse(await call('GET', '/api/me'))
     expect(admin).toMatchObject({ pendingRequests: 2 })
+    expect(admin).toHaveProperty('settings')
+    expect(requests.countByState).toHaveBeenCalledWith('pending', Date.UTC(2026, 11, 2, 6))
     expect(admin).not.toHaveProperty('linksToday')
     const stranger = parse(
       await call('GET', '/api/me', {
@@ -227,7 +226,7 @@ describe('app api', () => {
         actor: actorFor(STRANGER, { state: 'stranger' }),
       }),
     )
-    expect(stranger).toHaveProperty('settings')
+    expect(stranger).not.toHaveProperty('settings')
     expect(stranger).not.toHaveProperty('linksToday')
     expect(stranger).not.toHaveProperty('pendingRequests')
     expect(Object.keys(member.settings as object).sort()).toEqual(
@@ -339,6 +338,15 @@ describe('app api', () => {
     const bad = await call('GET', '/api/admin/links', { query: { status: 'nope' } })
     expect([bad.statusCode, parse(bad).error]).toEqual([400, 'invalid_request'])
     expect(links.allLinks).not.toHaveBeenCalled()
+  })
+
+  it('filters All links by deleted, but not a member own list', async () => {
+    const { links, call } = setup()
+    links.allLinks.mockResolvedValue({ links: [] })
+    await call('GET', '/api/admin/links', { query: { status: 'deleted' } })
+    expect(links.allLinks).toHaveBeenCalledWith({ status: 'deleted' }, undefined)
+    const own = await call('GET', '/api/links', { query: { status: 'deleted' } })
+    expect([own.statusCode, parse(own).error]).toEqual([400, 'invalid_request'])
   })
 
   it('adds the owner profile to All links items with one profiles call', async () => {

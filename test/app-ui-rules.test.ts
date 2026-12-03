@@ -12,26 +12,28 @@ import {
 
 describe('destinationError', () => {
   it('explains each failure', () => {
-    expect(destinationError('', 'dxb.io')).toBe('Enter the address people should land on.')
-    expect(destinationError('example', 'dxb.io')).toBe(
+    expect(destinationError('', 'example.com')).toBe('Enter the address people should land on.')
+    expect(destinationError('example', 'example.com')).toBe(
       'That isn’t a full web address. Include https://',
     )
-    expect(destinationError('ftp://a.com', 'dxb.io')).toBe(
+    expect(destinationError('ftp://a.com', 'example.com')).toBe(
       'Only http:// and https:// addresses work.',
     )
-    expect(destinationError('https://u:p@a.com', 'dxb.io')).toBe(
+    expect(destinationError('https://u:p@a.com', 'example.com')).toBe(
       'Remove the username or password from the address.',
     )
-    expect(destinationError(`https://a.com/${'x'.repeat(2049)}`, 'dxb.io')).toBe(
+    expect(destinationError(`https://a.com/${'x'.repeat(2049)}`, 'example.com')).toBe(
       'Keep it under 2,048 characters.',
     )
-    expect(destinationError('https://dxb.io/x', 'dxb.io')).toBe('Links can’t point back at dxb.io.')
-    expect(destinationError('https://www.dxb.io', 'dxb.io')).toBe(
-      'Links can’t point back at dxb.io.',
+    expect(destinationError('https://example.com/x', 'example.com')).toBe(
+      'Links can’t point back at example.com.',
+    )
+    expect(destinationError('https://www.example.com', 'example.com')).toBe(
+      'Links can’t point back at example.com.',
     )
   })
   it('accepts a normal address', () => {
-    expect(destinationError('https://example.com/a?b=1', 'dxb.io')).toBe('')
+    expect(destinationError('https://example.org/a?b=1', 'example.com')).toBe('')
   })
 })
 
