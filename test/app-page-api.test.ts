@@ -89,6 +89,26 @@ describe('api', () => {
     expect(calls).toHaveLength(2)
   })
 
+  it('passes the abort signal to fetch', async () => {
+    const { calls, fetchFn } = fake([200])
+    const controller = new AbortController()
+    await api('/api/links', { signal: controller.signal }, fetchFn)
+    expect(calls[0]!.init.signal).toBe(controller.signal)
+  })
+
+  it('returns status 0 when the fetch is aborted', async () => {
+    const controller = new AbortController()
+    const fetchFn: FetchLike = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () =>
+          reject(new DOMException('Aborted', 'AbortError')),
+        )
+      })
+    const pending = api('/api/links', { signal: controller.signal }, fetchFn)
+    controller.abort()
+    expect(await pending).toEqual({ status: 0, body: undefined })
+  })
+
   it('does not refresh for auth paths', async () => {
     const { calls, fetchFn } = fake([401])
     expect((await api('/api/auth/refresh', { method: 'POST' }, fetchFn)).status).toBe(401)
