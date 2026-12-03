@@ -188,7 +188,7 @@ export function renderShell(page: HTMLElement, me: Me): HTMLElement {
     type: 'checkbox',
     class: 'drawer-toggle',
   }) as HTMLInputElement
-  const slot = h('main', { class: 'flex-1 p-4 md:p-8 max-w-6xl w-full mx-auto' })
+  const slot = h('main', { class: 'flex-1 p-4 md:p-8 max-w-5xl w-full mx-auto' })
   const menu = navMenu(me)
   const shell = h(
     'div',
