@@ -144,6 +144,17 @@ describe('linkRow', () => {
     expect(byTag(li, 'a').some((a) => a.attrs.href === '#/members/sam')).toBe(true)
     expect(li.textContent).not.toContain('click')
   })
+
+  it('starts a removed link line with the date, not a dot', () => {
+    const li = node(
+      linkRow(
+        { ...link, status: 'removed' },
+        { domain: 'dxb.io', timeZone: 'UTC', menu: new FakeNode('div') as unknown as HTMLElement },
+      ),
+    )
+    const second = li.all().find((n) => (n.attrs.class ?? '').includes('mt-0.5 flex gap-x-1.5'))
+    expect(second?.textContent.startsWith('·')).toBe(false)
+  })
 })
 
 describe('emptyState', () => {

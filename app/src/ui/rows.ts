@@ -112,16 +112,18 @@ export function linkRow(
     copyButton(`https://${shortLink}`),
   )
   if (linkState(link) !== 'active') title.append(linkBadge(link))
+  const destination = destinationLine(link.destination)
   const desktopMeta = h(
     'span',
     { class: 'hidden sm:inline-flex items-center gap-x-1.5 whitespace-nowrap' },
-    h('span', { 'aria-hidden': 'true' }, '·'),
+    // A removed link keeps no destination, so its line starts with the date.
+    ...(destination.length > 0 ? [h('span', { 'aria-hidden': 'true' }, '·')] : []),
     ...joined([date, ownerLink(o.owner)]),
   )
   const second = h(
     'div',
     { class: 'text-xs text-base-content/60 mt-0.5 flex gap-x-1.5 min-w-0' },
-    ...destinationLine(link.destination),
+    ...destination,
     desktopMeta,
   )
   const phone = h(
