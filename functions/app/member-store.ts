@@ -12,6 +12,7 @@ import {
   addrKey,
   blockByEmailKey,
   blockBySubKey,
+  blocksIndexKey,
   INDEX_NAME,
   memberIndexKey,
   memberKey,
@@ -19,6 +20,7 @@ import {
   type MemberStatus,
 } from '../../src/shared/table-keys.js'
 import type { Profile } from '../../src/shared/profile.js'
+import { nameSearchOf, searchText } from '../../src/shared/search.js'
 import type { DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
 import { PAGE_ITEMS, type TableKey } from './link-store.js'
@@ -93,7 +95,7 @@ export interface MemberStore {
   profiles(subs: string[]): Promise<Map<string, PersonProfile>>
 }
 
-const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk']
+const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk', 'search', 'nameSearch']
 
 function toMember(item: Record<string, unknown>): MemberItem {
   const member = { ...item }
@@ -121,7 +123,31 @@ function blockKeyOf(block: BlockItem): ItemKey {
 function blockItem(block: BlockItem): Record<string, unknown> {
   const fields = stripUndefined(block)
   delete fields.kind
-  return { ...blockKeyOf(block), ...fields }
+  const key = blockKeyOf(block)
+  return { ...key, ...blockIndexFields(block), ...fields }
+}
+
+export function blockIndexFields(block: BlockItem): {
+  search: string
+  gsi1pk: string
+  gsi1sk: string
+} {
+  const key = blockKeyOf(block)
+  return {
+    search: searchText(block.emailNorm, block.googleSub, block.reason),
+    ...blocksIndexKey(block.createdAt, key.pk),
+  }
+}
+
+export function memberSearchFields(m: Pick<MemberItem, 'email' | 'googleSub' | 'name'>): {
+  search: string
+  nameSearch?: string
+} {
+  const nameSearch = nameSearchOf(m.name)
+  return {
+    search: searchText(m.email, m.googleSub),
+    ...(nameSearch === undefined ? {} : { nameSearch }),
+  }
 }
 
 function stripUndefined(fields: object): Record<string, unknown> {
@@ -133,6 +159,7 @@ export function profileUpdate(key: ItemKey, profile: Profile, authTime: number) 
   const sets = ['profileAt = :t']
   const removes: string[] = []
   const values: Record<string, unknown> = { ':t': authTime }
+  const nameSearch = nameSearchOf(profile.name)
   if (profile.name === undefined) removes.push('#name')
   else {
     sets.push('#name = :name')
@@ -142,6 +169,11 @@ export function profileUpdate(key: ItemKey, profile: Profile, authTime: number) 
   else {
     sets.push('picture = :picture')
     values[':picture'] = profile.picture
+  }
+  if (nameSearch === undefined) removes.push('nameSearch')
+  else {
+    sets.push('nameSearch = :nameSearch')
+    values[':nameSearch'] = nameSearch
   }
   return {
     Key: key,
@@ -198,6 +230,7 @@ export function memberPut(tableName: string, member: MemberItem): TransactItem {
         ...memberKey(member.googleSub),
         ...memberIndexKey(member.status, member.joinedAt, member.googleSub),
         ...stripUndefined(member),
+        ...memberSearchFields(member),
       },
       ConditionExpression: 'attribute_not_exists(pk)',
     },

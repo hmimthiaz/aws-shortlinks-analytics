@@ -16,6 +16,8 @@ import {
   memberPut,
   statusUpdate,
   type MemberItem,
+  blockIndexFields,
+  memberSearchFields,
 } from '../functions/app/member-store.js'
 
 const now = '2026-12-03T10:00:00.000Z'
@@ -62,9 +64,57 @@ describe('member store', () => {
           gsi1pk: 'MEMBERS#active',
           gsi1sk: `${now}#111`,
           ...member,
+          search: 'a@x.test 111',
         },
         ConditionExpression: 'attribute_not_exists(pk)',
       },
+    })
+  })
+
+  it('adds the lowercase name search only when the member has a name', () => {
+    const named = memberPut('data', { ...member, email: 'Ann@X.test', name: 'Ann Lee' })
+    expect(named.Put?.Item).toMatchObject({ search: 'ann@x.test 111', nameSearch: 'ann lee' })
+    expect(memberPut('data', member).Put?.Item).not.toHaveProperty('nameSearch')
+  })
+
+  it('answers the search fields the backfill writes', () => {
+    expect(memberSearchFields({ email: 'Ann@X.test', googleSub: '111', name: 'Ann Lee' })).toEqual({
+      search: 'ann@x.test 111',
+      nameSearch: 'ann lee',
+    })
+    expect(memberSearchFields({ email: 'a@x.test', googleSub: '111' })).toEqual({
+      search: 'a@x.test 111',
+    })
+    expect(
+      blockIndexFields({ kind: 'email', emailNorm: 'a@x.test', reason: 'Spam', createdAt: now }),
+    ).toEqual({
+      search: 'a@x.test spam',
+      gsi1pk: 'BLOCKS',
+      gsi1sk: `${now}#BLOCK#EMAIL#a@x.test`,
+    })
+  })
+
+  it('strips the search attributes from every read', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({
+      Item: { pk: 'MEMBER#111', sk: 'PROFILE', ...member, search: 'a', nameSearch: 'b' },
+    })
+    expect(await store.get('111')).toEqual(member)
+    send.mockResolvedValueOnce({
+      Item: {
+        pk: 'BLOCK#SUB#222',
+        sk: 'BLOCK',
+        gsi1pk: 'BLOCKS',
+        gsi1sk: 'x',
+        search: '222',
+        googleSub: '222',
+        createdAt: now,
+      },
+    })
+    expect(await store.getBlock('sub', '222')).toEqual({
+      kind: 'sub',
+      googleSub: '222',
+      createdAt: now,
     })
   })
 
@@ -210,7 +260,15 @@ describe('member store', () => {
     expect(command).toBeInstanceOf(PutCommand)
     expect(command.input).toEqual({
       TableName: 'data',
-      Item: { pk: 'BLOCK#SUB#222', sk: 'BLOCK', googleSub: '222', createdAt: now },
+      Item: {
+        pk: 'BLOCK#SUB#222',
+        sk: 'BLOCK',
+        gsi1pk: 'BLOCKS',
+        gsi1sk: `${now}#BLOCK#SUB#222`,
+        search: '222',
+        googleSub: '222',
+        createdAt: now,
+      },
       ConditionExpression: 'attribute_not_exists(pk)',
     })
     send.mockRejectedValueOnce(conflict())
@@ -271,7 +329,15 @@ describe('member store', () => {
     expect(blockPut('data', block)).toEqual({
       Put: {
         TableName: 'data',
-        Item: { pk: 'BLOCK#EMAIL#a@x.test', sk: 'BLOCK', emailNorm: 'a@x.test', createdAt: now },
+        Item: {
+          pk: 'BLOCK#EMAIL#a@x.test',
+          sk: 'BLOCK',
+          gsi1pk: 'BLOCKS',
+          gsi1sk: `${now}#BLOCK#EMAIL#a@x.test`,
+          search: 'a@x.test',
+          emailNorm: 'a@x.test',
+          createdAt: now,
+        },
       },
     })
     expect(blockDelete('data', 'sub', '222')).toEqual({
@@ -294,13 +360,15 @@ describe('member profile', () => {
     expect(command.input).toMatchObject({
       TableName: 'data',
       Key: { pk: 'MEMBER#111', sk: 'PROFILE' },
-      UpdateExpression: 'SET profileAt = :t, #name = :name, picture = :picture',
+      UpdateExpression:
+        'SET profileAt = :t, #name = :name, picture = :picture, nameSearch = :nameSearch',
       ConditionExpression:
         'attribute_exists(pk) AND (attribute_not_exists(profileAt) OR profileAt < :t)',
       ExpressionAttributeNames: { '#name': 'name' },
       ExpressionAttributeValues: {
         ':t': 1700,
         ':name': 'Ann Lee',
+        ':nameSearch': 'ann lee',
         ':picture': 'https://lh3.googleusercontent.com/a',
       },
     })
@@ -311,7 +379,9 @@ describe('member profile', () => {
     send.mockResolvedValueOnce({})
     await store.updateProfile('111', {}, 1700)
     const command = send.mock.calls[0]![0] as UpdateCommand
-    expect(command.input.UpdateExpression).toBe('SET profileAt = :t REMOVE #name, picture')
+    expect(command.input.UpdateExpression).toBe(
+      'SET profileAt = :t REMOVE #name, picture, nameSearch',
+    )
   })
 
   it('ignores a missing member or an older sign-in', async () => {

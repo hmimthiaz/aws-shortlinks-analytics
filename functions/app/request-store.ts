@@ -7,6 +7,7 @@ import {
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb'
 import type { Profile } from '../../src/shared/profile.js'
+import { nameSearchOf, searchText } from '../../src/shared/search.js'
 import {
   addrKey,
   blockByEmailKey,
@@ -79,7 +80,17 @@ export interface RequestStore {
   updateProfile(googleSub: string, profile: Profile, authTime: number): Promise<void>
 }
 
-const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk']
+const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk', 'search', 'nameSearch']
+
+export function requestSearchFields(
+  r: Pick<RequestItem, 'email' | 'googleSub' | 'reason' | 'name'>,
+): { search: string; nameSearch?: string } {
+  const nameSearch = nameSearchOf(r.name)
+  return {
+    search: searchText(r.email, r.googleSub, r.reason),
+    ...(nameSearch === undefined ? {} : { nameSearch }),
+  }
+}
 
 function toRequest(item: Record<string, unknown>): RequestItem {
   const request = { ...item }
@@ -119,6 +130,7 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
               ...requestKey(item.googleSub),
               ...requestIndexKey(item.state, item.createdAt, item.googleSub),
               ...item,
+              ...requestSearchFields(item),
             },
             ConditionExpression: 'attribute_not_exists(pk) OR expiresAt <= :now',
             ExpressionAttributeValues: { ':now': now },

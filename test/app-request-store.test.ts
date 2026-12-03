@@ -8,7 +8,11 @@ import {
 } from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
 import type { DocSend } from '../functions/app/dynamo.js'
-import { dynamoRequestStore, type RequestItem } from '../functions/app/request-store.js'
+import {
+  dynamoRequestStore,
+  requestSearchFields,
+  type RequestItem,
+} from '../functions/app/request-store.js'
 
 const NOW = Date.parse('2026-12-03T10:00:00.000Z')
 const DAY = 86_400_000
@@ -60,10 +64,26 @@ describe('request store', () => {
         gsi1pk: 'REQUESTS#pending',
         gsi1sk: '2026-12-03T09:00:00.000Z#111',
         ...request,
+        search: 'a@x.test 111 friend of sam',
       },
       ConditionExpression: 'attribute_not_exists(pk) OR expiresAt <= :now',
       ExpressionAttributeValues: { ':now': NOW },
     })
+  })
+
+  it('adds the name search from a named request and strips both on read', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({})
+    await store.put({ ...request, name: 'Ann Lee' }, NOW)
+    expect((send.mock.calls[0]![0] as PutCommand).input.Item).toMatchObject({
+      search: 'a@x.test 111 friend of sam',
+      nameSearch: 'ann lee',
+    })
+    expect(requestSearchFields({ ...request, name: 'Ann Lee' }).nameSearch).toBe('ann lee')
+    send.mockResolvedValueOnce({
+      Item: { pk: 'REQUEST#111', sk: 'REQUEST', ...request, search: 'x', nameSearch: 'y' },
+    })
+    expect(await store.get('111')).toEqual(request)
   })
 
   it('answers false on a put conflict and rethrows other errors', async () => {
