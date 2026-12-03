@@ -40,6 +40,7 @@ function functionCode(file: string): cloudfront.FunctionCode {
 
 export class RedirectDistribution extends Construct {
   readonly distribution: cloudfront.Distribution
+  readonly siteFiles: s3deploy.BucketDeployment
 
   constructor(scope: Construct, id: string, props: RedirectDistributionProps) {
     super(scope, id)
@@ -142,6 +143,7 @@ export class RedirectDistribution extends Construct {
       logGroup,
     })
     acknowledgeBucketDeployment(siteFiles)
+    this.siteFiles = siteFiles
 
     const binary = deployTypedFiles(this, 'SiteBinary', {
       bucket: siteBucket,

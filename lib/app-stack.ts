@@ -78,8 +78,9 @@ export class AppStack extends cdk.Stack {
       config,
       table: this.table,
       siteBucket: this.site.bucket,
+      site: props.site,
     })
-    this.cdn = new RedirectDistribution(this, 'RedirectCdn', {
+    this.cdn =new RedirectDistribution(this, 'RedirectCdn', {
       config,
       functionUrl: this.redirect.url,
       siteBucket: this.site.bucket,
@@ -87,6 +88,7 @@ export class AppStack extends cdk.Stack {
       webAclArn,
       site: props.site,
     })
+    this.cdn.siteFiles.node.addDependency(this.redirect.fn)
     this.accessLogs = new AccessLogStore(this, 'AccessLogs', { config })
     this.accessLogStream = new AccessLogStream(this, 'AccessLogStream', {
       config,
