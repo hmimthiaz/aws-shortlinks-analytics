@@ -38,7 +38,7 @@ export interface MemberItem {
   // The blocked email that blocked this member at sign-in, when it is not emailNorm.
   blockedEmailNorm?: string
 }
-export type DeletedBy = 'admin' | 'self'
+type DeletedBy = 'admin' | 'self'
 export type BlockKind = 'sub' | 'email'
 export interface BlockItem {
   kind: BlockKind

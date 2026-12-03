@@ -29,13 +29,13 @@ export function parseRange(
   return { ok: true, from, to }
 }
 
-export interface DaySummary {
+interface DaySummary {
   date: string
   clicks: number
   bots: number
 }
 
-export type Ranked = [string, number][]
+type Ranked = [string, number][]
 
 export interface StatsSummary {
   code: string

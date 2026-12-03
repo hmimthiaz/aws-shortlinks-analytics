@@ -21,7 +21,7 @@ Issues and pull requests are in English.
 5. Open a pull request against `main` that says what changed and why, and links the issue.
 
 `main` is protected: a pull request can merge only when the required checks pass (`gate` for
-typecheck, lint, tests and CDK synth; Gitleaks; CodeQL; `actionlint` and `zizmor` for the GitHub
+typecheck, lint, knip, tests with coverage and CDK synth; Gitleaks; CodeQL; `actionlint` and `zizmor` for the GitHub
 Actions workflows) and it is up to date with `main`. Pull
 requests are merged with a merge commit, never squashed or rebased, so history stays intact.
 
@@ -29,6 +29,8 @@ requests are merged with a merge commit, never squashed or rebased, so history s
 
 - **Tests.** New behaviour and every bug fix come with automated tests in `test/` (Vitest). A bug
   fix adds a test that fails without the fix. `pnpm test` runs the suite.
+- **No dead code, coverage kept.** The gate also runs knip (no unused files, exports or
+  dependencies) and fails if test coverage drops below the floor set in `vitest.config.ts`.
 - **Code standards.** TypeScript in strict mode, ESLint with type-checked rules and Prettier
   formatting, all enforced by `pnpm run gate`. Fix warnings; do not disable rules to silence them.
 - **No deployment-specific values in code.** Domain, region, emails and limits come from config

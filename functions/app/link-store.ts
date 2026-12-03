@@ -55,12 +55,12 @@ export interface MemberGuard {
 
 const TOGGLE_FLAGS = ['ownerDisabled', 'adminDisabled'] as const
 
-export type CreateResult =
+type CreateResult =
   { ok: true; link: LinkView } | { ok: false; reason: 'code_taken' | 'code_generation_failed' }
 export type UpdateResult =
   { ok: true; link: LinkView } | { ok: false; reason: 'not_found' | 'link_removed' | 'conflict' }
 
-export interface CreateInput {
+interface CreateInput {
   code?: string
   destination: string
   redirectChain: string[]

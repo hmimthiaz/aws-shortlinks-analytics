@@ -24,7 +24,7 @@ export interface BlocklistEntry {
   disabledCount?: number
 }
 
-export interface DraftInput {
+interface DraftInput {
   kind: EntryKind
   value: string
   type: EntryType

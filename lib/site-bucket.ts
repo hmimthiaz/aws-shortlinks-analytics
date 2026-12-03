@@ -15,7 +15,7 @@ const TEXT_EXTENSIONS: ReadonlySet<string> = new Set(['.html', '.css', '.svg', '
 const PARTIALS_DIR = 'partials'
 const ANALYTICS_POLICY_PARTIAL = 'partials/analytics-policy.html'
 
-export type SiteLimits = Pick<
+type SiteLimits = Pick<
   DeployConfig['limits'],
   | 'inviteExpiryDays'
   | 'inviteMemoryDays'

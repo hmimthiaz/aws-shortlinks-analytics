@@ -5,6 +5,7 @@ export default tseslint.config(
   {
     ignores: [
       'cdk.out*/**',
+      'coverage/**',
       'node_modules/**',
       'lib/cloudfront-functions/**',
       'site/**',
