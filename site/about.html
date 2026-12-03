@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    {{SECTION:head}}
+  </head>
+  <body class="has-page-top min-h-screen bg-base-100 text-base-content antialiased">
+    <div class="page-top" aria-hidden="true">
+      <div class="hero-glow"></div>
+      <div class="grid-bg"></div>
+    </div>
+    {{SECTION:header}}
+    <main>
+      {{SECTION:about-story}} {{SECTION:about-principles}} {{SECTION:about-built}}
+
+      <section id="contact" class="mx-auto mt-16 mb-20 max-w-6xl scroll-mt-20 px-4">
+        <div class="max-w-3xl">
+          <div class="card border border-base-300 bg-base-100">
+            <div class="card-body sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 class="card-title">Get in touch</h2>
+                <p class="text-sm text-base-content/70">
+                  Questions, a harmful link to report, or a data request.
+                </p>
+              </div>
+              <a href="/contact" class="btn btn-primary">{{ICON:send|size-4}}Contact us</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    {{SECTION:footer}}
+  </body>
+</html>

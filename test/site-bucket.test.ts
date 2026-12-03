@@ -83,6 +83,7 @@ describe('renderSite', () => {
   it('has exactly the site files, without partials', () => {
     expect([...site.keys()].sort()).toEqual([
       '404.html',
+      'about.html',
       'assets/consent.js',
       'assets/favicon.svg',
       'assets/site.css',
