@@ -11,8 +11,10 @@ import type * as s3 from 'aws-cdk-lib/aws-s3'
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment'
 import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
+import { invalidationPaths } from '../src/shared/site-pages.js'
 import { siteNames } from './naming.js'
-import { renderSite, SITE_DIR } from './site-bucket.js'
+import { renderSite, SITE_DIR, siteBinaryFiles } from './site-bucket.js'
+import { BINARY_DIRS, deployTypedFiles } from './typed-files.js'
 import {
   acknowledge,
   acknowledgeBucketDeployment,
@@ -116,6 +118,10 @@ export class RedirectDistribution extends Construct {
 
     acknowledge(this.distribution, CLOUDFRONT_GEO, CLOUDFRONT_LOGGING_V2)
 
+    const logGroup = new logs.LogGroup(this, 'SiteFilesLogs', {
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    })
     const siteFiles = new s3deploy.BucketDeployment(this, 'SiteFiles', {
       destinationBucket: siteBucket,
       destinationKeyPrefix: 'site/',
@@ -129,15 +135,26 @@ export class RedirectDistribution extends Construct {
           limits: config.limits,
         }),
       ].map(([key, body]) => s3deploy.Source.data(key, body)),
+      exclude: BINARY_DIRS.map((d) => `${d}*`),
       cacheControl: [s3deploy.CacheControl.fromString('public, max-age=300')],
       distribution: this.distribution,
-      distributionPaths: ['/site/*', '/'],
-      logGroup: new logs.LogGroup(this, 'SiteFilesLogs', {
-        retention: logs.RetentionDays.ONE_MONTH,
-        removalPolicy: cdk.RemovalPolicy.DESTROY,
-      }),
+      distributionPaths: invalidationPaths(),
+      logGroup,
     })
     acknowledgeBucketDeployment(siteFiles)
+
+    const binary = deployTypedFiles(this, 'SiteBinary', {
+      bucket: siteBucket,
+      prefix: 'site/',
+      files: siteBinaryFiles(SITE_DIR),
+      dirs: BINARY_DIRS,
+      cacheControl: 'public, max-age=604800',
+      logGroup,
+      distribution: this.distribution,
+      distributionPaths: ['/site/assets/*'],
+    })
+    const siteFilesUpload = siteFiles.node.findChild('CustomResource')
+    for (const d of binary) siteFilesUpload.node.addDependency(d)
 
     const zone = route53.HostedZone.fromHostedZoneAttributes(this, 'Zone', {
       hostedZoneId: config.hostedZoneId,

@@ -4,7 +4,13 @@ import { join } from 'node:path'
 import * as cdk from 'aws-cdk-lib'
 import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
-import { SITE_DIR, SiteBucket, renderSite, type SiteValues } from '../lib/site-bucket.js'
+import {
+  SITE_DIR,
+  SiteBucket,
+  renderSite,
+  siteBinaryFiles,
+  type SiteValues,
+} from '../lib/site-bucket.js'
 import { testApp } from './helpers/app.js'
 
 const values = (domain: string, more: Partial<SiteValues> = {}): SiteValues => ({
@@ -189,6 +195,16 @@ describe('renderSite', () => {
     const dir = mkdtempSync(join(tmpdir(), 'site-'))
     writeFileSync(join(dir, 'x.png'), 'x')
     expect(() => renderSite(dir, values('example.com'))).toThrow('Unsupported site file type')
+  })
+
+  it('leaves binary asset directories to the typed deployments', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'site-'))
+    mkdirSync(join(dir, 'assets/brand'), { recursive: true })
+    writeFileSync(join(dir, 'assets/brand/a.png'), 'png')
+    expect(renderSite(dir, values('example.com')).has('assets/brand/a.png')).toBe(false)
+    const binary = siteBinaryFiles(dir)
+    expect([...binary.keys()]).toEqual(['assets/brand/a.png'])
+    expect(Buffer.isBuffer(binary.get('assets/brand/a.png'))).toBe(true)
   })
 
   describe('config placeholders', () => {

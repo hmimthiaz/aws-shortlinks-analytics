@@ -8,6 +8,7 @@ import type { DeployConfig } from '../config/schema.js'
 import { days } from '../src/mail/templates.js'
 import { canonicalPath } from '../src/shared/site-pages.js'
 import { acknowledge } from './nag.js'
+import { BINARY_DIRS } from './typed-files.js'
 import { compileTailwindCss } from './tailwind.js'
 
 export const SITE_DIR = fileURLToPath(new URL('../site', import.meta.url))
@@ -47,19 +48,42 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;')
 }
 
+function siteKey(dir: string, path: string): string {
+  return path
+    .slice(dir.length + 1)
+    .split('\\')
+    .join('/')
+}
+
+function isBinaryKey(key: string): boolean {
+  return BINARY_DIRS.some((binaryDir) => key.startsWith(binaryDir))
+}
+
 function readSiteFiles(dir: string): Map<string, string> {
   const files = new Map<string, string>()
   for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue
     const path = join(entry.parentPath, entry.name)
+    const key = siteKey(dir, path)
+    if (isBinaryKey(key)) continue
     if (!TEXT_EXTENSIONS.has(extname(path))) {
       throw new Error(`Unsupported site file type: ${path}`)
     }
-    const key = path
-      .slice(dir.length + 1)
-      .split('\\')
-      .join('/')
     files.set(key, readFileSync(path, 'utf8'))
+  }
+  return files
+}
+
+export function siteBinaryFiles(dir: string): Map<string, Buffer> {
+  const files = new Map<string, Buffer>()
+  for (const binaryDir of BINARY_DIRS) {
+    const root = join(dir, binaryDir)
+    if (!existsSync(root)) continue
+    for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue
+      const path = join(entry.parentPath, entry.name)
+      files.set(siteKey(dir, path), readFileSync(path))
+    }
   }
   return files
 }

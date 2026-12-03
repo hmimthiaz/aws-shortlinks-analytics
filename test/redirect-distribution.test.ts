@@ -5,6 +5,7 @@ import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import { buildApp } from '../lib/app.js'
+import { invalidationPaths } from '../src/shared/site-pages.js'
 import { testApp } from './helpers/app.js'
 
 const CACHING_OPTIMIZED = '658327ea-f89d-4fab-a63d-7e88639e58f6'
@@ -169,11 +170,21 @@ describe('RedirectDistribution', () => {
     ])
   })
 
-  it('uploads the site under site/ and invalidates the site paths', () => {
+  it('uploads the text site under site/ and invalidates every public path', () => {
     template.hasResourceProperties('Custom::CDKBucketDeployment', {
       DestinationBucketKeyPrefix: 'site/',
-      DistributionPaths: ['/site/*', '/'],
+      Exclude: ['assets/fonts/*', 'assets/brand/*', 'assets/custom/*'],
+      DistributionPaths: invalidationPaths(),
       SystemMetadata: { 'cache-control': 'public, max-age=300' },
+    })
+  })
+
+  it('uploads binary assets per content type and invalidates them', () => {
+    template.hasResourceProperties('Custom::CDKBucketDeployment', {
+      DestinationBucketKeyPrefix: 'site/',
+      Include: ['assets/fonts/*.png', 'assets/brand/*.png', 'assets/custom/*.png'],
+      DistributionPaths: ['/site/assets/*'],
+      SystemMetadata: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' },
     })
   })
 
