@@ -55,6 +55,19 @@ const stranger = {
   contactEmail: 'c@example.com',
   requestReasonMaxChars: 500,
   requestsOpen: true,
+  settings: {
+    timeZone: 'Asia/Dubai',
+    linksPerUserPerDay: 20,
+    openInvitesPerMember: 5,
+    inviteExpiryDays: 3,
+    deletedLinkRecoveryDays: 7,
+    deletedAccountRecoveryDays: 7,
+    editCooldownHours: 24,
+    recheckIntervalDays: 7,
+    maxRedirectHops: 5,
+    pendingRequestDays: 14,
+    rejectionCooldownDays: 30,
+  },
 }
 
 function screen(overrides: Record<string, unknown>): FakeNode {
@@ -78,6 +91,17 @@ describe('parseMe', () => {
     expect(named).toMatchObject({ name: 'Ann Lee', picture: 'https://lh3.googleusercontent.com/a' })
     expect(parseMe({ ...stranger, name: 7 })).toBeUndefined()
     expect(parseMe({ ...stranger, picture: {} })).toBeUndefined()
+  })
+
+  it('requires settings and checks the optional counters', () => {
+    const noSettings: Record<string, unknown> = { ...stranger }
+    delete noSettings.settings
+    expect(parseMe(noSettings)).toBeUndefined()
+    expect(
+      parseMe({ ...stranger, settings: { ...stranger.settings, timeZone: 4 } }),
+    ).toBeUndefined()
+    expect(parseMe({ ...stranger, linksToday: '3' })).toBeUndefined()
+    expect(parseMe({ ...stranger, pendingRequests: 2 })?.pendingRequests).toBe(2)
   })
 
   it('rejects bad bodies', () => {

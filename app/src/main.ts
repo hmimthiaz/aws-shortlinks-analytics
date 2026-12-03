@@ -61,6 +61,9 @@ async function render(view: HTMLElement, root: HTMLElement, me: Me): Promise<voi
     case 'list':
       await renderLinks(view, onSignedOut)
       break
+    case 'deleted':
+      await renderLinks(view, onSignedOut)
+      break
     case 'new':
       await renderNewLink(view, me, onSignedOut)
       break
