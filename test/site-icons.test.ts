@@ -1,8 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { SOCIAL_NETWORKS } from '../config/site-schema.js'
 import {
   fillIcons,
+  githubMark,
   flagSvg,
   HEART_SVG,
   lucideIcon,
@@ -82,5 +84,10 @@ describe('heart and flags', () => {
   it('throws on unknown or uppercase codes', () => {
     expect(() => flagSvg('zz')).toThrow('Unknown flag code: zz')
     expect(() => flagSvg('AE')).toThrow('Unknown flag code: AE')
+  })
+
+  it('labels every social network and draws the GitHub mark', () => {
+    expect(Object.keys(SOCIAL_LABELS).sort()).toEqual([...SOCIAL_NETWORKS].sort())
+    expect(githubMark('size-4')).toBe(socialIcon('github', 'size-4'))
   })
 })

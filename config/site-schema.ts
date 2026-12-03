@@ -21,7 +21,7 @@ const LINK_MESSAGE = 'link must be https://, a /path or mailto:'
 
 const text = (max: number) => z.string().trim().min(1).max(max)
 
-export const inlineText = (max: number) =>
+const inlineText = (max: number) =>
   text(max).refine(
     (value) => [...value.matchAll(INLINE_LINK)].every((match) => isAllowedHref(match[2] ?? '')),
     { message: LINK_MESSAGE },

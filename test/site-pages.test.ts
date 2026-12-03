@@ -4,10 +4,17 @@ import {
   invalidationPaths,
   pageForPath,
   robotsTxt,
+  SITE_PAGES,
+  type SitePage,
   sitemapXml,
 } from '../src/shared/site-pages.js'
 
 describe('site pages', () => {
+  it('lists the five pages in order', () => {
+    const pages: readonly SitePage[] = SITE_PAGES
+    expect(pages.map((p) => p.path)).toEqual(['/', '/about', '/contact', '/terms', '/privacy'])
+  })
+
   it('builds the robots body', () => {
     expect(robotsTxt('example.com')).toBe(
       [
