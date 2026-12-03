@@ -80,7 +80,7 @@ export class AppStack extends cdk.Stack {
       siteBucket: this.site.bucket,
       site: props.site,
     })
-    this.cdn =new RedirectDistribution(this, 'RedirectCdn', {
+    this.cdn = new RedirectDistribution(this, 'RedirectCdn', {
       config,
       functionUrl: this.redirect.url,
       siteBucket: this.site.bucket,
