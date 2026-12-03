@@ -42,6 +42,12 @@ describe('loadConfig', () => {
     expect(config.mailSubdomain).toBe('mail')
   })
 
+  it('redirects www by default and accepts only a boolean switch', () => {
+    expect(load({}).redirectWww).toBe(true)
+    expect(load({ redirectWww: false }).redirectWww).toBe(false)
+    expect(() => load({ redirectWww: 'yes' })).toThrow('redirectWww')
+  })
+
   it('rejects a www or uppercase mailSubdomain', () => {
     expect(() => load({ mailSubdomain: 'www' })).toThrow('mailSubdomain: must not be www')
     expect(() => load({ mailSubdomain: 'Mail' })).toThrow('mailSubdomain')

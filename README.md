@@ -90,6 +90,7 @@ cp config/deploy.example.json config/deploy.json
 | `mailSubdomain` | Optional, default `mail`. Emails come from `no-reply@<mailSubdomain>.<domain>`. One lowercase DNS label, not `www`. |
 | `invitesEnabled` | Optional, default `false`. Members can invite only when `true`. Turn it on last, after mail is verified (see "Before inviting anyone"). |
 | `emailsEnabled` | Optional, default `false`. The app sends no email (invites, "You're in", the request digest, admin alerts) until `true`. Alarm emails (through the SNS topic subscribed to `alertEmail`) and budget emails are sent either way. Turn it on only after mail is verified. |
+| `redirectWww` | Optional, default `true`. `www.<domain>` answers every request with a permanent redirect (301) to `https://<domain>`, keeping the path and query string. The deploy adds `www` to the certificate and the distribution and creates its DNS records. `false` leaves `www` without a DNS record. |
 | `limits.linksPerUserPerDay` | Links each user can create per day. |
 | `limits.redirectReservedConcurrency` | `null` (default) or at least 1: reserved concurrency of the redirect Lambda. Leave all three reserved values `null` until your account's Lambda concurrency limit is raised (new accounts often start at 10; request 1,000 in Service Quotas). The three together must be at most 900 so AWS keeps 100 unreserved. |
 | `limits.monthlyBudgetUsd` | Monthly budget for the alert. |
@@ -185,7 +186,10 @@ curl -sI https://example.com/smoke1     # HTTP/2 302, location: https://example.
 curl -sI https://example.com/SMOKE1     # same: codes are case-insensitive
 curl -sI https://example.com/nope123    # HTTP/2 404
 curl -sI https://example.com/           # HTTP/2 200 (landing page)
+curl -sI 'https://www.example.com/smoke1?a=b%20c&a=d'  # HTTP/2 301, location: https://example.com/smoke1?a=b%20c&a=d
 ```
+
+The `www` redirect is sent by CloudFront before any short-link lookup, so it is never counted as a click. `http://www.<domain>` takes two 301s (to `https`, then to the bare domain). It rebuilds the query string, so repeated keys are grouped (`a=1&b=2&a=3` becomes `a=1&a=3&b=2`) and `+` becomes `%20`; short links ignore query parameters other than UTM tags, so this never changes where a link goes.
 
 Redirects are cached for up to 60 seconds, so a disabled link can keep working for up to a minute.
 

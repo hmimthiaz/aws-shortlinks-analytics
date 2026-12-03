@@ -18,6 +18,7 @@
   "mailSubdomain": "mail",
   "invitesEnabled": false,
   "emailsEnabled": false,
+  "redirectWww": true,
   "limits": {
     "linksPerUserPerDay": 20,
     "redirectReservedConcurrency": null,

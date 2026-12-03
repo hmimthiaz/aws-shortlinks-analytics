@@ -62,7 +62,7 @@ function loadSiteIndex(): (event: unknown) => { uri: string } {
 describe('RedirectDistribution', () => {
   it('configures the distribution viewer settings', () => {
     const config = distributionConfig()
-    expect(config.Aliases).toEqual(['example.com'])
+    expect(config.Aliases).toEqual(['example.com', 'www.example.com'])
     expect(config.DefaultRootObject).toBeUndefined()
     expect(config.HttpVersion).toBe('http2and3')
     expect(config.IPV6Enabled).toBe(true)
@@ -185,13 +185,53 @@ describe('RedirectDistribution', () => {
   })
 })
 
+describe('www redirect', () => {
+  it('points www at the distribution for IPv4 and IPv6', () => {
+    for (const Type of ['A', 'AAAA']) {
+      template.hasResourceProperties('AWS::Route53::RecordSet', {
+        Name: 'www.example.com.',
+        Type,
+        AliasTarget: Match.objectLike({ DNSName: Match.anyValue() }),
+      })
+    }
+  })
+
+  it('adds no www alias or records when the redirect is off', () => {
+    const off = buildApp(
+      { ...loadConfig('test/fixtures/deploy.json'), redirectWww: false },
+      testApp(),
+    )
+    const offTemplate = Template.fromStack(off.main)
+    const dist = Object.values(
+      offTemplate.findResources('AWS::CloudFront::Distribution') as Record<
+        string,
+        { Properties: { DistributionConfig: DistributionConfig } }
+      >,
+    )[0]
+    expect(dist?.Properties.DistributionConfig.Aliases).toEqual(['example.com'])
+    expect(
+      Object.keys(
+        offTemplate.findResources('AWS::Route53::RecordSet', {
+          Properties: { Name: 'www.example.com.' },
+        }),
+      ),
+    ).toHaveLength(0)
+  })
+
+  it('keeps the legacy certificate referenced until it is removed', () => {
+    template.hasOutput('LegacyRedirectCertificateArn', {})
+  })
+})
+
 describe('site-index function', () => {
   it('appends index.html to directory paths', () => {
-    expect(loadSiteIndex()({ request: { uri: '/site/' } }).uri).toBe('/site/index.html')
+    expect(loadSiteIndex()({ request: { uri: '/site/', headers: {} } }).uri).toBe(
+      '/site/index.html',
+    )
   })
 
   it('leaves file paths unchanged', () => {
-    expect(loadSiteIndex()({ request: { uri: '/site/assets/site.css' } }).uri).toBe(
+    expect(loadSiteIndex()({ request: { uri: '/site/assets/site.css', headers: {} } }).uri).toBe(
       '/site/assets/site.css',
     )
   })

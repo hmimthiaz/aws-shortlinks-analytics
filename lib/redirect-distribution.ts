@@ -53,8 +53,9 @@ export class RedirectDistribution extends Construct {
       code: functionCode('site-index.js'),
     })
 
+    const wwwHost = `www.${config.domain}`
     this.distribution = new cloudfront.Distribution(this, 'Distribution', {
-      domainNames: [config.domain],
+      domainNames: config.redirectWww ? [config.domain, wwwHost] : [config.domain],
       certificate,
       webAclId: webAclArn,
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
@@ -133,5 +134,9 @@ export class RedirectDistribution extends Construct {
     const target = route53.RecordTarget.fromAlias(new targets.CloudFrontTarget(this.distribution))
     new route53.ARecord(this, 'Apex', { zone, target })
     new route53.AaaaRecord(this, 'ApexIpv6', { zone, target })
+    if (config.redirectWww) {
+      new route53.ARecord(this, 'WwwRecord', { zone, recordName: wwwHost, target })
+      new route53.AaaaRecord(this, 'WwwRecordIpv6', { zone, recordName: wwwHost, target })
+    }
   }
 }

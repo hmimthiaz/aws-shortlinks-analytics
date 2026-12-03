@@ -32,6 +32,9 @@ const PLANNED_CHANGES: Record<string, Names> = {
   'Admin/Distribution830FAC52': { 'DistributionConfig.Aliases': ['app.example.com'] },
   'Admin/AdminRecord89D45872': { Name: 'app.example.com.' },
   'Admin/AdminRecordIpv6644EAA13': { Name: 'app.example.com.' },
+  'App/RedirectCdnDistribution2D2901CD': {
+    'DistributionConfig.Aliases': ['example.com', 'www.example.com'],
+  },
 }
 
 const plain = (v: unknown): unknown =>

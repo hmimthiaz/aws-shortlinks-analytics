@@ -13,7 +13,7 @@ const template = Template.fromStack(stack)
 
 describe('EdgeStack', () => {
   it('creates the DNS-validated certificates', () => {
-    template.resourceCountIs('AWS::CertificateManager::Certificate', 3)
+    template.resourceCountIs('AWS::CertificateManager::Certificate', 4)
     for (const DomainName of ['example.com', 'app.example.com', 'auth.example.com']) {
       template.hasResourceProperties('AWS::CertificateManager::Certificate', {
         DomainName,
@@ -21,7 +21,7 @@ describe('EdgeStack', () => {
         DomainValidationOptions: [{ HostedZoneId: 'ZEXAMPLE0000000000000' }],
       })
     }
-    template.resourceCountIs('AWS::CertificateManager::Certificate', 3)
+    template.resourceCountIs('AWS::CertificateManager::Certificate', 4)
     const certs = template.findResources('AWS::CertificateManager::Certificate') as Record<
       string,
       { Properties: { DomainName: string } }
@@ -98,6 +98,31 @@ describe('EdgeStack', () => {
     expect(Object.keys(acls).sort()).toEqual(['AdminAcl', 'RedirectAcl'])
   })
 
+  it('covers the bare domain and www on the site certificate', () => {
+    const certs = template.findResources('AWS::CertificateManager::Certificate') as Record<
+      string,
+      { Properties: { DomainName: string; SubjectAlternativeNames?: string[] } }
+    >
+    const site = Object.entries(certs).filter(([id]) => id.startsWith('SiteCertificate'))
+    expect(site).toHaveLength(1)
+    expect(site[0]?.[1].Properties.DomainName).toBe('example.com')
+    expect(site[0]?.[1].Properties.SubjectAlternativeNames).toEqual(['www.example.com'])
+  })
+
+  it('leaves www off the site certificate when the redirect is off', () => {
+    const off = new EdgeStack(testApp(), 'Edge', {
+      config: { ...config, redirectWww: false },
+      env: { account: '111111111111', region: 'us-east-1' },
+    })
+    const certs = Template.fromStack(off).findResources('AWS::CertificateManager::Certificate', {
+      Properties: { DomainName: 'example.com' },
+    }) as Record<string, { Properties: { SubjectAlternativeNames?: string[] } }>
+    expect(Object.values(certs).map((c) => c.Properties.SubjectAlternativeNames)).toEqual([
+      undefined,
+      undefined,
+    ])
+  })
+
   it('keeps certificate logical ids stable', () => {
     const certs = Object.keys(template.findResources('AWS::CertificateManager::Certificate'))
     expect(certs.filter((id) => id.startsWith('AdminCertificate'))).toHaveLength(0)
@@ -127,6 +152,7 @@ describe('EdgeStack', () => {
     )
     expect(domains).toEqual({
       Certificate: 'example.com',
+      SiteCertificate: 'example.com',
       AppCertificate: 'manage.example.com',
       AuthCertificate: 'auth.example.com',
     })

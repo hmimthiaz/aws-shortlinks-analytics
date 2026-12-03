@@ -157,6 +157,7 @@ export const deployConfigSchema = z.strictObject({
   mailSubdomain: label.default('mail'),
   invitesEnabled: z.boolean().default(false),
   emailsEnabled: z.boolean().default(false),
+  redirectWww: z.boolean().default(true),
   limits: limitsSchema,
 })
 

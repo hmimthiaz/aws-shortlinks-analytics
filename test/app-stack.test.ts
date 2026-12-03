@@ -18,6 +18,7 @@ function appStack(config: DeployConfig): AppStack {
     env,
     config,
     certificate: edge.certificate,
+    legacyCertificate: edge.legacyCertificate,
     webAclArn: edge.webAclArn,
   })
 }
