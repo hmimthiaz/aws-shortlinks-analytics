@@ -1,0 +1,28 @@
+{
+  "sourceUrl": "https://github.com/example/aws-shortlinks-analytics",
+  "footerNote": "Made with {heart} by [Example](https://example.com)",
+  "operator": {
+    "url": "https://example.com",
+    "bio": "Example operator of this deployment.",
+    "socials": [
+      { "network": "github", "url": "https://github.com/example" },
+      { "network": "linkedin", "url": "https://www.linkedin.com/in/example" }
+    ]
+  },
+  "about": {
+    "title": "About this site",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "A neutral paragraph with a [link](https://example.com/page)."
+      },
+      { "type": "paragraph", "text": "Another paragraph, see the [terms](/terms#independence)." }
+    ],
+    "signature": "Example Operator",
+    "disclaimer": "This is an independent project."
+  },
+  "legal": {
+    "terms": { "independenceExtra": "This service is run independently." },
+    "privacy": {}
+  }
+}
