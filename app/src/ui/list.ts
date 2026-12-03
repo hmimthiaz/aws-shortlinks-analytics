@@ -27,7 +27,8 @@ interface Page<T> {
 
 const DEBOUNCE_MS = 300
 const SKELETON_ROWS = 5
-const CARD = 'card bg-base-100 border border-base-300 overflow-hidden'
+// No overflow-hidden: a row's ⋯ menu must be able to open past the card's edge.
+const CARD = 'card bg-base-100 border border-base-300'
 
 function skeleton(): HTMLElement {
   const list = h('ul')

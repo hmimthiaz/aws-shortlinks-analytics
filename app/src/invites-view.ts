@@ -18,7 +18,7 @@ interface InvitesBody {
   invitesOpen: boolean
 }
 
-const CARD = 'card bg-base-100 border border-base-300 overflow-hidden'
+const CARD = 'card bg-base-100 border border-base-300'
 
 export async function renderInvites(root: HTMLElement, ctx: ViewContext): Promise<void> {
   const { me, onSignedOut } = ctx

@@ -6,7 +6,8 @@ import { toast } from './toast.js'
 
 type MetaPiece = Node | string | undefined | false
 
-const ROW_LINE = 'px-4 py-3 border-b border-base-300 last:border-b-0 hover:bg-base-200/50'
+const ROW_LINE =
+  'px-4 py-3 border-b border-base-300 last:border-b-0 first:rounded-t-box hover:bg-base-200/50'
 
 function joined(pieces: MetaPiece[]): (Node | string)[] {
   const kept = pieces.filter((piece): piece is Node | string => Boolean(piece))
@@ -157,6 +158,17 @@ export function linkRow(
   return li
 }
 
+// Opens a menu upward when it would run past the bottom of the window and there is more room above.
+export function opensUp(spaceBelow: number, spaceAbove: number, menuHeight: number): boolean {
+  return spaceBelow < menuHeight && spaceAbove > spaceBelow
+}
+
+function menuOpensUp(trigger: HTMLElement, menu: HTMLElement): boolean {
+  if (typeof trigger.getBoundingClientRect !== 'function') return false
+  const box = trigger.getBoundingClientRect()
+  return opensUp(globalThis.innerHeight - box.bottom, box.top, menu.offsetHeight + 8)
+}
+
 export function rowMenu(
   items: { label: string; icon: IconName; href?: string; onSelect?: () => void }[],
 ): HTMLElement {
@@ -181,6 +193,8 @@ export function rowMenu(
   const wrapper = h('div', { class: 'dropdown dropdown-end dropdown-close' }, trigger, list)
   const setOpen = (open: boolean): void => {
     wrapper.classList.toggle('dropdown-close', !open)
+    // Measured once shown: a closed menu has no height.
+    if (open) wrapper.classList.toggle('dropdown-top', menuOpensUp(trigger, list))
     trigger.setAttribute('aria-expanded', String(open))
   }
   trigger.addEventListener('click', () => setOpen(wrapper.classList.contains('dropdown-close')))
@@ -251,7 +265,7 @@ export function emptyCard(
 ): HTMLElement {
   return h(
     'div',
-    { class: 'card bg-base-100 border border-base-300 overflow-hidden' },
+    { class: 'card bg-base-100 border border-base-300' },
     emptyState(iconName, title, body, action),
   )
 }

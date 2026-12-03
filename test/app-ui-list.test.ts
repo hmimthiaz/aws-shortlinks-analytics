@@ -5,7 +5,7 @@ vi.mock('../app/src/api.js', () => ({ api: apiMock }))
 
 const { mountList } = await import('../app/src/ui/list.js')
 const { noteLine, pageHeader, statTiles } = await import('../app/src/ui/page.js')
-const { copyButton, emptyState, linkRow, row } = await import('../app/src/ui/rows.js')
+const { copyButton, emptyState, linkRow, opensUp, row } = await import('../app/src/ui/rows.js')
 
 class FakeNode {
   children: FakeNode[] = []
@@ -290,7 +290,7 @@ describe('mountList', () => {
     const root = mount(empty)
     await flush()
     const card = root.all().find((n) => n.children.includes(empty))
-    expect(card?.attrs.class).toBe('card bg-base-100 border border-base-300 overflow-hidden')
+    expect(card?.attrs.class).toBe('card bg-base-100 border border-base-300')
   })
 })
 
@@ -316,5 +316,13 @@ describe('noteLine', () => {
     const line = node(noteLine('Counts update hourly.'))
     expect(line.textContent).toBe('Counts update hourly.')
     expect(line.children.some((n) => n.tag === 'svg')).toBe(true)
+  })
+})
+
+describe('opensUp', () => {
+  it('opens upward only when the menu does not fit below and there is more room above', () => {
+    expect(opensUp(300, 100, 180)).toBe(false)
+    expect(opensUp(120, 600, 180)).toBe(true)
+    expect(opensUp(120, 80, 180)).toBe(false)
   })
 })
