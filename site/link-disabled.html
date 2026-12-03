@@ -3,13 +3,31 @@
   <head>
     {{SECTION:head}}
   </head>
-  <body>
+  <body class="has-page-top min-h-screen flex flex-col bg-base-100 text-base-content antialiased">
+    <div class="page-top" aria-hidden="true">
+      <div class="hero-glow"></div>
+      <div class="grid-bg"></div>
+    </div>
     {{SECTION:header}}
-    <main>
-      <p class="code">410</p>
-      <h1>Link disabled</h1>
-      <p class="lede">This link has been disabled and no longer goes anywhere.</p>
-      <p class="back"><a href="/">Go to {{SITE_NAME}}</a></p>
+    <main
+      class="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-4 py-16 text-center"
+    >
+      <div class="icon-tile !size-16 !rounded-2xl" aria-hidden="true">
+        {{ICON:pause|size-8 text-base-content/60}}
+      </div>
+      <p class="mt-6 font-mono text-xs tracking-widest text-base-content/60">410 · LINK PAUSED</p>
+      <h1 class="mt-2 text-3xl font-bold tracking-tight">This link is paused.</h1>
+      <p class="mt-4 text-base-content/70">
+        The person who made it has switched it off for now. It may come back, so try again later or
+        ask them for the full address.
+      </p>
+      <p class="mt-6 text-sm text-base-content/60">
+        Questions about a link? <a class="link" href="/contact">Contact us</a>.
+      </p>
+      <div class="mt-8 flex flex-wrap justify-center gap-3">
+        <a href="/" class="btn btn-primary">Go to {{SITE_NAME}}</a>
+        <a href="/about" class="btn btn-ghost">What is {{SITE_NAME}}?</a>
+      </div>
     </main>
     {{SECTION:footer}}
   </body>
