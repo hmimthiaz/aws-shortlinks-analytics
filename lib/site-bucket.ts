@@ -13,6 +13,7 @@ import { acknowledge } from './nag.js'
 import { escapeHtml } from './site/html.js'
 import { fillIcons } from './site/icons.js'
 import { decorateExternalLinks } from './site/inline.js'
+import { jsonLd } from './site/jsonld.js'
 import { SECTIONS, type PageContext } from './site/sections.js'
 import { BINARY_DIRS } from './typed-files.js'
 import { compileTailwindCss } from './tailwind.js'
@@ -239,7 +240,8 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
       indexed: canonical !== undefined,
     }
     const filled = fill(fillSections(body, ctx)).replaceAll('{{ANALYTICS_POLICY}}', analyticsPolicy)
-    rendered.set(key, assertFilled(decorateExternalLinks(fillIcons(filled), link), key))
+    const html = assertFilled(decorateExternalLinks(fillIcons(filled), link), key)
+    rendered.set(key, ctx.indexed ? html.replace('</head>', `${jsonLd(ctx)}</head>`) : html)
   }
   const cssSource = join(dir, SITE_CSS_SOURCE)
   if (existsSync(cssSource)) rendered.set('assets/site.css', compileTailwindCss(cssSource))

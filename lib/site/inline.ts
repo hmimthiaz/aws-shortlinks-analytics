@@ -11,7 +11,7 @@ const ARROW =
 const NEW_TAB_NOTE = '<span class="sr-only"> (opens in a new tab)</span>'
 const EXTERNAL_REL = ['noopener', 'noreferrer']
 
-const ANCHOR = /<a\b([^>]*)>([\s\S]*?)<\/a>/g
+const ANCHOR = /<a\b([^>]*)>([\s\S]*?)<\/a\s*>/g
 const LAST_WORD = /([^\s<>]+)((?:<\/[a-z]+>)*)\s*$/
 const HREF_TOKEN = /\0(\d+)\0/g
 

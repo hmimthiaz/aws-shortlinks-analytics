@@ -10,9 +10,11 @@ export interface FaqItem {
 
 const TAG = /<[^>]*>/g
 
-function plainText(html: string): string {
+export function plainText(html: string): string {
   return html
     .replace(TAG, '')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
     .replaceAll('&quot;', '"')
     .replaceAll('&#39;', "'")
     .replaceAll('&#123;', '{')
