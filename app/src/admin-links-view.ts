@@ -1,6 +1,7 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
 import { errorText, linkStateLabel } from './format.js'
+import type { ViewContext } from './view.js'
 
 interface AdminLink {
   code: string
@@ -33,7 +34,8 @@ function row(link: AdminLink): HTMLElement {
   )
 }
 
-export async function renderAdminLinks(root: HTMLElement, onSignedOut: () => void): Promise<void> {
+export async function renderAdminLinks(root: HTMLElement, ctx: ViewContext): Promise<void> {
+  const { onSignedOut } = ctx
   clear(root)
   const alert = h('p', { role: 'alert' })
   const tbody = h('tbody')

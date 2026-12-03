@@ -2,6 +2,7 @@ import { api } from './api.js'
 import { avatar } from './avatar.js'
 import { clear, h } from './dom.js'
 import { errorText } from './format.js'
+import type { ViewContext } from './view.js'
 
 interface RequestItem {
   googleSub: string
@@ -19,11 +20,9 @@ interface ListBody {
   nextCursor: string | null
 }
 
-export async function renderAdminRequests(
-  root: HTMLElement,
-  onSignedOut: () => void,
-  state: 'pending' | 'rejected',
-): Promise<void> {
+export async function renderAdminRequests(root: HTMLElement, ctx: ViewContext): Promise<void> {
+  const { onSignedOut } = ctx
+  const state = ctx.route.name === 'adminRequests' ? ctx.route.state : 'pending'
   clear(root)
   const alert = h('p', { role: 'alert' })
   const tbody = h('tbody')

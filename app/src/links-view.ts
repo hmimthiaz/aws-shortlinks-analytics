@@ -1,6 +1,7 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
 import { errorText, linkStateLabel } from './format.js'
+import type { ViewContext } from './view.js'
 
 interface LinkView {
   code: string
@@ -31,7 +32,8 @@ function row(link: LinkView): HTMLElement {
   )
 }
 
-export async function renderLinks(root: HTMLElement, onSignedOut: () => void): Promise<void> {
+export async function renderLinks(root: HTMLElement, ctx: ViewContext): Promise<void> {
+  const { onSignedOut } = ctx
   clear(root)
   const alert = h('p', { role: 'alert' })
   const tbody = h('tbody')

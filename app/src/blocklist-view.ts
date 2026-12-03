@@ -1,6 +1,7 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
 import { errorText } from './format.js'
+import type { ViewContext } from './view.js'
 
 interface Entry {
   entryId: string
@@ -42,7 +43,8 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-export async function renderBlocklist(root: HTMLElement, onSignedOut: () => void): Promise<void> {
+export async function renderBlocklist(root: HTMLElement, ctx: ViewContext): Promise<void> {
+  const { onSignedOut } = ctx
   clear(root)
   const alert = h('p', { role: 'alert' })
   const info = h('p')

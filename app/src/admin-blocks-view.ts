@@ -2,6 +2,7 @@ import { api } from './api.js'
 import { avatar } from './avatar.js'
 import { clear, h } from './dom.js'
 import { errorText } from './format.js'
+import type { ViewContext } from './view.js'
 
 interface BlockItem {
   kind: 'sub' | 'email'
@@ -18,7 +19,8 @@ interface ListBody {
   nextCursor: string | null
 }
 
-export async function renderAdminBlocks(root: HTMLElement, onSignedOut: () => void): Promise<void> {
+export async function renderAdminBlocks(root: HTMLElement, ctx: ViewContext): Promise<void> {
+  const { onSignedOut } = ctx
   clear(root)
   const alert = h('p', { role: 'alert' })
   const tbody = h('tbody')

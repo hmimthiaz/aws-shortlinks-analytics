@@ -1,7 +1,7 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
 import { errorText, isLocked, linkStateLabel, shortUrl } from './format.js'
-import type { Me } from './me.js'
+import type { ViewContext } from './view.js'
 
 interface LinkView {
   code: string
@@ -30,7 +30,8 @@ function pending(
   button.textContent = on ? busyLabel : label
 }
 
-export function renderNewLink(root: HTMLElement, me: Me, onSignedOut: () => void): Promise<void> {
+export function renderNewLink(root: HTMLElement, ctx: ViewContext): Promise<void> {
+  const { me, onSignedOut } = ctx
   clear(root)
   const alert = h('p', { role: 'alert' })
   const destination = h('input', { type: 'url', name: 'destination', required: '' })
@@ -74,12 +75,9 @@ export function renderNewLink(root: HTMLElement, me: Me, onSignedOut: () => void
   return Promise.resolve()
 }
 
-export async function renderEditLink(
-  root: HTMLElement,
-  me: Me,
-  onSignedOut: () => void,
-  code: string,
-): Promise<void> {
+export async function renderEditLink(root: HTMLElement, ctx: ViewContext): Promise<void> {
+  const { me, onSignedOut } = ctx
+  const code = ctx.route.name === 'edit' ? ctx.route.code : ''
   clear(root)
   const alert = h('p', { role: 'alert' })
   const path = `/api/links/${encodeURIComponent(code)}`

@@ -2,6 +2,7 @@ import { api } from './api.js'
 import { avatar, personLabel, type Person } from './avatar.js'
 import { clear, h } from './dom.js'
 import { errorText, type InviteView } from './format.js'
+import type { ViewContext } from './view.js'
 
 interface Member {
   googleSub: string
@@ -45,11 +46,9 @@ function invitedBy(sub: string | undefined, inviter: DetailBody['inviter']): (No
   return [avatar(inviter, 'sm'), ' ', memberLink(sub, personLabel(inviter))]
 }
 
-export async function renderAdminMember(
-  root: HTMLElement,
-  onSignedOut: () => void,
-  sub: string,
-): Promise<void> {
+export async function renderAdminMember(root: HTMLElement, ctx: ViewContext): Promise<void> {
+  const { onSignedOut } = ctx
+  const sub = ctx.route.name === 'adminMember' ? ctx.route.sub : ''
   clear(root)
   const alert = h('p', { role: 'alert' })
   const path = `/api/admin/members/${encodeURIComponent(sub)}`

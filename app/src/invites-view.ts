@@ -1,7 +1,7 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
 import { errorText, invitesSummary, type InviteView } from './format.js'
-import type { Me } from './me.js'
+import type { ViewContext } from './view.js'
 
 interface InvitesBody {
   items: InviteView[]
@@ -26,11 +26,8 @@ function row(invite: InviteView): HTMLElement {
   )
 }
 
-export async function renderInvites(
-  root: HTMLElement,
-  me: Me,
-  onSignedOut: () => void,
-): Promise<void> {
+export async function renderInvites(root: HTMLElement, ctx: ViewContext): Promise<void> {
+  const { me, onSignedOut } = ctx
   clear(root)
   const alert = h('p', { role: 'alert' })
   const summary = h('p')

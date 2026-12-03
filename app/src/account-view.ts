@@ -2,9 +2,10 @@ import { api } from './api.js'
 import { avatar } from './avatar.js'
 import { clear, h } from './dom.js'
 import { errorText } from './format.js'
-import type { Me } from './me.js'
+import type { ViewContext } from './view.js'
 
-export function renderAccount(root: HTMLElement, me: Me, onSignedOut: () => void): Promise<void> {
+export function renderAccount(root: HTMLElement, ctx: ViewContext): Promise<void> {
+  const { me, onSignedOut } = ctx
   clear(root)
   const alert = h('p', { role: 'alert' })
   root.append(

@@ -2,6 +2,7 @@ import { api } from './api.js'
 import { avatar } from './avatar.js'
 import { clear, h } from './dom.js'
 import { errorText } from './format.js'
+import type { ViewContext } from './view.js'
 
 interface MemberItem {
   googleSub: string
@@ -41,11 +42,9 @@ function row(member: MemberItem): HTMLElement {
   )
 }
 
-export async function renderAdminMembers(
-  root: HTMLElement,
-  onSignedOut: () => void,
-  status: 'active' | 'blocked' | 'deleted',
-): Promise<void> {
+export async function renderAdminMembers(root: HTMLElement, ctx: ViewContext): Promise<void> {
+  const { onSignedOut } = ctx
+  const status = ctx.route.name === 'adminMembers' ? ctx.route.status : 'active'
   clear(root)
   const alert = h('p', { role: 'alert' })
   const tbody = h('tbody')

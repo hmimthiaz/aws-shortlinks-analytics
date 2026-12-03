@@ -1,6 +1,7 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
 import { errorText, statsQuery } from './format.js'
+import type { ViewContext } from './view.js'
 
 type Counts = [string, number][]
 
@@ -32,11 +33,9 @@ function countTable(title: string, rows: Counts): HTMLElement {
   )
 }
 
-export async function renderStats(
-  root: HTMLElement,
-  onSignedOut: () => void,
-  code: string,
-): Promise<void> {
+export async function renderStats(root: HTMLElement, ctx: ViewContext): Promise<void> {
+  const { onSignedOut } = ctx
+  const code = ctx.route.name === 'stats' ? ctx.route.code : ''
   clear(root)
   const alert = h('p', { role: 'alert' })
   const results = h('div')
