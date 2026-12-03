@@ -26,6 +26,7 @@ export interface DocOutput {
   Items?: Record<string, unknown>[]
   Attributes?: Record<string, unknown>
   LastEvaluatedKey?: Record<string, unknown>
+  Count?: number
   UnprocessedItems?: Record<string, Record<string, unknown>[]>
 }
 
