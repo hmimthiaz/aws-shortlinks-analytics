@@ -6,6 +6,7 @@ import * as s3 from 'aws-cdk-lib/aws-s3'
 import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { days } from '../src/mail/templates.js'
+import { canonicalPath } from '../src/shared/site-pages.js'
 import { acknowledge } from './nag.js'
 
 export const SITE_DIR = fileURLToPath(new URL('../site', import.meta.url))
@@ -61,13 +62,6 @@ function readSiteFiles(dir: string): Map<string, string> {
   return files
 }
 
-// The pages search engines may index, by file; the redirect Lambda serves them at these paths.
-const CANONICAL_PATHS: Readonly<Record<string, string>> = {
-  'index.html': '/',
-  'terms.html': '/terms',
-  'privacy.html': '/privacy',
-}
-
 export function renderSite(dir: string, values: SiteValues): Map<string, string> {
   const files = readSiteFiles(dir)
   const { domain, googleAnalyticsId: gaId, limits } = values
@@ -111,13 +105,13 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
   const rendered = new Map<string, string>()
   for (const [key, body] of files) {
     if (key.startsWith(`${PARTIALS_DIR}/`)) continue
-    const canonicalPath = Object.hasOwn(CANONICAL_PATHS, key) ? CANONICAL_PATHS[key] : undefined
+    const canonical = canonicalPath(key)
     rendered.set(
       key,
       fill(body)
         .replaceAll(
           '{{CANONICAL_URL}}',
-          canonicalPath === undefined ? '' : escapeHtml(`https://${domain}${canonicalPath}`),
+          canonical === undefined ? '' : escapeHtml(`https://${domain}${canonical}`),
         )
         .replaceAll('{{ANALYTICS}}', analytics)
         .replaceAll('{{COOKIE_SETTINGS}}', cookieSettings)

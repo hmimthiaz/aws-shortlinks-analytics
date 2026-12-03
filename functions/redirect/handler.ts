@@ -6,18 +6,19 @@ import { errorName } from '../../src/shared/error-name.js'
 import { codeFromPath } from '../../src/shared/link-code.js'
 import { linkKey, type LinkItem } from '../../src/shared/link-item.js'
 import { linkOutcome, type OwnerState } from '../../src/shared/link-state.js'
+import {
+  FAVICON_ASSET,
+  pageForPath,
+  robotsTxt,
+  sitemapXml,
+  type SitePageFile,
+} from '../../src/shared/site-pages.js'
 import { memberKey } from '../../src/shared/table-keys.js'
 import { TtlCache } from './cache.js'
 
 export type GetLink = (code: string) => Promise<LinkItem | undefined>
 export type GetOwner = (ownerId: string) => Promise<OwnerState>
-export type PageName =
-  | 'index.html'
-  | '404.html'
-  | 'link-disabled.html'
-  | 'link-removed.html'
-  | 'terms.html'
-  | 'privacy.html'
+export type PageName = SitePageFile
 export type GetPage = (name: PageName) => Promise<string>
 
 type Result = APIGatewayProxyStructuredResultV2
@@ -27,6 +28,7 @@ export interface RedirectDeps {
   getLink: GetLink
   getOwner: GetOwner
   getPage: GetPage
+  lastmod?: Readonly<Record<string, string>>
   linkCache?: TtlCache<LinkItem | null>
   ownerCache?: TtlCache<OwnerState>
 }
@@ -36,41 +38,11 @@ const PAGE_TTL_MS = 300_000
 const MAX_LINK_CACHE_ENTRIES = 5000
 const OWNER_TTL_SECONDS = 60
 const MAX_OWNER_CACHE_ENTRIES = 5000
-const MAX_PAGE_CACHE_ENTRIES = 10
+const MAX_PAGE_CACHE_ENTRIES = 16
 const SDK_CLIENT_OPTIONS = { maxAttempts: 2, requestHandler: { requestTimeout: 1000 } }
 const SITE_PAGE_CACHE = 'public, max-age=300, s-maxage=300'
-const SITE_PAGES: Readonly<Record<string, PageName>> = {
-  '/': 'index.html',
-  '/terms': 'terms.html',
-  '/privacy': 'privacy.html',
-}
 
 const TEXT_CACHE = 'public, max-age=3600, s-maxage=3600'
-
-function robotsTxt(domain: string): string {
-  const allowed = ['/$', '/site/', '/terms$', '/privacy$', '/sitemap.xml$']
-  return [
-    'User-agent: *',
-    ...allowed.map((path) => `Allow: ${path}`),
-    'Disallow: /',
-    '',
-    `Sitemap: https://${domain}/sitemap.xml`,
-    '',
-  ].join('\n')
-}
-
-function sitemapXml(domain: string): string {
-  const urls = Object.keys(SITE_PAGES).map(
-    (path) => `  <url><loc>https://${domain}${path}</loc></url>`,
-  )
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...urls,
-    '</urlset>',
-    '',
-  ].join('\n')
-}
 
 function textFile(contentType: string, body: string): Result {
   return {
@@ -85,6 +57,8 @@ const FALLBACK_TEXT: Record<PageName, string> = {
   '404.html': 'Link not found',
   'link-disabled.html': 'Link disabled',
   'link-removed.html': 'Link removed',
+  'about.html': 'Page not available',
+  'contact.html': 'Page not available',
   'terms.html': 'Page not available',
   'privacy.html': 'Page not available',
 }
@@ -170,11 +144,17 @@ export function createHandler(
     }
 
     const path = event.rawPath
-    const sitePage = Object.hasOwn(SITE_PAGES, path) ? SITE_PAGES[path] : undefined
+    const sitePage = pageForPath(path)
     if (sitePage) return htmlPage(getPage, 200, sitePage, SITE_PAGE_CACHE)
+    if (path === '/favicon.ico') {
+      return {
+        statusCode: 301,
+        headers: { location: FAVICON_ASSET, 'cache-control': 'public, max-age=86400' },
+      }
+    }
     if (path === '/robots.txt') return textFile('text/plain; charset=utf-8', robotsTxt(deps.domain))
     if (path === '/sitemap.xml') {
-      return textFile('application/xml; charset=utf-8', sitemapXml(deps.domain))
+      return textFile('application/xml; charset=utf-8', sitemapXml(deps.domain, deps.lastmod))
     }
 
     const code = codeFromPath(path)
@@ -287,6 +267,29 @@ function requireEnv(name: string): string {
   return value
 }
 
+const LASTMOD_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+
+function readLastmod(): Record<string, string> | undefined {
+  const raw = process.env.SITE_LASTMOD
+  if (!raw) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    parsed = null
+  }
+  if (
+    typeof parsed === 'object' &&
+    parsed !== null &&
+    !Array.isArray(parsed) &&
+    Object.values(parsed).every((v) => typeof v === 'string' && LASTMOD_PATTERN.test(v))
+  ) {
+    return parsed as Record<string, string>
+  }
+  console.error('Invalid SITE_LASTMOD')
+  return undefined
+}
+
 let liveHandler: ((event: APIGatewayProxyEventV2) => Promise<Result>) | undefined
 
 export const handler = (event: APIGatewayProxyEventV2): Promise<Result> => {
@@ -297,6 +300,7 @@ export const handler = (event: APIGatewayProxyEventV2): Promise<Result> => {
       getLink: dynamoGetLink(table),
       getOwner: dynamoGetOwner(table),
       getPage: s3GetPage(requireEnv('SITE_BUCKET')),
+      lastmod: readLastmod(),
     })
   }
   return liveHandler(event)
