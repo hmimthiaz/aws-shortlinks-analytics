@@ -33,6 +33,12 @@ describe('errorText', () => {
     expect(errorText(400, { error: 'invalid_range' })).toBe('Check the form.')
     expect(errorText(500, undefined)).toBe('Something went wrong.')
   })
+
+  it('shows the server message for a link its owner switched off', () => {
+    expect(
+      errorText(409, { error: 'owner_disabled', message: 'The owner switched this link off.' }),
+    ).toBe('The owner switched this link off.')
+  })
 })
 
 describe('statsQuery', () => {

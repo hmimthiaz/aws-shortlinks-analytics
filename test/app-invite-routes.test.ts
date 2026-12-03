@@ -2,12 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { Actor } from '../functions/app/actor.js'
 import { createApi } from '../functions/app/api.js'
+import { encodeIndexCursor } from '../functions/app/index-cursor.js'
 import type { IdClaims } from '../functions/app/id-token.js'
 import type { InviteItem, InviteStore, SendResult } from '../functions/app/invite-store.js'
 import type { MemberItem } from '../functions/app/member-store.js'
 import type { RequestStore } from '../functions/app/request-store.js'
 import type { MailMessage } from '../src/shared/mailer.js'
 import { normaliseEmail } from '../src/shared/email.js'
+import { inviteIndexKey } from '../src/shared/table-keys.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
 
 const NOW = Date.parse('2026-12-03T10:00:00.000Z')
@@ -263,6 +265,33 @@ describe('invite routes', () => {
     expect(parse(admin).invites).toBeNull()
     const bad = await call('GET', '/api/invites', { query: { cursor: '!!' } })
     expect([bad.statusCode, parse(bad).error]).toEqual([400, 'invalid_cursor'])
+  })
+
+  it('accepts a cursor only for the actor own invites', async () => {
+    const { invites, call } = setup()
+    invites.listByInviter.mockResolvedValue({ invites: [] })
+    const key = (sub: string) => ({
+      pk: 'INVITE#i',
+      sk: 'INVITE',
+      ...inviteIndexKey(sub, '2026-12-01T00:00:00.000Z', 'i'),
+    })
+    const other = await call('GET', '/api/invites', {
+      query: { cursor: encodeIndexCursor(key('999')) },
+    })
+    expect([other.statusCode, parse(other).error]).toEqual([400, 'invalid_cursor'])
+    expect(invites.listByInviter).not.toHaveBeenCalled()
+    const own = await call('GET', '/api/invites', {
+      query: { cursor: encodeIndexCursor(key('555')) },
+    })
+    expect(own.statusCode).toBe(200)
+    expect(invites.listByInviter).toHaveBeenCalledWith('555', key('555'))
+  })
+
+  it('refuses an address that cannot be normalised', async () => {
+    const { invites, call } = setup()
+    const res = await call('POST', '/api/invites', post('+x@gmail.com'))
+    expect([res.statusCode, parse(res).error]).toEqual([400, 'invalid_request'])
+    expect(invites.send).not.toHaveBeenCalled()
   })
 })
 

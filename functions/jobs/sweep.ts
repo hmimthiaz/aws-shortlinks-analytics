@@ -1,5 +1,8 @@
-import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
-import { GetCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import {
+  ConditionalCheckFailedException,
+  TransactionCanceledException,
+} from '@aws-sdk/client-dynamodb'
+import { GetCommand, ScanCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import {
   cachedMatcher,
   entryMatches,
@@ -10,6 +13,7 @@ import { safetyHold } from '../../src/check/check-link.js'
 import { linkUrlKeys, type UrlKey } from '../../src/check/url-key.js'
 import { linkKey } from '../../src/shared/link-item.js'
 import { deriveStatus } from '../../src/shared/link-state.js'
+import { blocklistEntryKey } from '../../src/shared/table-keys.js'
 import type { DocSend } from '../app/dynamo.js'
 
 export interface JobDeps {
@@ -105,27 +109,53 @@ function sweepTarget(entry: BlocklistEntry, item: Item): boolean {
   return item.safetyDisabled === undefined && entryMatches(entry, linkKeys(item))
 }
 
-async function disableLink(deps: JobDeps, code: string, entryId: string): Promise<boolean> {
+type DisableOutcome = 'disabled' | 'skipped' | 'inactive'
+
+// Holds the link only while it still points where the scan saw it and the entry is still active.
+async function disableLink(deps: JobDeps, item: Item, entryId: string): Promise<DisableOutcome> {
   const now = iso(deps)
-  const failed = await conflicts(
-    deps.send(
-      new UpdateCommand({
-        TableName: deps.tableName,
-        Key: linkKey(code),
-        UpdateExpression: 'SET safetyDisabled = :hold, #s = :disabled, updatedAt = :now',
-        ConditionExpression:
-          'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(safetyDisabled)',
-        ExpressionAttributeNames: { '#s': 'status' },
-        ExpressionAttributeValues: {
-          ':hold': blocklistHold(deps, entryId, now),
-          ':disabled': 'disabled',
-          ':removed': 'removed',
-          ':now': now,
-        },
+  try {
+    await deps.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              TableName: deps.tableName,
+              Key: linkKey(String(item.code)),
+              UpdateExpression: 'SET safetyDisabled = :hold, #s = :disabled, updatedAt = :now',
+              ConditionExpression:
+                'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(safetyDisabled)' +
+                ' AND destination = :seen',
+              ExpressionAttributeNames: { '#s': 'status' },
+              ExpressionAttributeValues: {
+                ':hold': blocklistHold(deps, entryId, now),
+                ':disabled': 'disabled',
+                ':removed': 'removed',
+                ':now': now,
+                ':seen': item.destination,
+              },
+            },
+          },
+          {
+            ConditionCheck: {
+              TableName: deps.tableName,
+              Key: blocklistEntryKey(entryId),
+              ConditionExpression: '#state = :active',
+              ExpressionAttributeNames: { '#state': 'state' },
+              ExpressionAttributeValues: { ':active': 'active' },
+            },
+          },
+        ],
       }),
-    ),
-  )
-  return !failed
+    )
+    return 'disabled'
+  } catch (error) {
+    if (!(error instanceof TransactionCanceledException)) throw error
+    const [link, entry] = (error.CancellationReasons ?? []).map((reason) => reason.Code)
+    if (entry === 'ConditionalCheckFailed') return 'inactive'
+    if (link === 'ConditionalCheckFailed') return 'skipped'
+    throw error
+  }
 }
 
 export async function previewEntry(
@@ -158,9 +188,10 @@ export async function sweepEntry(
     do {
       const page = await scanPage(deps, LIVE_LINKS, startKey)
       for (const item of page.items) {
-        if (sweepTarget(entry, item) && (await disableLink(deps, String(item.code), entryId))) {
-          disabled += 1
-        }
+        if (!sweepTarget(entry, item)) continue
+        const outcome = await disableLink(deps, item, entryId)
+        if (outcome === 'inactive') return false
+        if (outcome === 'disabled') disabled += 1
       }
       startKey = page.next
       const cursor = encodeCursor(startKey)

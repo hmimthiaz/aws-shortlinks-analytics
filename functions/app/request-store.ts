@@ -135,9 +135,13 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
           Delete: {
             TableName: tableName,
             Key: requestKey(request.googleSub),
-            ConditionExpression: '#st = :pending AND expiresAt > :now',
+            ConditionExpression: '#st = :pending AND expiresAt > :now AND createdAt = :created',
             ExpressionAttributeNames: { '#st': 'state' },
-            ExpressionAttributeValues: { ':pending': 'pending', ':now': now },
+            ExpressionAttributeValues: {
+              ':pending': 'pending',
+              ':now': now,
+              ':created': request.createdAt,
+            },
           },
         },
         memberPut(tableName, member),
@@ -169,11 +173,12 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
             Key: requestKey(request.googleSub),
             UpdateExpression:
               'SET #st = :rejected, decidedAt = :nowIso, expiresAt = :until, #ttl = :ttl, gsi1pk = :gpk',
-            ConditionExpression: '#st = :pending',
+            ConditionExpression: '#st = :pending AND createdAt = :created',
             ExpressionAttributeNames: { '#st': 'state', '#ttl': 'ttl' },
             ExpressionAttributeValues: {
               ':rejected': 'rejected',
               ':pending': 'pending',
+              ':created': request.createdAt,
               ':nowIso': new Date(now).toISOString(),
               ':until': until,
               ':ttl': Math.ceil(until / 1000),

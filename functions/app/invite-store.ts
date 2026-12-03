@@ -67,7 +67,8 @@ export interface InviteStore {
   close(inviteId: string, now: number): Promise<CancelResult>
   expire(inviteId: string, now: number): Promise<CancelResult>
   withdraw(inviteId: string): Promise<void>
-  releaseAddress(addr: string, inviteId: string, now: number, memory: boolean): Promise<void>
+  // memoryFrom starts the address memory; without it the claim is released with no memory.
+  releaseAddress(addr: string, inviteId: string, memoryFrom?: number): Promise<void>
   accept(
     invite: InviteItem,
     member: AcceptMember,
@@ -346,36 +347,53 @@ export function dynamoInviteStore(
     return out.Item ? toInvite(out.Item) : undefined
   }
 
-  async function releaseAddress(addr: string, inviteId: string, now: number, memory: boolean) {
-    const item = await getAddr(addr)
-    if (item?.liveInvite !== inviteId) return
-    const mem = now + settings.limits.inviteMemoryDays * DAY_MS
-    const command = memory
-      ? new UpdateCommand({
-          TableName: tableName,
-          Key: addrKey(addr),
-          UpdateExpression:
-            'SET memoryUntil = :mem, #ttl = :ttl REMOVE liveInvite, liveInviteUntil',
-          ConditionExpression: 'liveInvite = :id',
-          ExpressionAttributeNames: { '#ttl': 'ttl' },
-          ExpressionAttributeValues: {
-            ':id': inviteId,
-            ':mem': mem,
-            ':ttl': Math.ceil(Math.max(mem, item.rejectedUntil ?? 0) / 1000),
-          },
-        })
-      : new UpdateCommand({
-          TableName: tableName,
-          Key: addrKey(addr),
-          UpdateExpression: 'REMOVE liveInvite, liveInviteUntil',
-          ConditionExpression: 'liveInvite = :id',
-          ExpressionAttributeValues: { ':id': inviteId },
-        })
-    try {
-      await send(command)
-    } catch (error) {
-      if (error instanceof ConditionalCheckFailedException) return
-      throw error
+  function releaseCommand(
+    addr: string,
+    inviteId: string,
+    item: AddrItem,
+    memoryFrom?: number,
+  ): UpdateCommand {
+    if (memoryFrom === undefined) {
+      return new UpdateCommand({
+        TableName: tableName,
+        Key: addrKey(addr),
+        UpdateExpression: 'REMOVE liveInvite, liveInviteUntil',
+        ConditionExpression: 'liveInvite = :id',
+        ExpressionAttributeValues: { ':id': inviteId },
+      })
+    }
+    const mem = Math.max(
+      memoryFrom + settings.limits.inviteMemoryDays * DAY_MS,
+      item.memoryUntil ?? 0,
+    )
+    const rejected = item.rejectedUntil
+    return new UpdateCommand({
+      TableName: tableName,
+      Key: addrKey(addr),
+      UpdateExpression: 'SET memoryUntil = :mem, #ttl = :ttl REMOVE liveInvite, liveInviteUntil',
+      ConditionExpression:
+        'liveInvite = :id AND ' +
+        (rejected === undefined ? 'attribute_not_exists(rejectedUntil)' : 'rejectedUntil = :rej'),
+      ExpressionAttributeNames: { '#ttl': 'ttl' },
+      ExpressionAttributeValues: {
+        ':id': inviteId,
+        ':mem': mem,
+        ':ttl': Math.ceil(Math.max(mem, rejected ?? 0) / 1000),
+        ...(rejected === undefined ? {} : { ':rej': rejected }),
+      },
+    })
+  }
+
+  async function releaseAddress(addr: string, inviteId: string, memoryFrom?: number) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const item = await getAddr(addr)
+      if (item?.liveInvite !== inviteId) return
+      try {
+        await send(releaseCommand(addr, inviteId, item, memoryFrom))
+        return
+      } catch (error) {
+        if (!(error instanceof ConditionalCheckFailedException)) throw error
+      }
     }
   }
 
@@ -504,7 +522,7 @@ export function dynamoInviteStore(
         if (cancelledAt(error) === 0) return { ok: false, reason: 'not_open' }
         throw error
       }
-      await releaseAddress(invite.addr, inviteId, now, true)
+      await releaseAddress(invite.addr, inviteId, now)
       return { ok: true }
     },
 
@@ -517,7 +535,7 @@ export function dynamoInviteStore(
         if (cancelledAt(error) === 0) return { ok: false, reason: 'not_open' }
         throw error
       }
-      await releaseAddress(invite.addr, inviteId, now, true)
+      await releaseAddress(invite.addr, inviteId, invite.expiresAt)
       return { ok: true }
     },
 
@@ -543,7 +561,7 @@ export function dynamoInviteStore(
         throw error
       }
       // A member invite wrote its memory with the claim; a failed mail leaves none.
-      if (invite.slot === undefined) await releaseAddress(invite.addr, inviteId, Date.now(), false)
+      if (invite.slot === undefined) await releaseAddress(invite.addr, inviteId)
       else await clearAddress(invite)
     },
 

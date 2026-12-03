@@ -2,6 +2,7 @@ import { normaliseEmail } from '../../src/shared/email.js'
 import type { RuntimeSettings } from '../../src/shared/settings.js'
 import { DAY_MS } from '../../src/shared/time.js'
 import { isAdmin, type AdminIdentity, type IdClaims } from './id-token.js'
+import type { MemberBlocker } from './account-routes.js'
 import type { MemberItem, MemberStore } from './member-store.js'
 import type { RequestStore } from './request-store.js'
 
@@ -25,6 +26,7 @@ export interface ActorDeps {
   requests: Pick<RequestStore, 'get'>
   settings: RuntimeSettings
   now: () => number
+  blockMember: MemberBlocker['block']
 }
 
 export type ResolveActor = (claims: IdClaims) => Promise<Actor | undefined>
@@ -46,10 +48,20 @@ export function createActorResolver(deps: ActorDeps): ResolveActor {
     const base = { claims, googleSub, emailNorm, isAdmin: admin, ...(member ? { member } : {}) }
 
     if (admin) return { ...base, state: 'member' }
-    if (subBlock || emailBlock || member?.status === 'blocked') return { ...base, state: 'blocked' }
+    // The member index is eventually consistent and Google emails change, so an email block can
+    // miss the profile when it is added; the first sign-in after it finishes the block.
+    const storedBlock =
+      member && member.emailNorm !== emailNorm
+        ? await members.getBlock('email', member.emailNorm)
+        : undefined
+    const block = subBlock ?? emailBlock ?? storedBlock
+    if (block && member?.status === 'active') await deps.blockMember(member, block.reason)
+    if (block || member?.status === 'blocked') return { ...base, state: 'blocked' }
     if (member?.status === 'active') return { ...base, state: 'member' }
     if (member?.status === 'deleted') {
-      if (member.deletedAt === undefined) return { ...base, state: 'deleted' }
+      if (member.deletedAt === undefined || member.deletedBy === 'admin') {
+        return { ...base, state: 'deleted' }
+      }
       const recoveryMs = deps.settings.limits.deletedAccountRecoveryDays * DAY_MS
       return { ...base, state: 'deleted', restoreUntil: Date.parse(member.deletedAt) + recoveryMs }
     }

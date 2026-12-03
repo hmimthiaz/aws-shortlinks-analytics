@@ -1,5 +1,8 @@
-import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
-import { GetCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import {
+  ConditionalCheckFailedException,
+  TransactionCanceledException,
+} from '@aws-sdk/client-dynamodb'
+import { GetCommand, ScanCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DocCommand, DocOutput } from '../functions/app/dynamo.js'
 import { previewEntry, reenableEntry, sweepEntry, type JobDeps } from '../functions/jobs/sweep.js'
@@ -11,6 +14,12 @@ const NOW_MS = Date.parse('2026-12-03T10:00:00.000Z')
 const NOW = '2026-12-03T10:00:00.000Z'
 const NOTICE = 'This link was disabled because its address is on the example.com blocklist.'
 const conflict = () => new ConditionalCheckFailedException({ message: 'failed', $metadata: {} })
+const cancelled = (codes: string[]) =>
+  new TransactionCanceledException({
+    message: 'cancelled',
+    $metadata: {},
+    CancellationReasons: codes.map((Code) => ({ Code })),
+  })
 
 const ENTRY: BlocklistEntry = {
   entryId: ENTRY_ID,
@@ -52,16 +61,18 @@ interface Fake {
   scans: Record<string, unknown>[]
   updates: Record<string, unknown>[]
   gets: Record<string, unknown>[]
+  transacts: Record<string, unknown>[]
 }
 
 type Handlers = {
   scan?: (input: Record<string, unknown>) => DocOutput
   update?: (input: Record<string, unknown>) => DocOutput
   get?: (input: Record<string, unknown>) => DocOutput
+  transact?: (input: Record<string, unknown>) => DocOutput
 }
 
 function fakeSend(handlers: Handlers) {
-  const fake: Fake = { scans: [], updates: [], gets: [] }
+  const fake: Fake = { scans: [], updates: [], gets: [], transacts: [] }
   const route = (command: DocCommand): DocOutput => {
     const input = command.input as Record<string, unknown>
     if (command instanceof ScanCommand) {
@@ -75,6 +86,10 @@ function fakeSend(handlers: Handlers) {
     if (command instanceof GetCommand) {
       fake.gets.push(input)
       return handlers.get?.(input) ?? {}
+    }
+    if (command instanceof TransactWriteCommand) {
+      fake.transacts.push(input)
+      return handlers.transact?.(input) ?? {}
     }
     throw new Error('unexpected command')
   }
@@ -124,20 +139,37 @@ const LINK_SCAN = {
   ExpressionAttributeValues: { ':link': 'LINK', ':removed': 'removed' },
 }
 
-function disableInput(code: string) {
+function disableInput(code: string, destination: string) {
   return {
-    TableName: 'T',
-    Key: { pk: `LINK#${code}`, sk: 'LINK' },
-    UpdateExpression: 'SET safetyDisabled = :hold, #s = :disabled, updatedAt = :now',
-    ConditionExpression:
-      'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(safetyDisabled)',
-    ExpressionAttributeNames: { '#s': 'status' },
-    ExpressionAttributeValues: {
-      ':hold': { source: 'blocklist', entryId: ENTRY_ID, at: NOW, notice: NOTICE },
-      ':disabled': 'disabled',
-      ':removed': 'removed',
-      ':now': NOW,
-    },
+    TransactItems: [
+      {
+        Update: {
+          TableName: 'T',
+          Key: { pk: `LINK#${code}`, sk: 'LINK' },
+          UpdateExpression: 'SET safetyDisabled = :hold, #s = :disabled, updatedAt = :now',
+          ConditionExpression:
+            'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(safetyDisabled)' +
+            ' AND destination = :seen',
+          ExpressionAttributeNames: { '#s': 'status' },
+          ExpressionAttributeValues: {
+            ':hold': { source: 'blocklist', entryId: ENTRY_ID, at: NOW, notice: NOTICE },
+            ':disabled': 'disabled',
+            ':removed': 'removed',
+            ':now': NOW,
+            ':seen': destination,
+          },
+        },
+      },
+      {
+        ConditionCheck: {
+          TableName: 'T',
+          Key: { pk: 'BLOCKLIST', sk: `ENTRY#${ENTRY_ID}` },
+          ConditionExpression: '#state = :active',
+          ExpressionAttributeNames: { '#state': 'state' },
+          ExpressionAttributeValues: { ':active': 'active' },
+        },
+      },
+    ],
   }
 }
 
@@ -171,11 +203,11 @@ describe('sweepEntry', () => {
     const d = deps(send, store)
     expect(await sweepEntry(d, ENTRY_ID)).toEqual({ disabled: 4 })
 
-    expect(fake.updates).toEqual([
-      disableInput('a'),
-      disableInput('b'),
-      disableInput('a'),
-      disableInput('b'),
+    expect(fake.transacts).toEqual([
+      disableInput('a', LINK_A.destination),
+      disableInput('b', LINK_B.destination),
+      disableInput('a', LINK_A.destination),
+      disableInput('b', LINK_B.destination),
     ])
     expect(fake.scans).toEqual([
       LINK_SCAN,
@@ -197,16 +229,32 @@ describe('sweepEntry', () => {
   it('resumes from the stored cursor and count, and skips conflicts', async () => {
     const { send, fake } = fakeSend({
       scan: twoPages,
-      update: () => {
-        throw conflict()
+      transact: () => {
+        throw cancelled(['ConditionalCheckFailed', 'None'])
       },
     })
     const store = fakeStore({ ...ENTRY, sweepCursor: cursorOf(PAGE_KEY), disabledCount: 7 })
     expect(await sweepEntry(deps(send, store), ENTRY_ID)).toEqual({ disabled: 7 })
     expect(fake.scans[0]).toEqual({ ...LINK_SCAN, ExclusiveStartKey: PAGE_KEY })
     expect(fake.scans).toHaveLength(3)
-    expect(fake.updates).toHaveLength(2)
+    expect(fake.transacts).toHaveLength(2)
     expect(store.finishSweep).toHaveBeenCalledWith(ENTRY_ID, NOW, 7)
+  })
+
+  it('stops at once when the entry is no longer active', async () => {
+    const { send, fake } = fakeSend({
+      scan: twoPages,
+      transact: () => {
+        throw cancelled(['None', 'ConditionalCheckFailed'])
+      },
+    })
+    const store = fakeStore(ENTRY)
+    const d = deps(send, store)
+    expect(await sweepEntry(d, ENTRY_ID)).toEqual({ disabled: 0 })
+    expect(fake.transacts).toHaveLength(1)
+    expect(store.saveSweep).not.toHaveBeenCalled()
+    expect(d.sleep).not.toHaveBeenCalled()
+    expect(store.finishSweep).not.toHaveBeenCalled()
   })
 
   it('stops before the wait when the entry is removed', async () => {

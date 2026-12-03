@@ -5,6 +5,7 @@ import { mailNotify } from '../../src/mail/mail-notify.js'
 import { liveSesSend, sesMailer } from '../../src/mail/ses-mailer.js'
 import { createAddressKeyLoader } from '../../src/shared/address-key.js'
 import { parseSettings } from '../../src/shared/settings.js'
+import { memberBlocker } from './account-routes.js'
 import { createActorResolver, type ResolveActor } from './actor.js'
 import { createApi, type ApiRequest } from './api.js'
 import { createAuthRoutes, type AuthRoutes } from './auth.js'
@@ -127,7 +128,14 @@ function liveDeps(): AppDeps {
   const notify = mailNotify(mailer, requireEnv('ALERT_EMAIL'), settings.domain)
   return {
     verifyIdToken,
-    resolveActor: createActorResolver({ admin, members, requests, settings, now }),
+    resolveActor: createActorResolver({
+      admin,
+      members,
+      requests,
+      settings,
+      now,
+      blockMember: memberBlocker({ invites, tableName: requireEnv('TABLE_NAME'), send, now }).block,
+    }),
     auth: createAuthRoutes({ oauth, tokens: createTokenClient(oauth), verifyIdToken }),
     api: createApi({
       links: dynamoLinkStore(requireEnv('TABLE_NAME'), send, settings.limits),

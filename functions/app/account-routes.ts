@@ -65,28 +65,16 @@ function normalised(email: string): string | undefined {
   }
 }
 
-export function createAccountRoutes(deps: AccountDeps): Routes {
-  const { members, invites, settings, tableName } = deps
-  const nowIso = (): string => new Date(deps.now()).toISOString()
-  const adminEmailNorm = normaliseEmail(deps.admin.email)
+export interface MemberBlocker {
+  // Undefined when the member's status moved first.
+  block: (member: MemberItem, reason: string | undefined) => Promise<MemberItem | undefined>
+  closeOpenInvites: (googleSub: string) => Promise<void>
+}
 
-  const patchBody = z
-    .strictObject({
-      invitesOff: z.boolean().optional(),
-      extraInvites: z
-        .number()
-        .int()
-        .min(0)
-        .max(MAX_SLOTS - settings.limits.openInvitesPerMember)
-        .optional(),
-    })
-    .refine((value) => Object.keys(value).length > 0)
-
-  const isSelf = (sub: string): boolean => sub === deps.admin.googleSub
-
-  async function transact(items: TransactItem[]): Promise<void> {
-    await deps.send(new TransactWriteCommand({ TransactItems: items }))
-  }
+export function memberBlocker(
+  deps: Pick<AccountDeps, 'invites' | 'tableName' | 'send' | 'now'>,
+): MemberBlocker {
+  const { invites, tableName } = deps
 
   // System action: members cannot cancel invites, so blocking or deleting closes them.
   async function closeOpenInvites(sub: string): Promise<void> {
@@ -114,29 +102,68 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
     }
   }
 
-  async function blockMember(member: MemberItem, reason: string | undefined): Promise<Result> {
-    const now = nowIso()
+  async function block(
+    member: MemberItem,
+    reason: string | undefined,
+  ): Promise<MemberItem | undefined> {
+    const now = new Date(deps.now()).toISOString()
     const { googleSub, emailNorm } = member
     const deleted = member.status === 'deleted'
     const fields = { googleSub, emailNorm, createdAt: now, ...(reason ? { reason } : {}) }
     try {
-      await transact([
-        deleted
-          ? stillDeleted(googleSub)
-          : statusUpdate(tableName, googleSub, ['active'], 'blocked', now),
-        blockPut(tableName, { kind: 'sub', ...fields }),
-        blockPut(tableName, { kind: 'email', ...fields }),
-      ])
+      await deps.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            deleted
+              ? stillDeleted(googleSub)
+              : statusUpdate(tableName, googleSub, ['active'], 'blocked', now),
+            blockPut(tableName, { kind: 'sub', ...fields }),
+            blockPut(tableName, { kind: 'email', ...fields }),
+          ],
+        }),
+      )
     } catch (error) {
-      if (cancelledAtFirst(error)) {
-        return deleted ? errorResult(409, 'conflict') : errorResult(409, 'already_blocked')
-      }
+      if (cancelledAtFirst(error)) return undefined
       throw error
     }
     await closeOpenInvites(googleSub)
-    return json(200, {
-      member: deleted ? member : { ...member, status: 'blocked', blockedAt: now },
+    return deleted ? member : { ...member, status: 'blocked', blockedAt: now }
+  }
+
+  return { block, closeOpenInvites }
+}
+
+export function createAccountRoutes(deps: AccountDeps): Routes {
+  const { members, invites, settings, tableName } = deps
+  const nowIso = (): string => new Date(deps.now()).toISOString()
+  const adminEmailNorm = normaliseEmail(deps.admin.email)
+
+  const patchBody = z
+    .strictObject({
+      invitesOff: z.boolean().optional(),
+      extraInvites: z
+        .number()
+        .int()
+        .min(0)
+        .max(MAX_SLOTS - settings.limits.openInvitesPerMember)
+        .optional(),
     })
+    .refine((value) => Object.keys(value).length > 0)
+
+  const isSelf = (sub: string): boolean => sub === deps.admin.googleSub
+
+  async function transact(items: TransactItem[]): Promise<void> {
+    await deps.send(new TransactWriteCommand({ TransactItems: items }))
+  }
+
+  const { block, closeOpenInvites } = memberBlocker(deps)
+
+  async function blockMember(member: MemberItem, reason: string | undefined): Promise<Result> {
+    const blocked = await block(member, reason)
+    if (blocked) return json(200, { member: blocked })
+    return member.status === 'deleted'
+      ? errorResult(409, 'conflict')
+      : errorResult(409, 'already_blocked')
   }
 
   async function unblockMember(member: MemberItem): Promise<MemberItem | undefined> {
@@ -170,6 +197,7 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
       ['active'],
       'deleted',
       new Date(now).toISOString(),
+      'self',
     )
     if (!member) return errorResult(409, 'conflict')
     await closeOpenInvites(actor.googleSub)
@@ -179,7 +207,7 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
 
   async function restoreOwn(req: ApiRequest): Promise<Result> {
     const { actor } = req
-    if (actor.state !== 'deleted') return cannotRestore()
+    if (actor.state !== 'deleted' || actor.member?.deletedBy === 'admin') return cannotRestore()
     if (actor.restoreUntil !== undefined && actor.restoreUntil <= deps.now()) {
       return errorResult(409, 'restore_expired', 'This account can no longer be restored.')
     }
@@ -247,7 +275,7 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
   }
 
   async function deleteMember(sub: string): Promise<Result> {
-    const member = await members.setStatus(sub, ['active', 'blocked'], 'deleted', nowIso())
+    const member = await members.setStatus(sub, ['active', 'blocked'], 'deleted', nowIso(), 'admin')
     if (!member) return errorResult(409, 'already_deleted')
     await closeOpenInvites(sub)
     return json(200, { member })

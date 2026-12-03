@@ -100,9 +100,13 @@ describe('request store', () => {
       Delete: {
         TableName: 'data',
         Key: { pk: 'REQUEST#111', sk: 'REQUEST' },
-        ConditionExpression: '#st = :pending AND expiresAt > :now',
+        ConditionExpression: '#st = :pending AND expiresAt > :now AND createdAt = :created',
         ExpressionAttributeNames: { '#st': 'state' },
-        ExpressionAttributeValues: { ':pending': 'pending', ':now': NOW },
+        ExpressionAttributeValues: {
+          ':pending': 'pending',
+          ':now': NOW,
+          ':created': '2026-12-03T09:00:00.000Z',
+        },
       },
     })
     expect(items[1]!.Put).toMatchObject({
@@ -135,10 +139,11 @@ describe('request store', () => {
       Key: { pk: 'REQUEST#111', sk: 'REQUEST' },
       UpdateExpression:
         'SET #st = :rejected, decidedAt = :nowIso, expiresAt = :until, #ttl = :ttl, gsi1pk = :gpk',
-      ConditionExpression: '#st = :pending',
+      ConditionExpression: '#st = :pending AND createdAt = :created',
       ExpressionAttributeValues: {
         ':rejected': 'rejected',
         ':pending': 'pending',
+        ':created': '2026-12-03T09:00:00.000Z',
         ':until': until,
         ':ttl': Math.ceil(until / 1000),
         ':gpk': 'REQUESTS#rejected',

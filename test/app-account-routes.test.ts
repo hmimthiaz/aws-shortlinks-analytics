@@ -167,7 +167,7 @@ describe('member account routes', () => {
     })
     const res = await call('DELETE', '/api/account', { actor: memberActor() })
     expect(res.statusCode).toBe(200)
-    expect(members.setStatus).toHaveBeenCalledWith('555', ['active'], 'deleted', NOW_ISO)
+    expect(members.setStatus).toHaveBeenCalledWith('555', ['active'], 'deleted', NOW_ISO, 'self')
     expect(invites.listByInviter).toHaveBeenCalledWith('555', undefined)
     expect(invites.close.mock.calls).toEqual([
       ['i1', NOW],
@@ -197,6 +197,17 @@ describe('member account routes', () => {
       actor: memberActor({ state: 'blocked' }),
     })
     expect(outcome(blocked)).toEqual([409, 'cannot_restore'])
+    expect(members.setStatus).not.toHaveBeenCalled()
+  })
+
+  it('refuses to restore an account the admin deleted', async () => {
+    const { members, call } = setup()
+    const byAdmin = memberActor({
+      state: 'deleted',
+      member: member({ googleSub: '555', status: 'deleted', deletedBy: 'admin' }),
+    })
+    const res = await call('POST', '/api/account/restore', { actor: byAdmin })
+    expect(outcome(res)).toEqual([409, 'cannot_restore'])
     expect(members.setStatus).not.toHaveBeenCalled()
   })
 })
@@ -322,7 +333,13 @@ describe('admin block and unblock', () => {
     invites.listByInviter.mockResolvedValue({ invites: [invite('i1', 'open')] })
     const res = await call('DELETE', '/api/admin/members/111')
     expect(res.statusCode).toBe(200)
-    expect(members.setStatus).toHaveBeenCalledWith('111', ['active', 'blocked'], 'deleted', NOW_ISO)
+    expect(members.setStatus).toHaveBeenCalledWith(
+      '111',
+      ['active', 'blocked'],
+      'deleted',
+      NOW_ISO,
+      'admin',
+    )
     expect(invites.close).toHaveBeenCalledWith('i1', NOW)
     members.setStatus.mockResolvedValueOnce(undefined)
     expect(outcome(await call('DELETE', '/api/admin/members/111'))).toEqual([

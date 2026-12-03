@@ -34,7 +34,7 @@ export type CognitoSend = (command: CognitoCommand) => Promise<CognitoOutput>
 
 export interface Purger {
   link(code: string, now: number, seenDeletedAt?: string): Promise<void>
-  account(googleSub: string, usernames: string[], now: number): Promise<void>
+  account(googleSub: string, usernames: string[], now: number, seenDeletedAt: string): Promise<void>
 }
 
 export interface CleanupDeps {
@@ -265,7 +265,7 @@ async function handleItem(deps: CleanupDeps, item: Item, users: Users, now: numb
       olderThan(item.deletedAt, limits.deletedAccountRecoveryDays, now)
     ) {
       const usernames = (users.get(sub) ?? []).map((u) => u.username)
-      await deps.purger?.account(sub, usernames, now)
+      await deps.purger?.account(sub, usernames, now, String(item.deletedAt))
     }
   } else if (pk === BLOCKLIST_PK && item.state === 'active' && item.sweptAt === undefined) {
     await deps.sweep(String(item.entryId))

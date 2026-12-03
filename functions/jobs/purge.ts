@@ -49,7 +49,7 @@ export interface PurgeDeps {
   send: DocSend
   cognitoSend: CognitoSend
   userPoolId: string
-  settings: { limits: Pick<Limits, 'deletedLinkRecoveryDays'> }
+  settings: { limits: Pick<Limits, 'deletedLinkRecoveryDays' | 'deletedAccountRecoveryDays'> }
   sleep?: (ms: number) => Promise<void>
 }
 
@@ -181,7 +181,11 @@ async function deleteUsers(deps: PurgeDeps, usernames: string[]): Promise<void> 
   }
 }
 
-async function deletePartition(deps: PurgeDeps, googleSub: string): Promise<void> {
+async function deletePartition(
+  deps: PurgeDeps,
+  googleSub: string,
+  seenDeletedAt: string,
+): Promise<void> {
   const items = await queryAll(deps, {
     TableName: deps.table,
     KeyConditionExpression: 'pk = :pk',
@@ -200,9 +204,9 @@ async function deletePartition(deps: PurgeDeps, googleSub: string): Promise<void
         new DeleteCommand({
           TableName: deps.table,
           Key: memberKey(googleSub),
-          ConditionExpression: '#s = :deleted',
+          ConditionExpression: '#s = :deleted AND deletedAt = :seen',
           ExpressionAttributeNames: { '#s': 'status' },
-          ExpressionAttributeValues: { ':deleted': 'deleted' },
+          ExpressionAttributeValues: { ':deleted': 'deleted', ':seen': seenDeletedAt },
         }),
       ),
     )
@@ -216,12 +220,15 @@ export async function purgeAccount(
   googleSub: string,
   usernames: string[],
   now: number,
+  seenDeletedAt: string,
 ): Promise<void> {
   const member = await deps.send(
     new GetCommand({ TableName: deps.table, Key: memberKey(googleSub), ConsistentRead: true }),
   )
   if (member.Item) {
-    if (member.Item.status !== 'deleted') return
+    const due = now - deps.settings.limits.deletedAccountRecoveryDays * DAY_MS
+    if (member.Item.status !== 'deleted' || member.Item.deletedAt !== seenDeletedAt) return
+    if (Date.parse(seenDeletedAt) > due) return
     const links = await queryAll(deps, {
       TableName: deps.table,
       IndexName: INDEX_NAME,
@@ -231,12 +238,13 @@ export async function purgeAccount(
     for (const link of links) await purgeLink(deps, String(link.code), now)
     await deleteUsers(deps, usernames)
   }
-  await deletePartition(deps, googleSub)
+  await deletePartition(deps, googleSub, seenDeletedAt)
 }
 
 export function createPurger(deps: PurgeDeps): Purger {
   return {
     link: (code, now, seenDeletedAt) => purgeLink(deps, code, now, seenDeletedAt),
-    account: (googleSub, usernames, now) => purgeAccount(deps, googleSub, usernames, now),
+    account: (googleSub, usernames, now, seenDeletedAt) =>
+      purgeAccount(deps, googleSub, usernames, now, seenDeletedAt),
   }
 }

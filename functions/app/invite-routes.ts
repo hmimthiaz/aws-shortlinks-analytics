@@ -5,6 +5,7 @@ import { inviteMessage } from '../../src/mail/templates.js'
 import { addressDigest, type LoadAddressKey } from '../../src/shared/address-key.js'
 import { emailDomain, normaliseEmail } from '../../src/shared/email.js'
 import type { Mailer } from '../../src/shared/mailer.js'
+import { inviteIndexKey } from '../../src/shared/table-keys.js'
 import type { Actor } from './actor.js'
 import type { ApiDeps, ApiRequest, Routes } from './api.js'
 import { errorResult, json, type Result } from './http.js'
@@ -60,6 +61,14 @@ function defaultToken(): string {
   return randomBytes(32).toString('base64url')
 }
 
+function normalised(email: string): string | undefined {
+  try {
+    return normaliseEmail(email)
+  } catch {
+    return undefined
+  }
+}
+
 function inviteIdOf(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('base64url')
 }
@@ -94,7 +103,9 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
     let startKey
     if (req.query.cursor) {
       startKey = decodeIndexCursor(req.query.cursor)
-      if (!startKey) return errorResult(400, 'invalid_cursor')
+      if (!startKey || startKey.gsi1pk !== inviteIndexKey(actor.googleSub, '', '').gsi1pk) {
+        return errorResult(400, 'invalid_cursor')
+      }
     }
     const now = deps.now()
     const page = await invites.listByInviter(actor.googleSub, startKey)
@@ -115,7 +126,8 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
     const parsed = body.safeParse(req.body)
     if (!parsed.success) return errorResult(400, 'invalid_request')
     const sentTo = parsed.data.email.trim()
-    const emailNorm = normaliseEmail(sentTo)
+    const emailNorm = normalised(sentTo)
+    if (emailNorm === undefined) return errorResult(400, 'invalid_request')
     if (emailNorm === actor.emailNorm) return errorResult(409, 'cannot_invite')
     const now = deps.now()
     if (!(await cap.reserve(now))) {

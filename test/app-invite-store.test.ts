@@ -316,7 +316,7 @@ describe('invite store: close', () => {
     expect((update as UpdateCommand).input).toMatchObject({
       Key: { pk: 'ADDR#digest1', sk: 'ADDR' },
       UpdateExpression: 'SET memoryUntil = :mem, #ttl = :ttl REMOVE liveInvite, liveInviteUntil',
-      ConditionExpression: 'liveInvite = :id',
+      ConditionExpression: 'liveInvite = :id AND attribute_not_exists(rejectedUntil)',
       ExpressionAttributeValues: {
         ':id': 'inv1',
         ':mem': NOW + 90 * DAY,
@@ -334,7 +334,42 @@ describe('invite store: close', () => {
     send.mockResolvedValueOnce({})
     await store.close('inv1', NOW)
     const update = commands(send)[3] as UpdateCommand
-    expect(update.input.ExpressionAttributeValues![':ttl']).toBe(Math.ceil(rejectedUntil / 1000))
+    expect(update.input.ConditionExpression).toBe('liveInvite = :id AND rejectedUntil = :rej')
+    expect(update.input.ExpressionAttributeValues).toMatchObject({
+      ':rej': rejectedUntil,
+      ':ttl': Math.ceil(rejectedUntil / 1000),
+    })
+  })
+
+  it('never shortens memory the address already holds', async () => {
+    const { send, store } = setup()
+    const memoryUntil = openInvite.expiresAt + 90 * DAY
+    send.mockResolvedValueOnce({ Item: { ...openInvite } })
+    send.mockResolvedValueOnce({})
+    send.mockResolvedValueOnce({ Item: { liveInvite: 'inv1', memoryUntil } })
+    send.mockResolvedValueOnce({})
+    await store.close('inv1', NOW)
+    const update = commands(send)[3] as UpdateCommand
+    expect(update.input.ExpressionAttributeValues).toMatchObject({
+      ':mem': memoryUntil,
+      ':ttl': Math.ceil(memoryUntil / 1000),
+    })
+  })
+
+  it('re-reads once after a lost race and keeps a rejection written meanwhile', async () => {
+    const { send, store } = setup()
+    const rejectedUntil = NOW + 200 * DAY
+    send.mockResolvedValueOnce({ Item: { ...openInvite } })
+    send.mockResolvedValueOnce({})
+    send.mockResolvedValueOnce({ Item: { liveInvite: 'inv1' } })
+    send.mockRejectedValueOnce(new ConditionalCheckFailedException({ message: 'x', $metadata: {} }))
+    send.mockResolvedValueOnce({ Item: { liveInvite: 'inv1', rejectedUntil } })
+    send.mockResolvedValueOnce({})
+    expect(await store.close('inv1', NOW)).toEqual({ ok: true })
+    expect(send).toHaveBeenCalledTimes(6)
+    const retry = commands(send)[5] as UpdateCommand
+    expect(retry.input.ConditionExpression).toBe('liveInvite = :id AND rejectedUntil = :rej')
+    expect(retry.input.ExpressionAttributeValues![':ttl']).toBe(Math.ceil(rejectedUntil / 1000))
   })
 
   it('skips the slot once the invite is past its expiry', async () => {
@@ -371,13 +406,15 @@ describe('invite store: close', () => {
     expect(send).toHaveBeenCalledTimes(3)
   })
 
-  it('ignores a lost race on the address release', async () => {
+  it('stops when the address moved to another invite after a lost race', async () => {
     const { send, store } = setup()
     send.mockResolvedValueOnce({ Item: { ...openInvite } })
     send.mockResolvedValueOnce({})
     send.mockResolvedValueOnce({ Item: { liveInvite: 'inv1' } })
     send.mockRejectedValueOnce(new ConditionalCheckFailedException({ message: 'x', $metadata: {} }))
+    send.mockResolvedValueOnce({ Item: { liveInvite: 'other' } })
     expect(await store.close('inv1', NOW)).toEqual({ ok: true })
+    expect(send).toHaveBeenCalledTimes(5)
   })
 })
 
@@ -397,7 +434,7 @@ describe('invite store: expire and withdraw', () => {
       ExpressionAttributeValues: { ':to': 'expired', ':open': 'open', ':now': NOW },
     })
     const update = commands(send)[3] as UpdateCommand
-    expect(update.input.ExpressionAttributeValues).toMatchObject({ ':mem': NOW + 90 * DAY })
+    expect(update.input.ExpressionAttributeValues).toMatchObject({ ':mem': NOW - 1 + 90 * DAY })
   })
 
   it('returns not_open when the expiry condition fails', async () => {

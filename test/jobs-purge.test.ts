@@ -106,7 +106,12 @@ function setup(options: Setup = {}) {
     send,
     cognitoSend,
     userPoolId: 'eu-west-1_TestPool',
-    settings: { limits: { deletedLinkRecoveryDays: RECOVERY_DAYS } },
+    settings: {
+      limits: {
+        deletedLinkRecoveryDays: RECOVERY_DAYS,
+        deletedAccountRecoveryDays: RECOVERY_DAYS,
+      },
+    },
     sleep,
   })
   return { purger, calls, sleep }
@@ -212,14 +217,15 @@ describe('purgeLink', () => {
 
 describe('purgeAccount', () => {
   const partition = ['PROFILE', 'SLOT#00', 'DAY#2026-12-01']
+  const DELETED_AT = new Date(NOW - (RECOVERY_DAYS + 1) * DAY_MS).toISOString()
 
   it('purges owned links, users and the member partition', async () => {
     const { purger, calls } = setup({
-      member: { pk: 'MEMBER#333', sk: 'PROFILE', status: 'deleted' },
+      member: { pk: 'MEMBER#333', sk: 'PROFILE', status: 'deleted', deletedAt: DELETED_AT },
       ownedLinks: ['aaa1111', 'bbb2222'],
       partition,
     })
-    await purger.account('333', ['u3'], NOW)
+    await purger.account('333', ['u3'], NOW, DELETED_AT)
     const get = calls[0]!
     expect(get.kind).toBe('get')
     expect(get.input).toMatchObject({
@@ -242,8 +248,8 @@ describe('purgeAccount', () => {
     ])
     expect(tail[3]!.input).toMatchObject({
       Key: { pk: 'MEMBER#333', sk: 'PROFILE' },
-      ConditionExpression: '#s = :deleted',
-      ExpressionAttributeValues: { ':deleted': 'deleted' },
+      ConditionExpression: '#s = :deleted AND deletedAt = :seen',
+      ExpressionAttributeValues: { ':deleted': 'deleted', ':seen': DELETED_AT },
     })
     expect(tail[4]!.input).toEqual({
       TableName: TABLE,
@@ -253,34 +259,48 @@ describe('purgeAccount', () => {
 
   it('ignores users already gone from the pool', async () => {
     const { purger, calls } = setup({
-      member: { status: 'deleted' },
+      member: { status: 'deleted', deletedAt: DELETED_AT },
       partition,
       cognitoMissing: true,
     })
-    await purger.account('333', ['u3'], NOW)
+    await purger.account('333', ['u3'], NOW, DELETED_AT)
     expect(calls.at(-1)!.input.Key).toEqual({ pk: 'REQUEST#333', sk: 'REQUEST' })
   })
 
   it('stops after the read when the member was restored', async () => {
     const { purger, calls } = setup({ member: { status: 'active' }, partition })
-    await purger.account('333', ['u3'], NOW)
+    await purger.account('333', ['u3'], NOW, DELETED_AT)
+    expect(calls.map((c) => c.kind)).toEqual(['get'])
+  })
+
+  it('stops after the read when the account was deleted again since the scan', async () => {
+    const later = new Date(NOW - DAY_MS).toISOString()
+    const { purger, calls } = setup({ member: { status: 'deleted', deletedAt: later }, partition })
+    await purger.account('333', ['u3'], NOW, DELETED_AT)
+    expect(calls.map((c) => c.kind)).toEqual(['get'])
+  })
+
+  it('stops after the read when the scanned deletion is still in its recovery window', async () => {
+    const recent = new Date(NOW - DAY_MS).toISOString()
+    const { purger, calls } = setup({ member: { status: 'deleted', deletedAt: recent }, partition })
+    await purger.account('333', ['u3'], NOW, recent)
     expect(calls.map((c) => c.kind)).toEqual(['get'])
   })
 
   it('only deletes the partition and request when the profile is gone', async () => {
     const { purger, calls } = setup({ partition: ['SLOT#00'] })
-    await purger.account('333', ['u3'], NOW)
+    await purger.account('333', ['u3'], NOW, DELETED_AT)
     expect(calls.map((c) => c.kind)).toEqual(['get', 'query', 'batch', 'delete'])
     expect(calls[3]!.input.Key).toEqual({ pk: 'REQUEST#333', sk: 'REQUEST' })
   })
 
   it('never deletes a BLOCK# key', async () => {
     const { purger, calls } = setup({
-      member: { status: 'deleted' },
+      member: { status: 'deleted', deletedAt: DELETED_AT },
       ownedLinks: ['aaa1111'],
       partition,
     })
-    await purger.account('333', ['u3'], NOW)
+    await purger.account('333', ['u3'], NOW, DELETED_AT)
     const keys = calls.flatMap((c): Input[] => {
       if (c.kind === 'delete') return [c.input.Key as Input]
       if (c.kind === 'batch') {

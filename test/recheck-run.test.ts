@@ -224,11 +224,36 @@ describe('runRecheck nightly', () => {
     expect(t.linkUpdates()).toHaveLength(0)
   })
 
-  it('stops at the nightly maximum after whole chunks', async () => {
+  it('never checks more links than the nightly maximum', async () => {
     const t = setup({ pages: [{ Items: ['a', 'b', 'c', 'd', 'e'].map(link) }] })
     const result = await runRecheck(t.deps, 'nightly')
-    expect(t.checked).toHaveLength(4)
-    expect(result).toMatchObject({ processed: 4, done: false, stopped: 'max' })
+    expect(t.checked).toEqual(['https://a.test/', 'https://b.test/', 'https://c.test/'])
+    expect(result).toMatchObject({ processed: 3, done: false, stopped: 'max' })
+  })
+
+  it('counts a resumed total towards the nightly maximum', async () => {
+    const t = setup({
+      state: { startedOn: TODAY, cursor: encode(RESUME_KEY), processed: 2 },
+      pages: [{ Items: ['a', 'b'].map(link) }],
+    })
+    const result = await runRecheck(t.deps, 'nightly')
+    expect(t.checked).toEqual(['https://a.test/'])
+    expect(result).toMatchObject({ processed: 3, done: false, stopped: 'max' })
+  })
+
+  it('stops for time between links inside a chunk and saves the page start', async () => {
+    const t = setup({ pages: [{ Items: ['a', 'b'].map(link), LastEvaluatedKey: PAGE_KEY }] })
+    t.deps.remainingMs = vi
+      .fn()
+      .mockReturnValueOnce(600_000)
+      .mockReturnValue(margin - 1)
+    const result = await runRecheck(t.deps, 'nightly')
+    expect(t.checked).toEqual(['https://a.test/'])
+    expect(result).toMatchObject({ processed: 1, done: false, stopped: 'time' })
+    expect(t.stateUpdates().at(-1)).toMatchObject({
+      UpdateExpression: 'SET startedOn = :d, #processed = :p REMOVE #cursor',
+      ExpressionAttributeValues: { ':d': TODAY, ':p': 1 },
+    })
   })
 
   it('stops for time before checking anything', async () => {

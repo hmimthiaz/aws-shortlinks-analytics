@@ -282,7 +282,7 @@ describe('table pass', () => {
     })
     await runCleanup(t.deps, NOW, PLENTY)
     expect(p.account).toHaveBeenCalledTimes(1)
-    expect(p.account).toHaveBeenCalledWith('333', ['u3'], NOW)
+    expect(p.account).toHaveBeenCalledWith('333', ['u3'], NOW, isoDaysAgo(8))
   })
 
   it('does nothing for purge candidates without a purger', async () => {

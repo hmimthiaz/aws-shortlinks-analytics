@@ -8,6 +8,7 @@ import { DestinationError, parseDestination } from '../../src/shared/destination
 import type { Mailer } from '../../src/shared/mailer.js'
 import { isValidCode, isValidCustomCode, normalizeCode } from '../../src/shared/link-code.js'
 import type { RuntimeSettings } from '../../src/shared/settings.js'
+import { linkIndexKey } from '../../src/shared/table-keys.js'
 import { DAY_MS, HOUR_MS } from '../../src/shared/time.js'
 import { createAccountRoutes } from './account-routes.js'
 import type { Actor } from './actor.js'
@@ -172,7 +173,9 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
     let startKey: IndexPageKey | undefined
     if (req.query.cursor) {
       startKey = decodeIndexCursor(req.query.cursor)
-      if (!startKey) return errorResult(400, 'invalid_cursor')
+      if (!startKey || startKey.gsi1pk !== linkIndexKey(req.actor.googleSub, '', '').gsi1pk) {
+        return errorResult(400, 'invalid_cursor')
+      }
     }
     const sub = req.actor.googleSub
     const result = startKey ? await links.listByOwner(sub, startKey) : await links.listByOwner(sub)
@@ -290,6 +293,11 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
     }
     if (link.deletedAt !== undefined) return linkDeleted()
     if (!actor.isAdmin && isLocked(link)) return linkLocked()
+    const owners = actor.isAdmin ? [actor.googleSub, SEED_OWNER] : [actor.googleSub]
+    const ownerOnly = link.ownerDisabled !== undefined && link.adminDisabled === undefined
+    if (parsed.data.disabled === false && ownerOnly && !owners.includes(link.ownerId ?? '')) {
+      return errorResult(409, 'owner_disabled', 'The owner switched this link off.')
+    }
     const change: LinkPatch = {}
     let guard: MemberGuard | undefined = actor.isAdmin ? undefined : { owner: actor.googleSub }
     if (parsed.data.destination !== undefined) {
@@ -312,7 +320,6 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       change.lastCheckedAt = nowIso()
     }
     if (parsed.data.disabled !== undefined) change.disabled = parsed.data.disabled
-    const owners = actor.isAdmin ? [actor.googleSub, SEED_OWNER] : [actor.googleSub]
     const result = guard
       ? await links.update(code, change, owners, nowIso(), guard)
       : await links.update(code, change, owners, nowIso())

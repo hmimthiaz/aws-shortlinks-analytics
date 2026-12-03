@@ -251,16 +251,22 @@ async function runChunk(
   deps: RecheckDeps,
   chunk: Item[],
   counts: Counts,
+  limit: (inFlight: number) => Stop | undefined,
 ): Promise<Stop | undefined> {
   let next = 0
+  let inFlight = 0
   let stopped: Stop | undefined
   const worker = async (): Promise<void> => {
     while (stopped === undefined && next < chunk.length) {
+      stopped = limit(inFlight)
+      if (stopped) return
       const item = chunk[next]!
       next += 1
+      inFlight += 1
       const destination = item.destination as string
       const result = await deps.check({ url: destination, pool: 'recheck' })
       const stop = await applyResult(deps, item, destination, result, counts)
+      inFlight -= 1
       stopped ??= stop
     }
   }
@@ -289,6 +295,10 @@ async function runPass(
 ): Promise<{ stopped?: Stop; pageStart: StartKey; selected: number }> {
   const { limits } = deps.settings
   const margin = limits.checkBudgetMs + limits.webRiskTimeoutMs + limits.responseMarginMs
+  const limit = (inFlight: number): Stop | undefined => {
+    if (pass.max !== undefined && pass.counts.processed + inFlight >= pass.max) return 'max'
+    return deps.remainingMs() < margin ? 'time' : undefined
+  }
   let startKey = pass.startKey
   let selected = 0
   do {
@@ -296,10 +306,7 @@ async function runPass(
     const items = page.items.filter((item) => typeof item.destination === 'string')
     selected += items.length
     for (const chunk of chunks(items, limits.recheckBatchSize)) {
-      let stopped: Stop | undefined
-      if (pass.max !== undefined && pass.counts.processed >= pass.max) stopped = 'max'
-      else if (deps.remainingMs() < margin) stopped = 'time'
-      else stopped = await runChunk(deps, chunk, pass.counts)
+      const stopped = await runChunk(deps, chunk, pass.counts, limit)
       if (stopped) return { stopped, pageStart: startKey, selected }
     }
     startKey = page.next

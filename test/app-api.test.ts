@@ -3,8 +3,10 @@ import { loadConfig } from '../config/load.js'
 import type { Actor } from '../functions/app/actor.js'
 import { createApi, type ApiRequest } from '../functions/app/api.js'
 import type { IdClaims } from '../functions/app/id-token.js'
+import { encodeIndexCursor } from '../functions/app/index-cursor.js'
 import { encodeCursor, type LinkView } from '../functions/app/link-store.js'
 import { linkKey } from '../src/shared/link-item.js'
+import { linkIndexKey } from '../src/shared/table-keys.js'
 import type { InviteStore } from '../functions/app/invite-store.js'
 import type { RequestStore } from '../functions/app/request-store.js'
 import { disabledMailer } from '../src/shared/mailer.js'
@@ -268,6 +270,25 @@ describe('app api', () => {
     expect(links.list).not.toHaveBeenCalled()
   })
 
+  it('accepts an own-links cursor only for the actor partition', async () => {
+    const { links, call } = setup()
+    links.listByOwner.mockResolvedValue({ links: [] })
+    const key = (owner: string) => ({
+      ...linkKey('bbb'),
+      ...linkIndexKey(owner, '2026-12-01T00:00:00.000Z', 'bbb'),
+    })
+    const other = await call('GET', '/api/links', {
+      query: { cursor: encodeIndexCursor(key('999')) },
+    })
+    expect([other.statusCode, parse(other).error]).toEqual([400, 'invalid_cursor'])
+    expect(links.listByOwner).not.toHaveBeenCalled()
+    const own = await call('GET', '/api/links', {
+      query: { cursor: encodeIndexCursor(key('1234567890')) },
+    })
+    expect(own.statusCode).toBe(200)
+    expect(links.listByOwner).toHaveBeenCalledWith('1234567890', key('1234567890'))
+  })
+
   it('creates a link with and without a custom code', async () => {
     const { links, call } = setup()
     const link = view('abc')
@@ -431,6 +452,23 @@ describe('app api', () => {
     links.update.mockResolvedValue({ ok: false, reason: 'not_found' })
     res = await patch({ disabled: false })
     expect([res.statusCode, parse(res).error]).toEqual([404, 'not_found'])
+  })
+
+  it('refuses to enable a member link its owner switched off', async () => {
+    const { links, call } = setup()
+    const memberLink = { ...view('abc'), status: 'disabled' as const, ownerId: '555' }
+    links.get.mockResolvedValue({ ...memberLink, ownerDisabled: true })
+    const res = await call('PATCH', '/api/links/abc', { body: { disabled: false } })
+    expect([res.statusCode, parse(res)]).toEqual([
+      409,
+      { error: 'owner_disabled', message: 'The owner switched this link off.' },
+    ])
+    expect(links.update).not.toHaveBeenCalled()
+    links.get.mockResolvedValue({ ...memberLink, ownerDisabled: true, adminDisabled: true })
+    links.update.mockResolvedValue({ ok: true, link: view('abc') })
+    expect((await call('PATCH', '/api/links/abc', { body: { disabled: false } })).statusCode).toBe(
+      200,
+    )
   })
 
   it('gets and soft-deletes links by normalized code', async () => {

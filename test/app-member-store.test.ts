@@ -98,7 +98,9 @@ describe('member store', () => {
     send.mockResolvedValueOnce({ Attributes: { ...member } })
     await store.setStatus('111', ['blocked'], 'active', now)
     const input = send.mock.calls[0]![0].input as Record<string, unknown>
-    expect(input.UpdateExpression).toBe('SET #s = :to, gsi1pk = :gpk REMOVE blockedAt, deletedAt')
+    expect(input.UpdateExpression).toBe(
+      'SET #s = :to, gsi1pk = :gpk REMOVE blockedAt, deletedAt, deletedBy',
+    )
     expect(input.ExpressionAttributeValues).toEqual({
       ':to': 'active',
       ':gpk': 'MEMBERS#active',
@@ -112,6 +114,17 @@ describe('member store', () => {
     expect(await store.setStatus('111', ['active'], 'deleted', now)).toBeUndefined()
     send.mockRejectedValueOnce(new Error('boom'))
     await expect(store.setStatus('111', ['active'], 'deleted', now)).rejects.toThrow('boom')
+  })
+
+  it('records who deleted the account', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Attributes: { ...member, status: 'deleted' } })
+    await store.setStatus('111', ['active'], 'deleted', now, 'admin')
+    const input = send.mock.calls[0]![0].input as Record<string, unknown>
+    expect(input.UpdateExpression).toBe(
+      'SET #s = :to, gsi1pk = :gpk, deletedAt = :now, deletedBy = :by',
+    )
+    expect(input.ExpressionAttributeValues).toMatchObject({ ':now': now, ':by': 'admin' })
   })
 
   it('builds the status transaction item', () => {

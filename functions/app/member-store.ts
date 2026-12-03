@@ -32,8 +32,11 @@ export interface MemberItem {
   invitesOff?: 'admin' | 'bounce'
   extraInvites?: number
   deletedAt?: string
+  // Absent on accounts deleted before it was recorded; those count as self.
+  deletedBy?: DeletedBy
   blockedAt?: string
 }
+export type DeletedBy = 'admin' | 'self'
 export type BlockKind = 'sub' | 'email'
 export interface BlockItem {
   kind: BlockKind
@@ -53,6 +56,7 @@ export interface MemberStore {
     from: MemberStatus[],
     to: MemberStatus,
     now: string,
+    deletedBy?: DeletedBy,
   ): Promise<MemberItem | undefined>
   setAdminFields(
     googleSub: string,
@@ -103,7 +107,13 @@ function stripUndefined(fields: object): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined))
 }
 
-function statusUpdateInput(googleSub: string, from: MemberStatus[], to: MemberStatus, now: string) {
+function statusUpdateInput(
+  googleSub: string,
+  from: MemberStatus[],
+  to: MemberStatus,
+  now: string,
+  deletedBy?: DeletedBy,
+) {
   let expression = 'SET #s = :to, gsi1pk = :gpk'
   const values: Record<string, unknown> = {
     ':to': to,
@@ -115,8 +125,12 @@ function statusUpdateInput(googleSub: string, from: MemberStatus[], to: MemberSt
   } else if (to === 'deleted') {
     expression += ', deletedAt = :now'
     values[':now'] = now
+    if (deletedBy !== undefined) {
+      expression += ', deletedBy = :by'
+      values[':by'] = deletedBy
+    }
   } else {
-    expression += ' REMOVE blockedAt, deletedAt'
+    expression += ' REMOVE blockedAt, deletedAt, deletedBy'
   }
   from.forEach((status, i) => {
     values[`:f${i}`] = status
@@ -180,12 +194,12 @@ export function dynamoMemberStore(tableName: string, send: DocSend): MemberStore
       return out.Item ? toMember(out.Item) : undefined
     },
 
-    async setStatus(googleSub, from, to, now) {
+    async setStatus(googleSub, from, to, now, deletedBy) {
       return await conditional(async () => {
         const out = await send(
           new UpdateCommand({
             TableName: tableName,
-            ...statusUpdateInput(googleSub, from, to, now),
+            ...statusUpdateInput(googleSub, from, to, now, deletedBy),
             ReturnValues: 'ALL_NEW',
           }),
         )

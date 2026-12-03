@@ -50,6 +50,7 @@ const MESSAGE_CODES = new Set([
   'entry_active',
   'preview_pending',
   'blocklist_hold',
+  'owner_disabled',
 ])
 
 export function errorText(status: number, body: unknown): string {

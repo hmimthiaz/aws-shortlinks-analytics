@@ -70,14 +70,16 @@ function setup(
       Promise.resolve(items.request?.googleSub === googleSub ? items.request : undefined),
     ),
   }
+  const blockMember = vi.fn(() => Promise.resolve(undefined))
   const resolve = createActorResolver({
     admin: ADMIN,
     members,
     requests,
     settings,
     now: () => now,
+    blockMember,
   })
-  return { members, resolve }
+  return { members, resolve, blockMember }
 }
 
 const CREATED = '2026-11-01T00:00:00.000Z'
@@ -132,6 +134,43 @@ describe('createActorResolver', () => {
     expect((await resolve(CLAIMS))?.state).toBe('blocked')
   })
 
+  it('blocks the profile of an active member whose sign-in email is blocked', async () => {
+    const block: BlockItem = {
+      kind: 'email',
+      emailNorm: 'a@x.test',
+      reason: 'spam',
+      createdAt: CREATED,
+    }
+    const { resolve, blockMember } = setup({
+      member: member(),
+      blocks: { 'email:a@x.test': block },
+    })
+    expect((await resolve(CLAIMS))?.state).toBe('blocked')
+    expect(blockMember).toHaveBeenCalledWith(member(), 'spam')
+  })
+
+  it('blocks the profile when the stored email is blocked after a Google email change', async () => {
+    const block: BlockItem = { kind: 'email', emailNorm: 'old@x.test', createdAt: CREATED }
+    const joined = member({ email: 'old@x.test', emailNorm: 'old@x.test' })
+    const { members, resolve, blockMember } = setup({
+      member: joined,
+      blocks: { 'email:old@x.test': block },
+    })
+    expect((await resolve(CLAIMS))?.state).toBe('blocked')
+    expect(members.getBlock).toHaveBeenCalledWith('email', 'old@x.test')
+    expect(blockMember).toHaveBeenCalledWith(joined, undefined)
+  })
+
+  it('leaves a profile alone when it is not active', async () => {
+    const block: BlockItem = { kind: 'email', emailNorm: 'a@x.test', createdAt: CREATED }
+    const blocks = { 'email:a@x.test': block }
+    for (const status of ['blocked', 'deleted'] as const) {
+      const { resolve, blockMember } = setup({ member: member({ status }), blocks })
+      expect((await resolve(CLAIMS))?.state).toBe('blocked')
+      expect(blockMember).not.toHaveBeenCalled()
+    }
+  })
+
   it('blocks a deleted member with a BLOCK#SUB item, so it cannot restore', async () => {
     const block: BlockItem = { kind: 'sub', googleSub: '555', createdAt: CREATED }
     const deleted = member({ status: 'deleted', deletedAt: CREATED })
@@ -152,6 +191,18 @@ describe('createActorResolver', () => {
     expect((await resolve({ ...CLAIMS, emailVerified: false }))?.state).toBe('stranger')
     expect(members.getBlock).toHaveBeenCalledTimes(1)
     expect(members.getBlock).toHaveBeenCalledWith('sub', '555')
+  })
+
+  it('gives no restore deadline when the admin deleted the account', async () => {
+    const deleted = member({
+      status: 'deleted',
+      deletedAt: '2026-12-01T00:00:00.000Z',
+      deletedBy: 'admin',
+    })
+    const { resolve } = setup({ member: deleted })
+    const actor = await resolve(CLAIMS)
+    expect(actor?.state).toBe('deleted')
+    expect(actor).not.toHaveProperty('restoreUntil')
   })
 
   it('gives a deleted member the restore deadline', async () => {
