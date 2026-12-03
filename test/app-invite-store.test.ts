@@ -31,6 +31,7 @@ const MEMBER_INPUT = {
   slots: 5,
   inviteId: 'inv1',
   emailNorm: 'b@x.test',
+  sentTo: 'B@x.test',
   addr: 'digest1',
   now: NOW,
 }
@@ -95,6 +96,7 @@ describe('invite store: member send', () => {
         inviteId: 'inv1',
         inviterSub: '111',
         email: 'b@x.test',
+        sentTo: 'B@x.test',
         addr: 'digest1',
         slot: '01',
         sentAt: '2026-12-03T10:00:00.000Z',
@@ -295,7 +297,7 @@ describe('invite store: close', () => {
     expect(items).toHaveLength(2)
     expect(items[0]!.Update).toMatchObject({
       Key: { pk: 'INVITE#inv1', sk: 'INVITE' },
-      UpdateExpression: 'SET #st = :to REMOVE email',
+      UpdateExpression: 'SET #st = :to REMOVE email, sentTo',
       ConditionExpression: '#st = :open',
       ExpressionAttributeNames: { '#st': 'state' },
       ExpressionAttributeValues: { ':to': 'cancelled', ':open': 'open' },
@@ -390,7 +392,7 @@ describe('invite store: expire and withdraw', () => {
     const items = transactItems(commands(send)[1]!)
     expect(items).toHaveLength(1)
     expect(items[0]!.Update).toMatchObject({
-      UpdateExpression: 'SET #st = :to REMOVE email',
+      UpdateExpression: 'SET #st = :to REMOVE email, sentTo',
       ConditionExpression: '#st = :open AND expiresAt <= :now',
       ExpressionAttributeValues: { ':to': 'expired', ':open': 'open', ':now': NOW },
     })
@@ -478,7 +480,7 @@ describe('invite store: accept', () => {
     expect(items).toHaveLength(8)
     expect(items[0]!.Update).toMatchObject({
       Key: { pk: 'INVITE#inv1', sk: 'INVITE' },
-      UpdateExpression: 'SET #st = :accepted, acceptedBy = :sub REMOVE email',
+      UpdateExpression: 'SET #st = :accepted, acceptedBy = :sub REMOVE email, sentTo',
       ConditionExpression: '#st = :open AND expiresAt > :now AND email = :email',
       ExpressionAttributeNames: { '#st': 'state' },
       ExpressionAttributeValues: {

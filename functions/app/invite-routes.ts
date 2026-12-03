@@ -76,7 +76,7 @@ export function inviteView(invite: InviteItem, now: number) {
   const expired = invite.state === 'open' && invite.expiresAt <= now
   return {
     inviteId: invite.inviteId,
-    ...(invite.email === undefined ? {} : { email: invite.email }),
+    ...(invite.email === undefined ? {} : { email: invite.sentTo ?? invite.email }),
     state: expired ? 'expired' : invite.state,
     sentAt: invite.sentAt,
     expiresAt: new Date(invite.expiresAt).toISOString(),
@@ -114,7 +114,8 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
     if (!actor.isAdmin && invitesOff(settings, actor)) return invitesOffResult()
     const parsed = body.safeParse(req.body)
     if (!parsed.success) return errorResult(400, 'invalid_request')
-    const emailNorm = normaliseEmail(parsed.data.email)
+    const sentTo = parsed.data.email.trim()
+    const emailNorm = normaliseEmail(sentTo)
     if (emailNorm === actor.emailNorm) return errorResult(409, 'cannot_invite')
     const now = deps.now()
     if (!(await cap.reserve(now))) {
@@ -128,6 +129,7 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
       slots: inviteSlots(settings, actor),
       inviteId,
       emailNorm,
+      sentTo,
       addr: addressDigest(await deps.loadAddressKey(), emailNorm),
       now,
     })
@@ -148,7 +150,7 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
     }
     const message = inviteMessage(
       {
-        to: emailNorm,
+        to: sentTo,
         inviterEmail: actor.claims.email,
         inviterSub: actor.isAdmin ? undefined : actor.googleSub,
         link: `${settings.appOrigin}/#/invite/${token}`,

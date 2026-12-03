@@ -158,13 +158,14 @@ describe('invite routes', () => {
       expect.objectContaining({
         inviteId: INVITE_ID,
         emailNorm: 'johnsmith@gmail.com',
+        sentTo: 'John.Smith@gmail.com',
         slots: base.limits.openInvitesPerMember + 2,
         isAdmin: false,
       }),
     )
     expect(mailer.send).toHaveBeenCalledOnce()
     const message = mailer.send.mock.calls[0]![0]
-    expect(message.to).toBe('johnsmith@gmail.com')
+    expect(message.to).toBe('John.Smith@gmail.com')
     expect(message.subject).toBe('Me@x.test invited you to example.com')
     expect(message.text).toContain(`https://app.example.com/#/invite/${TOKEN}`)
     expect(message.tags).toEqual({ kind: 'invite', inviter: '555' })
@@ -245,12 +246,17 @@ describe('invite routes', () => {
   it('lists the actor own invites and shows past-due open ones as expired', async () => {
     const { invites, call } = setup()
     invites.listByInviter.mockResolvedValue({
-      invites: [invite(), invite({ inviteId: 'id2', expiresAt: NOW - 1 })],
+      invites: [
+        invite({ sentTo: 'John.Smith@gmail.com' }),
+        invite({ inviteId: 'id2', expiresAt: NOW - 1 }),
+      ],
     })
     const res = await call('GET', '/api/invites')
     expect(invites.listByInviter).toHaveBeenCalledWith('555', undefined)
     const body = parse(res)
     expect(body.items?.map((i) => i.state)).toEqual(['open', 'expired'])
+    expect(body.items?.[0]?.email).toBe('John.Smith@gmail.com')
+    expect(body.items?.[1]?.email).toBe(invite().email)
     expect(body.invites).toEqual({ pending: 1, available: 4 })
     expect(res.body).not.toContain('secret-addr')
     const admin = await call('GET', '/api/invites', { actor: actorOf(true) })

@@ -34,6 +34,7 @@ export interface InviteItem {
   inviteId: string
   inviterSub: string
   email?: string
+  sentTo?: string
   addr: string
   slot?: string
   sentAt: string
@@ -55,6 +56,7 @@ export interface SendInput {
   slots: number
   inviteId: string
   emailNorm: string
+  sentTo: string
   addr: string
   now: number
 }
@@ -153,6 +155,7 @@ export function dynamoInviteStore(
       inviteId: input.inviteId,
       inviterSub: input.inviterSub,
       email: input.emailNorm,
+      sentTo: input.sentTo,
       addr: input.addr,
       ...(slot === undefined ? {} : { slot: slotLabel(slot) }),
       sentAt: new Date(input.now).toISOString(),
@@ -407,7 +410,7 @@ export function dynamoInviteStore(
         Update: {
           TableName: tableName,
           Key: inviteKey(invite.inviteId),
-          UpdateExpression: 'SET #st = :accepted, acceptedBy = :sub REMOVE email',
+          UpdateExpression: 'SET #st = :accepted, acceptedBy = :sub REMOVE email, sentTo',
           ConditionExpression: '#st = :open AND expiresAt > :now AND email = :email',
           ExpressionAttributeNames: { '#st': 'state' },
           ExpressionAttributeValues: {
@@ -475,7 +478,7 @@ export function dynamoInviteStore(
       Update: {
         TableName: tableName,
         Key: inviteKey(inviteId),
-        UpdateExpression: 'SET #st = :to REMOVE email',
+        UpdateExpression: 'SET #st = :to REMOVE email, sentTo',
         ConditionExpression: condition,
         ExpressionAttributeNames: { '#st': 'state' },
         ExpressionAttributeValues: {
