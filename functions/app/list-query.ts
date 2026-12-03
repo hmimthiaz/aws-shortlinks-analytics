@@ -3,9 +3,9 @@ import { z } from 'zod'
 import type { DocSend } from './dynamo.js'
 import { SEARCH_MAX_CHARS, SEARCH_MIN_CHARS } from '../../src/shared/search.js'
 
-export const LIST_BATCH = 25
-export const LIST_CALL_LIMIT = 100
-export const LIST_MAX_CALLS = 5
+const LIST_BATCH = 25
+const LIST_CALL_LIMIT = 100
+const LIST_MAX_CALLS = 5
 
 export const qParam: z.ZodType<string> = z
   .string()

@@ -67,9 +67,9 @@ interface CreateInput {
 }
 
 export const LINK_FILTERS = ['active', 'paused', 'hold', 'admin', 'removed'] as const
-export type LinkFilter = (typeof LINK_FILTERS)[number]
+type LinkFilter = (typeof LINK_FILTERS)[number]
 
-export interface LinkListOptions {
+interface LinkListOptions {
   status?: LinkFilter
   q?: string
   deleted?: boolean
