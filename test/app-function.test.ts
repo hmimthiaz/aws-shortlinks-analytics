@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { DeployConfig } from '../config/schema.js'
 import { AppFunction } from '../lib/app-function.js'
+import { parseSettings, settingsFromConfig } from '../src/shared/settings.js'
 import { testApp } from './helpers/app.js'
 
 const FUNCTION_NAME = 'shortlinks-example-com-admin-api'
@@ -77,12 +78,22 @@ function rolePairs(): Pair[] {
 }
 
 describe('AppFunction', () => {
+  it('takes the timeout from config', () => {
+    const custom = { ...config, limits: { ...config.limits, appFunctionTimeoutSeconds: 20 } }
+    expect(appFunction(synth(custom)).Properties.Timeout).toBe(20)
+  })
+
+  it('takes reserved concurrency from config', () => {
+    const custom = { ...config, limits: { ...config.limits, appReservedConcurrency: 5 } }
+    expect(appFunction(synth(custom)).Properties.ReservedConcurrentExecutions).toBe(5)
+  })
+
   it('configures the function', () => {
     const fn = appFunction(template)
     expect(fn.Properties.Runtime).toBe('nodejs24.x')
     expect(fn.Properties.Architectures).toEqual(['arm64'])
     expect(fn.Properties.MemorySize).toBe(256)
-    expect(fn.Properties.Timeout).toBe(10)
+    expect(fn.Properties.Timeout).toBe(15)
     expect(fn.Properties.ReservedConcurrentExecutions).toBeUndefined()
     expect(fn.Properties.Environment.Variables).toEqual({
       TABLE_NAME: 'shortlinks-example-com-data',
@@ -90,11 +101,21 @@ describe('AppFunction', () => {
       TIME_ZONE: 'Asia/Dubai',
       DOMAIN: 'example.com',
       ADMIN_EMAIL: 'ops@example.com',
+      ADMIN_GOOGLE_SUB: '1234567890',
       USER_POOL_ID: 'eu-west-1_TestPool1',
       USER_POOL_CLIENT_ID: 'client123',
       APP_ORIGIN: 'https://app.example.com',
       AUTH_ORIGIN: 'https://auth.example.com',
+      SETTINGS: expect.any(String) as string,
     })
+  })
+
+  it('passes the runtime settings as one small JSON variable', () => {
+    const env = appFunction(template).Properties.Environment.Variables
+    expect(parseSettings(env.SETTINGS!)).toEqual(
+      settingsFromConfig(config, { app: 'app.example.com' }),
+    )
+    expect(env.SETTINGS!.length).toBeLessThan(2048)
   })
 
   it('creates a one-month log group', () => {
@@ -108,12 +129,9 @@ describe('AppFunction', () => {
     template.hasResourceProperties('AWS::Lambda::Url', { AuthType: 'AWS_IAM' })
   })
 
-  it('passes ADMIN_GOOGLE_SUB only when configured', () => {
-    const withSub = appFunction(synth({ ...config, adminGoogleSub: '1234567890' }))
-    expect(withSub.Properties.Environment.Variables.ADMIN_GOOGLE_SUB).toBe('1234567890')
-    expect(appFunction(template).Properties.Environment.Variables).not.toHaveProperty(
-      'ADMIN_GOOGLE_SUB',
-    )
+  it('passes ADMIN_GOOGLE_SUB', () => {
+    const withSub = appFunction(synth({ ...config, adminGoogleSub: '42' }))
+    expect(withSub.Properties.Environment.Variables.ADMIN_GOOGLE_SUB).toBe('42')
   })
 
   it('uses an explicit role without managed policies', () => {

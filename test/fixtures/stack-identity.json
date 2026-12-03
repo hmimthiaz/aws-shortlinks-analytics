@@ -6,12 +6,6 @@
         "Name": "shortlinks-example-com-admin-acl"
       }
     },
-    "AdminCertificate9FA94213": {
-      "Type": "AWS::CertificateManager::Certificate",
-      "names": {
-        "DomainName": "admin.example.com"
-      }
-    },
     "AuthCertificateC5D33BF2": {
       "Type": "AWS::CertificateManager::Certificate",
       "names": {

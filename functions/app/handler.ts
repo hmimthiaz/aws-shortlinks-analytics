@@ -115,7 +115,7 @@ function liveDeps(): AppDeps {
   return {
     admin: {
       email: requireEnv('ADMIN_EMAIL'),
-      googleSub: process.env.ADMIN_GOOGLE_SUB || undefined,
+      googleSub: requireEnv('ADMIN_GOOGLE_SUB'),
     },
     verifyIdToken,
     auth: createAuthRoutes({ oauth, tokens: createTokenClient(oauth), verifyIdToken }),

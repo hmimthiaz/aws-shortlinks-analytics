@@ -7,6 +7,7 @@ import * as lambdaNode from 'aws-cdk-lib/aws-lambda-nodejs'
 import * as logs from 'aws-cdk-lib/aws-logs'
 import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
+import { settingsFromConfig } from '../src/shared/settings.js'
 import { siteHosts, siteNames } from './naming.js'
 
 export interface AppFunctionProps {
@@ -50,7 +51,10 @@ export class AppFunction extends Construct {
       runtime: lambda.Runtime.NODEJS_24_X,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
-      timeout: cdk.Duration.seconds(10),
+      timeout: cdk.Duration.seconds(config.limits.appFunctionTimeoutSeconds),
+      ...(typeof config.limits.appReservedConcurrency === 'number'
+        ? { reservedConcurrentExecutions: config.limits.appReservedConcurrency }
+        : {}),
       logGroup,
       role: this.role,
       environment: {
@@ -59,11 +63,12 @@ export class AppFunction extends Construct {
         TIME_ZONE: config.timeZone,
         DOMAIN: config.domain,
         ADMIN_EMAIL: config.adminEmail,
-        ...(config.adminGoogleSub ? { ADMIN_GOOGLE_SUB: config.adminGoogleSub } : {}),
+        ADMIN_GOOGLE_SUB: config.adminGoogleSub,
         USER_POOL_ID: userPoolId,
         USER_POOL_CLIENT_ID: userPoolClientId,
         APP_ORIGIN: `https://${hosts.app}`,
         AUTH_ORIGIN: `https://${hosts.auth}`,
+        SETTINGS: JSON.stringify(settingsFromConfig(config, hosts)),
       },
       bundling: {
         format: lambdaNode.OutputFormat.ESM,

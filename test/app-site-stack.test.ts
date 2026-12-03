@@ -20,7 +20,6 @@ const appSite = new AppSiteStack(app, 'Admin', {
   config,
   env: { account: '111111111111', region: 'eu-west-1' },
   appCertificate: edge.appCertificate,
-  legacyCertificate: edge.legacyCertificate,
   authCertificate: edge.authCertificate,
   webAclArn: edge.appWebAclArn,
 })
@@ -41,6 +40,7 @@ interface DistributionConfig {
   WebACLId?: unknown
   DefaultCacheBehavior: Behavior
   CacheBehaviors?: Behavior[]
+  Origins: { CustomOriginConfig?: { OriginReadTimeout?: number } }[]
 }
 
 function distributionConfig(): DistributionConfig {
@@ -65,6 +65,14 @@ describe('AppSiteStack', () => {
     expect(dist.DefaultRootObject).toBe('index.html')
     expect(dist.WebACLId).toBeDefined()
     expect(dist.CustomErrorResponses).toBeUndefined()
+  })
+
+  it('waits one second longer than the app function on the function URL origin', () => {
+    const origins = distributionConfig().Origins
+    const custom = origins.filter((o) => o.CustomOriginConfig !== undefined)
+    expect(custom).toHaveLength(1)
+    expect(custom[0]!.CustomOriginConfig!.OriginReadTimeout).toBe(16)
+    expect(origins.filter((o) => o.CustomOriginConfig === undefined)).toHaveLength(1)
   })
 
   it('caches pages with managed policies on the default behaviour', () => {
@@ -120,10 +128,9 @@ describe('AppSiteStack', () => {
     })
   })
 
-  it('keeps the legacy admin certificate referenced through an output', () => {
-    const outputs = template.toJSON().Outputs as Record<string, { Value: unknown }>
-    expect(outputs.LegacyAdminCertificateArn).toBeDefined()
-    expect(JSON.stringify(outputs.LegacyAdminCertificateArn!.Value)).toContain('AdminCertificate')
+  it('no longer outputs the legacy admin certificate', () => {
+    const outputs = template.toJSON().Outputs as Record<string, { Value: unknown }> | undefined
+    expect(outputs?.LegacyAdminCertificateArn).toBeUndefined()
   })
 
   it('creates the app and auth DNS records', () => {

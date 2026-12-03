@@ -3,7 +3,13 @@ import { DestinationError, parseDestination } from '../../src/shared/destination
 import { isValidCode, isValidCustomCode, normalizeCode } from '../../src/shared/link-code.js'
 import { errorResult, json, type Result } from './http.js'
 import type { IdClaims } from './id-token.js'
-import { decodeCursor, encodeCursor, type LinkStore, type TableKey } from './link-store.js'
+import {
+  decodeCursor,
+  encodeCursor,
+  type LinkPatch,
+  type LinkStore,
+  type TableKey,
+} from './link-store.js'
 import { parseRange, summarize, type ReadDays } from './stats-reader.js'
 
 export interface ApiDeps {
@@ -33,7 +39,7 @@ const createBody = z.strictObject({
 const patchBody = z
   .strictObject({
     destination: z.string().max(4096).optional(),
-    status: z.enum(['active', 'disabled']).optional(),
+    disabled: z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0)
 
@@ -43,6 +49,7 @@ const STATS_PATH = /^\/api\/links\/([^/]+)\/stats$/
 const notFound = (): Result => errorResult(404, 'not_found')
 const invalidRequest = (): Result => errorResult(400, 'invalid_request')
 const methodNotAllowed = (): Result => errorResult(405, 'method_not_allowed')
+const notApproved = (): Result => errorResult(403, 'not_approved')
 
 function pathCode(segment: string): string | undefined {
   let decoded: string
@@ -83,7 +90,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
     })
   }
 
-  async function create(req: ApiRequest): Promise<Result> {
+  async function create(req: ApiRequest, ownerId: string): Promise<Result> {
     const parsed = createBody.safeParse(req.body)
     if (!parsed.success) return invalidRequest()
     const destination = checkDestination(parsed.data.destination, deps.domain)
@@ -93,7 +100,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       code = normalizeCode(parsed.data.code)
       if (!isValidCustomCode(code)) return errorResult(400, 'invalid_code', CODE_MESSAGE)
     }
-    const input = { destination, ownerId: req.claims.sub, now: nowIso() }
+    const input = { destination, ownerId, now: nowIso() }
     const result = await links.create(code === undefined ? input : { ...input, code })
     if (result.ok) return json(201, { link: result.link })
     return result.reason === 'code_taken'
@@ -101,17 +108,18 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       : errorResult(503, 'code_generation_failed')
   }
 
-  async function patch(code: string, body: unknown): Promise<Result> {
-    const parsed = patchBody.safeParse(body)
+  async function patch(code: string, req: ApiRequest, ownerId: string): Promise<Result> {
+    const parsed = patchBody.safeParse(req.body)
     if (!parsed.success) return invalidRequest()
-    const change: { destination?: string; status?: 'active' | 'disabled' } = {}
+    const change: LinkPatch = {}
     if (parsed.data.destination !== undefined) {
       const destination = checkDestination(parsed.data.destination, deps.domain)
       if (typeof destination !== 'string') return destination
       change.destination = destination
     }
-    if (parsed.data.status !== undefined) change.status = parsed.data.status
-    const result = await links.update(code, change, nowIso())
+    if (parsed.data.disabled !== undefined) change.disabled = parsed.data.disabled
+    const owners = [ownerId, req.claims.sub, 'seed-script']
+    const result = await links.update(code, change, owners, nowIso())
     if (result.ok) return json(200, { link: result.link })
     return result.reason === 'not_found' ? notFound() : errorResult(409, 'link_removed')
   }
@@ -129,7 +137,9 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
     }
     if (req.path === '/api/links') {
       if (req.method === 'GET') return list(req.query)
-      if (req.method === 'POST') return create(req)
+      if (req.method === 'POST') {
+        return req.claims.googleSub === null ? notApproved() : create(req, req.claims.googleSub)
+      }
       return methodNotAllowed()
     }
     const statsMatch = STATS_PATH.exec(req.path)
@@ -146,12 +156,12 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
         const link = await links.get(code)
         return link ? json(200, { link }) : notFound()
       }
-      if (req.method === 'PATCH') return patch(code, req.body)
-      if (req.method === 'DELETE') {
-        const result = await links.remove(code, nowIso())
-        return result.ok ? json(200, { link: result.link }) : notFound()
-      }
-      return methodNotAllowed()
+      if (req.method !== 'PATCH' && req.method !== 'DELETE') return methodNotAllowed()
+      const ownerId = req.claims.googleSub
+      if (ownerId === null) return notApproved()
+      if (req.method === 'PATCH') return patch(code, req, ownerId)
+      const result = await links.remove(code, nowIso())
+      return result.ok ? json(200, { link: result.link }) : notFound()
     }
     return notFound()
   }

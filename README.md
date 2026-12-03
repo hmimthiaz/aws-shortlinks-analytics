@@ -66,13 +66,50 @@ cp config/deploy.example.json config/deploy.json
 | `operatorName` | Named on the terms and privacy pages as the person or company running the service. |
 | `googleAnalyticsId` | Optional GA4 measurement ID (`G-…`). Unset: no analytics and no consent banner. |
 | `timeZone` | IANA name. Days and schedules use it. Pick it before the first deploy; changing it later splits daily stats. |
-| `adminGoogleSub` | Optional. Your Google account ID (digits). `null` (the example's value) or left out means not set; the app shows it after you sign in, or get it first from Google's OAuth Playground. Until it is set, nobody can use the app. |
+| `adminGoogleSub` | Required. Your Google account ID (digits). Get it from Google's OAuth Playground (see the app site steps), or deploy first with any digits (for example `"0"`), sign in as `adminEmail`: the page shows "Your Google account ID is <digits>: add it to deploy.json as adminGoogleSub and deploy again." Set it and deploy again. Only that Google account, with a verified email equal to `adminEmail`, is the admin. |
 | `subdomains.app` | Optional, default `app`. The app lives at `<subdomains.app>.<domain>`. It was `subdomains.admin` before the rename (see "Upgrade: `admin.<domain>` becomes `app.<domain>`"); the old key is now rejected. |
 | `subdomains.auth` | Optional, default `auth`. Google sign-in runs on `<subdomains.auth>.<domain>`. Each label is one lowercase DNS label, the two differ, neither is `www`, and each full hostname is at most 64 characters (the certificate limit). Pick both before the first deploy: renaming later is hard to undo (new certificates, a new Cognito domain, the Google redirect URI must change, and you sign in again). |
+| `mailSubdomain` | Optional, default `mail`. Emails come from `no-reply@<mailSubdomain>.<domain>`. One lowercase DNS label, not `www`. |
+| `invitesEnabled` | Optional, default `false`. Members can invite only when `true`; turn it on after the rollout checklist. |
+| `emailsEnabled` | Optional, default `false`. The site sends no email until `true`. |
 | `limits.linksPerUserPerDay` | Links each user can create per day. |
-| `limits.redirectReservedConcurrency` | `null` until your account's Lambda concurrency limit is above 150. New accounts often start at 10. |
+| `limits.redirectReservedConcurrency` | `null` (default) or at least 1: reserved concurrency of the redirect Lambda. Leave all three reserved values `null` until your account's Lambda concurrency limit is raised (new accounts often start at 10; request 1,000 in Service Quotas). The three together must be at most 900 so AWS keeps 100 unreserved. |
 | `limits.monthlyBudgetUsd` | Monthly budget for the alert. |
 | `limits.wafRateLimitPer5Min` | WAF limit: requests per IP per 5 minutes. |
+| `limits.openInvitesPerMember` | Open invites a member can have at a time (0 turns member invites off). Default 5, 0–50. |
+| `limits.inviteExpiryDays` | Invite lifetime. Default 3, 1–30. |
+| `limits.inviteMemoryDays` | Days an invite's address once it expires unused or is closed because its sender was blocked or deleted their account (kept only as a keyed hash) cannot be invited again. Default 90, 0–365. |
+| `limits.inviteEmailsPerDay` | Site-wide invite emails per day; keep it at or below your SES daily quota. Default 500, 0–10,000. |
+| `limits.pendingRequestDays` | Days an undecided join request is kept. Default 14, 1–90. |
+| `limits.rejectionCooldownDays` | Days after a rejected request before the person can ask again or be invited. Default 30, 0–365. |
+| `limits.requestReasonMaxChars` | Length of the "Why do you want to join?" text. Default 500, 50–2,000. |
+| `limits.strangerCleanupDays` | Days before a sign-in with no membership, invite or request is deleted. Default 7, 1–30. |
+| `limits.deletedLinkRecoveryDays` | Undo window for a deleted link; then it is purged. Default 7, 1–30. |
+| `limits.deletedAccountRecoveryDays` | Undo window for a deleted account; then it is purged. Default 7, 1–30. |
+| `limits.editCooldownHours` | Hours between a member's destination edits on one link (the admin is exempt). Default 24, 0–168. |
+| `limits.linkChecksPerDay` | Site-wide Google Web Risk calls per day, everyone included. Default 3,000, at least `maxRedirectHops` + 1, and × 31 at most 100,000 (the free tier). |
+| `limits.recheckChecksPerDay` | Share of `linkChecksPerDay` reserved for the nightly re-check. Default 1,000, less than `linkChecksPerDay`, leaving at least `maxRedirectHops` + 1 for members. |
+| `limits.linkChecksPerMemberPerDay` | Web Risk calls per member per day, failed attempts included. Default 150, at least `maxRedirectHops` + 1. |
+| `limits.recheckIntervalDays` | A link is re-checked at most this often. Default 7, 1–90. |
+| `limits.recheckLookbackDays` | Only links clicked in the last N days are re-checked. Default 7, 1–90. |
+| `limits.recheckBatchSize` | Links per re-check batch. Default 50, 1–500. |
+| `limits.recheckConcurrency` | Parallel re-check workers. Default 2, 1–10. |
+| `limits.recheckMaxLinksPerNight` | Most links re-checked in one night. Default 500, 1–10,000. |
+| `limits.maxRedirectHops` | Redirects followed when a link is checked. Default 5, 0–10. |
+| `limits.fetchTimeoutMs` | Timeout per redirect hop. Default 2,000, 200–5,000, at most `checkBudgetMs`. |
+| `limits.webRiskTimeoutMs` | Timeout per Web Risk call. Default 2,000, 200–5,000. |
+| `limits.checkBudgetMs` | Time for one whole link check. Default 8,000, 2,000–20,000 (the redirect follower gets 1,000 less), and `checkBudgetMs` + `webRiskTimeoutMs` + `responseMarginMs` at most `appFunctionTimeoutSeconds` × 1,000. |
+| `limits.checkLockSeconds` | How long one member's running check blocks another. Default 30, at least `appFunctionTimeoutSeconds`. |
+| `limits.appFunctionTimeoutSeconds` | App Lambda timeout; CloudFront waits one second longer on `/api/*`. Default 15, 5–29. |
+| `limits.fetcherFunctionTimeoutSeconds` | Link-checker Lambda timeout. Default 10, 2–29, and × 1,000 at least the smaller of `fetchTimeoutMs` × (`maxRedirectHops` + 1) and `checkBudgetMs`. |
+| `limits.responseMarginMs` | Time kept free after a check to save the link and answer. Default 2,000, 500–10,000. |
+| `limits.blocklistCacheSeconds` | How long the blocklist is cached in memory. Default 60, 0–300. |
+| `limits.requestDigestHourLocal` | Hour (in `timeZone`) of the daily join-request email to the admin. Default 9, 0–23. |
+| `limits.cleanupHourLocal` | Hour (in `timeZone`) of the daily cleanup and purge job. Default 3, 0–23. |
+| `limits.appReservedConcurrency` | `null` (default) or at least 1: reserved concurrency of the app Lambda; see `redirectReservedConcurrency`. |
+| `limits.fetcherReservedConcurrency` | `null` (default) or at least 1: reserved concurrency of the link-checker Lambda; see `redirectReservedConcurrency`. |
+
+The `limits` keys after `wafRateLimitPer5Min`, `mailSubdomain`, `invitesEnabled` and `emailsEnabled` belong to the members release; features still being built read them, so setting them now changes nothing yet.
 
 ### Install and check
 
@@ -102,7 +139,13 @@ The site at `admin.<domain>` is now the app at `app.<domain>`. Only names in the
 1. In `config/deploy.json`, rename `subdomains.admin` to `subdomains.app` if you set it (the old key is now rejected). If you never set `subdomains`, change nothing.
 2. Deploy this version: `pnpm run diff`, then `pnpm run deploy`. The edge stack adds a certificate for `app.<domain>` and keeps the `admin.<domain>` one; the `shortlinks-<slug>-admin` stack moves the distribution's alias, its two DNS records (replaced), the sign-in callback and sign-out URLs and the Lambda settings to `app.<domain>`. A replacement of the user pool, a distribution, a web ACL or a table: stop.
 3. Open `https://app.<domain>/`, sign in and sign out (you sign in again: sessions are per hostname). `admin.<domain>` stops working; there is no redirect. The Google client keeps its redirect URI `https://auth.<domain>/oauth2/idpresponse`.
-4. The next version removes the `admin.<domain>` certificate. Deploy it only after step 3 works.
+4. Deploy 2 (the commit that removes the old certificate): `pnpm run diff` shows `AdminCertificate` and its output removed from
+   `shortlinks-<slug>-edge` and the output `LegacyAdminCertificateArn` removed from `shortlinks-<slug>-admin`. Deploy, then list the zone read-only:
+   `aws route53 list-resource-record-sets --profile <profile> --hosted-zone-id <hostedZoneId> --query "ResourceRecordSets[?contains(Name, 'admin.<domain>.')]"`.
+   It must print `[]`. CloudFormation can leave the old certificate's DNS validation CNAME (`_<hash>.admin.<domain>.`);
+   delete any record listed with `aws route53 change-resource-record-sets --profile <profile> --hosted-zone-id <hostedZoneId> --change-batch file://<file>`,
+   where `<file>` holds `{"Changes":[{"Action":"DELETE","ResourceRecordSet":<the record exactly as listed>}]}`.
+   Deployers who never deployed R1 deploy the R1 commit first; skipping it would replace a certificate in use.
 
 If you set `subdomains.admin` to a value other than `admin`, this version pins the old certificate to `admin.<domain>`, so the edge diff shows `AdminCertificate` replaced while the distribution still uses it. Do not deploy it; open an issue.
 
@@ -151,9 +194,9 @@ The hostnames below use the default subdomains; with `subdomains` set, use yours
 
 1. Google client, before the first deploy: Google Cloud console > APIs & Services > OAuth consent screen (External; scopes `openid`, `email`, `profile`; add yourself as a test user while the app is in *Testing*) > Clients > Create client > *Web application*. Authorized JavaScript origin `https://auth.<domain>`; authorized redirect URI `https://auth.<domain>/oauth2/idpresponse`.
 2. Store the client ID and secret in Secrets Manager, never in the shell history: write `{"clientId":"…","clientSecret":"…"}` to a file only you can read (`umask 077`), then run `aws secretsmanager create-secret --profile <profile> --region <region> --name shortlinks-<slug>/google-oauth --secret-string file://<file>` and delete the file. The deploy fails at the Google provider if this secret is missing.
-3. Deploy (`pnpm run deploy`), without `adminGoogleSub`. The `auth.<domain>` certificate can take up to an hour to work after the first deploy.
+3. Deploy (`pnpm run deploy`). `adminGoogleSub` is required: if you do not know your Google account ID yet, set any digits (for example `"0"`) for this first deploy. The `auth.<domain>` certificate can take up to an hour to work after the first deploy.
 4. CloudFront console > the `app.<domain>` distribution > subscribe it to the **Free** plan. Leave the hosted zone attached to the redirect distribution's plan. The `shortlinks-<slug>-admin` stack uses only AWS-managed cache, origin request and response headers policies and its own web ACL `shortlinks-<slug>-admin-acl` (300 requests per IP per 5 minutes); keep it that way, and never rename that web ACL.
-5. If you already know your Google account ID, set `adminGoogleSub` before the first deploy and skip the second: get it from Google's OAuth Playground (`https://developers.google.com/oauthplayground`, authorize `openid` and `userinfo.email`, exchange the code, then GET `https://openidconnect.googleapis.com/v1/userinfo`; the `sub` value is the ID, the same in every app). Otherwise the first deploy is two deploys. Open `https://app.<domain>/` and sign in with Google as `adminEmail`: the page says "Not approved yet" and shows your Google account ID. Add it to `config/deploy.json` as `"adminGoogleSub": "<id>"`, run `pnpm run deploy` again, reload. Only that Google account, with a verified email equal to `adminEmail`, gets in; any other account sees "Not approved yet" (without an ID) and can do nothing. `pnpm run link:put` keeps working; its links show as created by `seed-script`.
+5. If you already know your Google account ID, set `adminGoogleSub` before the first deploy and skip the second: get it from Google's OAuth Playground (`https://developers.google.com/oauthplayground`, authorize `openid` and `userinfo.email`, exchange the code, then GET `https://openidconnect.googleapis.com/v1/userinfo`; the `sub` value is the ID, the same in every app). With placeholder digits the first deploy is two deploys. Open `https://app.<domain>/` and sign in with Google as `adminEmail`: the page says "Not approved yet" and shows your Google account ID. Add it to `config/deploy.json` as `"adminGoogleSub": "<id>"`, run `pnpm run deploy` again, reload. Only that Google account, with a verified email equal to `adminEmail`, gets in; any other account sees "Not approved yet" (without an ID) and can do nothing. `pnpm run link:put` keeps working; its links show as created by `seed-script`.
 6. Sessions: cookies only (no tokens in page script); a sign-in lasts up to 7 days; signing out revokes it. Edits reach visitors within 60 seconds. The list loads 100 links at a time ("Load more") in storage order, not by date (no index until other users arrive).
 7. Changing the Google client secret: update the secret value, then copy it into Cognito. `update-identity-provider` replaces the whole provider-details map, and the saved map contains the client secret, so keep it in a private temporary folder. CloudFormation does not re-read an unchanged secret reference.
 
@@ -200,7 +243,7 @@ In time zones with daylight saving, a run time that does not exist on the spring
 
 What counts: requests that got a `302`. A `GET` from a browser is a click. A `HEAD` request, or a user agent that looks like a bot, link preview or HTTP library (search engines, LinkedIn, Slack, WhatsApp, X, Facebook, Telegram, Discord, Skype, Apple, curl, wget, python-requests, headless browsers), is counted separately as bots/previews. Each request is counted once (by CloudFront request id), on the day of its timestamp in your time zone. Countries, referrers and devices break down clicks only.
 
-Totals item: `pk = LINK#<code>`, `sk = DAY#<YYYY-MM-DD>`, with `clicks`, `bots`, `countries`, `referrers` (referrer domain, `-` for none) and `devices` (`mobile`, `tablet`, `desktop`, `other`); each map keeps the top 20 and adds the rest into `other`. Every run recounts its days from the raw logs and overwrites their items, so a failed short run is fixed by the next run; a failed 02:15 run needs the manual recount below. Records that arrive more than about 6 hours after a day ends are not counted.
+Totals item: `pk = LINK#<code>`, `sk = DAY#<YYYY-MM-DD>`, with `clicks`, `bots`, `countries`, `referrers` (referrer domain, `-` for none) and `devices` (`mobile`, `tablet`, `desktop`, `other`); each map keeps the top 20 and adds the rest into `other`. Every run recounts its days from the raw logs and overwrites their items, so a failed short run is fixed by the next run; a failed 02:15 run needs the manual recount below. Records that arrive more than about 6 hours after a day ends are not counted. Totals are written only for links that exist and are neither removed nor deleted; each written day also moves the link's `lastClickedOn` (in the link table) forward to that day when it had clicks.
 
 Recount one day by hand (dates up to today; logs are kept 13 months). Start a recount only when no other stats run is in progress (`aws stepfunctions list-executions --status-filter RUNNING ...`): an older run finishing later can overwrite newer totals. After a failed-run email from the 02:15 run, recount both of its days (yesterday and the day before) this way:
 

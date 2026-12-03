@@ -29,10 +29,22 @@ describe('loadConfig', () => {
     expect(() => loadConfig('config/deploy.example.json')).not.toThrow()
   })
 
-  it('defaults subdomains and leaves adminGoogleSub unset', () => {
+  it('defaults subdomains', () => {
     const config = loadConfig(fixturePath)
     expect(config.subdomains).toEqual({ app: 'app', auth: 'auth' })
-    expect(config.adminGoogleSub).toBeUndefined()
+    expect(config.adminGoogleSub).toBe('1234567890')
+  })
+
+  it('defaults the mail subdomain and rollout switches', () => {
+    const config = load({})
+    expect(config.invitesEnabled).toBe(false)
+    expect(config.emailsEnabled).toBe(false)
+    expect(config.mailSubdomain).toBe('mail')
+  })
+
+  it('rejects a www or uppercase mailSubdomain', () => {
+    expect(() => load({ mailSubdomain: 'www' })).toThrow('mailSubdomain: must not be www')
+    expect(() => load({ mailSubdomain: 'Mail' })).toThrow('mailSubdomain')
   })
 
   it('fills a missing subdomain with its default', () => {
@@ -42,9 +54,13 @@ describe('loadConfig', () => {
     })
   })
 
-  it('treats a null adminGoogleSub as unset', () => {
-    expect(load({ adminGoogleSub: null }).adminGoogleSub).toBeUndefined()
-    expect(loadConfig('config/deploy.example.json').adminGoogleSub).toBeUndefined()
+  it('requires adminGoogleSub', () => {
+    expect(() => load({ adminGoogleSub: null })).toThrow('adminGoogleSub')
+    const path = join(dir, `case-${counter++}.json`)
+    const { adminGoogleSub: _omit, ...rest } = fixture
+    void _omit
+    writeFileSync(path, JSON.stringify(rest))
+    expect(() => loadConfig(path)).toThrow('adminGoogleSub')
   })
 
   it('sends alerts to adminEmail unless alertEmail is set', () => {
@@ -130,7 +146,136 @@ describe('loadConfig', () => {
       redirectReservedConcurrency: null,
       monthlyBudgetUsd: 30,
       wafRateLimitPer5Min: 2000,
+      openInvitesPerMember: 5,
+      inviteExpiryDays: 3,
+      inviteMemoryDays: 90,
+      inviteEmailsPerDay: 500,
+      pendingRequestDays: 14,
+      rejectionCooldownDays: 30,
+      requestReasonMaxChars: 500,
+      strangerCleanupDays: 7,
+      deletedLinkRecoveryDays: 7,
+      deletedAccountRecoveryDays: 7,
+      editCooldownHours: 24,
+      recheckIntervalDays: 7,
+      recheckLookbackDays: 7,
+      recheckBatchSize: 50,
+      recheckConcurrency: 2,
+      recheckMaxLinksPerNight: 500,
+      maxRedirectHops: 5,
+      fetchTimeoutMs: 2000,
+      webRiskTimeoutMs: 2000,
+      checkBudgetMs: 8000,
+      appFunctionTimeoutSeconds: 15,
+      fetcherFunctionTimeoutSeconds: 10,
+      responseMarginMs: 2000,
+      blocklistCacheSeconds: 60,
+      requestDigestHourLocal: 9,
+      cleanupHourLocal: 3,
+      linkChecksPerDay: 3000,
+      recheckChecksPerDay: 1000,
+      linkChecksPerMemberPerDay: 150,
+      checkLockSeconds: 30,
+      appReservedConcurrency: null,
+      fetcherReservedConcurrency: null,
     })
+  })
+
+  it.each<[string, number, number]>([
+    ['openInvitesPerMember', 0, 50],
+    ['inviteExpiryDays', 1, 30],
+    ['inviteMemoryDays', 0, 365],
+    ['inviteEmailsPerDay', 0, 10000],
+    ['pendingRequestDays', 1, 90],
+    ['rejectionCooldownDays', 0, 365],
+    ['requestReasonMaxChars', 50, 2000],
+    ['strangerCleanupDays', 1, 30],
+    ['deletedLinkRecoveryDays', 1, 30],
+    ['deletedAccountRecoveryDays', 1, 30],
+    ['editCooldownHours', 0, 168],
+    ['recheckIntervalDays', 1, 90],
+    ['recheckLookbackDays', 1, 90],
+    ['recheckBatchSize', 1, 500],
+    ['recheckConcurrency', 1, 10],
+    ['recheckMaxLinksPerNight', 1, 10000],
+    ['maxRedirectHops', 0, 10],
+    ['fetchTimeoutMs', 200, 5000],
+    ['webRiskTimeoutMs', 200, 5000],
+    ['checkBudgetMs', 2000, 20000],
+    ['appFunctionTimeoutSeconds', 5, 29],
+    ['fetcherFunctionTimeoutSeconds', 2, 29],
+    ['responseMarginMs', 500, 10000],
+    ['blocklistCacheSeconds', 0, 300],
+    ['requestDigestHourLocal', 0, 23],
+    ['cleanupHourLocal', 0, 23],
+  ])('bounds limits.%s to %i..%i', (key, min, max) => {
+    expect(() => load(withLimits({ [key]: min - 1 }))).toThrow(`limits.${key}`)
+    expect(() => load(withLimits({ [key]: max + 1 }))).toThrow(`limits.${key}`)
+  })
+
+  it('rejects a fractional maxRedirectHops', () => {
+    expect(() => load(withLimits({ maxRedirectHops: 1.5 }))).toThrow('limits.maxRedirectHops')
+  })
+
+  it.each<[Record<string, unknown>, string]>([
+    [
+      { checkBudgetMs: 12000 },
+      'limits.checkBudgetMs: checkBudgetMs + webRiskTimeoutMs + responseMarginMs must be at most appFunctionTimeoutSeconds * 1000',
+    ],
+    [
+      { fetchTimeoutMs: 5000, checkBudgetMs: 4000 },
+      'limits.fetchTimeoutMs: fetchTimeoutMs must be at most checkBudgetMs',
+    ],
+    [
+      { fetcherFunctionTimeoutSeconds: 7 },
+      'limits.fetcherFunctionTimeoutSeconds: fetcherFunctionTimeoutSeconds * 1000 must be at least the smaller of fetchTimeoutMs * (maxRedirectHops + 1) and checkBudgetMs',
+    ],
+    [
+      { linkChecksPerDay: 3226 },
+      'limits.linkChecksPerDay: linkChecksPerDay * 31 must be at most 100000 (the Web Risk free tier)',
+    ],
+    [
+      { linkChecksPerDay: 5, recheckChecksPerDay: 0 },
+      'limits.linkChecksPerDay: linkChecksPerDay must be at least maxRedirectHops + 1',
+    ],
+    [
+      { recheckChecksPerDay: 3000 },
+      'limits.recheckChecksPerDay: recheckChecksPerDay must be less than linkChecksPerDay',
+    ],
+    [
+      { linkChecksPerDay: 10, recheckChecksPerDay: 5 },
+      'limits.recheckChecksPerDay: linkChecksPerDay - recheckChecksPerDay must be at least maxRedirectHops + 1 (one member check)',
+    ],
+    [{ checkBudgetMs: 1999 }, 'limits.checkBudgetMs'],
+    [
+      { linkChecksPerMemberPerDay: 5 },
+      'limits.linkChecksPerMemberPerDay: linkChecksPerMemberPerDay must be at least maxRedirectHops + 1',
+    ],
+    [
+      { checkLockSeconds: 14 },
+      'limits.checkLockSeconds: checkLockSeconds must be at least appFunctionTimeoutSeconds',
+    ],
+    [
+      { appReservedConcurrency: 500, fetcherReservedConcurrency: 401 },
+      'limits: reserved concurrency (app + fetcher + redirect) must add up to at most 900 so AWS keeps 100 unreserved',
+    ],
+  ])('rejects cross-limit %j', (limits, message) => {
+    expect(() => load(withLimits(limits))).toThrow(message)
+  })
+
+  it.each<Record<string, unknown>>([
+    { linkChecksPerDay: 3225 },
+    { linkChecksPerDay: 11, recheckChecksPerDay: 5 },
+    { checkBudgetMs: 2000 },
+    { checkBudgetMs: 12000, appFunctionTimeoutSeconds: 16, fetcherFunctionTimeoutSeconds: 12 },
+    { fetcherFunctionTimeoutSeconds: 2, maxRedirectHops: 0 },
+    {
+      appReservedConcurrency: 500,
+      fetcherReservedConcurrency: 300,
+      redirectReservedConcurrency: 100,
+    },
+  ])('loads limits %j', (limits) => {
+    expect(() => load(withLimits(limits))).not.toThrow()
   })
 
   it('names the field path for a bad account id', () => {

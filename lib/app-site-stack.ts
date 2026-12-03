@@ -18,7 +18,6 @@ import { SiteBucket } from './site-bucket.js'
 export interface AppSiteStackProps extends cdk.StackProps {
   config: DeployConfig
   appCertificate: acm.ICertificate
-  legacyCertificate: acm.ICertificate
   authCertificate: acm.ICertificate
   webAclArn: string
 }
@@ -31,7 +30,7 @@ export class AppSiteStack extends cdk.Stack {
 
   constructor(scope: Construct, id: string, props: AppSiteStackProps) {
     super(scope, id, { ...props, crossRegionReferences: true })
-    const { config, appCertificate, legacyCertificate, authCertificate, webAclArn } = props
+    const { config, appCertificate, authCertificate, webAclArn } = props
     const names = siteNames(config.domain)
     const hosts = siteHosts(config.domain, config.subdomains)
 
@@ -63,7 +62,9 @@ export class AppSiteStack extends cdk.Stack {
       },
       additionalBehaviors: {
         '/api/*': {
-          origin: origins.FunctionUrlOrigin.withOriginAccessControl(this.api.url),
+          origin: origins.FunctionUrlOrigin.withOriginAccessControl(this.api.url, {
+            readTimeout: cdk.Duration.seconds(config.limits.appFunctionTimeoutSeconds + 1),
+          }),
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
           allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
           compress: true,
@@ -95,9 +96,5 @@ export class AppSiteStack extends cdk.Stack {
     const target = route53.RecordTarget.fromAlias(new targets.CloudFrontTarget(this.distribution))
     new route53.ARecord(this, 'AdminRecord', { zone, recordName: hosts.app, target })
     new route53.AaaaRecord(this, 'AdminRecordIpv6', { zone, recordName: hosts.app, target })
-
-    new cdk.CfnOutput(this, 'LegacyAdminCertificateArn', {
-      value: legacyCertificate.certificateArn,
-    })
   }
 }

@@ -133,9 +133,8 @@ describe('isAdmin', () => {
     expect(isAdmin(claims, admin)).toBe(true)
   })
 
-  it.each<[string, IdClaims, typeof admin | { email: string; googleSub: undefined }]>([
+  it.each<[string, IdClaims, typeof admin]>([
     ['sub differs', { ...claims, googleSub: '999' }, admin],
-    ['sub unset', claims, { email: admin.email, googleSub: undefined }],
     ['identities missing', { ...claims, googleSub: null }, admin],
     ['email unverified', { ...claims, emailVerified: false }, admin],
     ['other email', { ...claims, email: 'other@example.com' }, admin],

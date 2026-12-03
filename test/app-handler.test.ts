@@ -161,20 +161,6 @@ describe('not approved', () => {
     expect(body(me)).toEqual({ error: 'not_approved', email: 'OPS@example.com', googleSub: '999' })
   })
 
-  it('unset admin googleSub approves nobody and shows the sub to the admin', async () => {
-    const { deps, handle } = setup(ADMIN_CLAIMS, { email: 'ops@example.com', googleSub: undefined })
-    const links = await handle(event('GET', '/api/links', { cookie: GOOD }))
-    expect(links.statusCode).toBe(403)
-    expect(deps.api).not.toHaveBeenCalled()
-    const me = await handle(event('GET', '/api/me', { cookie: GOOD }))
-    expect(me.statusCode).toBe(403)
-    expect(body(me)).toEqual({
-      error: 'not_approved',
-      email: 'OPS@example.com',
-      googleSub: '1234567890',
-    })
-  })
-
   it('admin email without a Google identity gets no googleSub', async () => {
     const { handle } = setup({ ...ADMIN_CLAIMS, googleSub: null })
     const me = await handle(event('GET', '/api/me', { cookie: GOOD }))

@@ -4,9 +4,12 @@ import { DynamoDBDocumentClient, GetCommand } from '@aws-sdk/lib-dynamodb'
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda'
 import { codeFromPath } from '../../src/shared/link-code.js'
 import { linkKey, type LinkItem } from '../../src/shared/link-item.js'
+import { linkOutcome, type OwnerState } from '../../src/shared/link-state.js'
+import { memberKey } from '../../src/shared/table-keys.js'
 import { TtlCache } from './cache.js'
 
 export type GetLink = (code: string) => Promise<LinkItem | undefined>
+export type GetOwner = (ownerId: string) => Promise<OwnerState>
 export type PageName =
   | 'index.html'
   | '404.html'
@@ -18,9 +21,19 @@ export type GetPage = (name: PageName) => Promise<string>
 
 type Result = APIGatewayProxyStructuredResultV2
 
+export interface RedirectDeps {
+  getLink: GetLink
+  getOwner: GetOwner
+  getPage: GetPage
+  linkCache?: TtlCache<LinkItem | null>
+  ownerCache?: TtlCache<OwnerState>
+}
+
 const LINK_TTL_SECONDS = 60
 const PAGE_TTL_MS = 300_000
 const MAX_LINK_CACHE_ENTRIES = 5000
+const OWNER_TTL_SECONDS = 60
+const MAX_OWNER_CACHE_ENTRIES = 5000
 const MAX_PAGE_CACHE_ENTRIES = 10
 const SDK_CLIENT_OPTIONS = { maxAttempts: 2, requestHandler: { requestTimeout: 1000 } }
 const ROBOTS_TXT =
@@ -45,12 +58,15 @@ function edgeCache(seconds: number): string {
   return `s-maxage=${seconds}, max-age=0, stale-if-error=0`
 }
 
-function isHttpUrl(value: string): boolean {
-  try {
-    const { protocol } = new URL(value)
-    return protocol === 'http:' || protocol === 'https:'
-  } catch {
-    return false
+function secondsLeft(remainingMs: number): number {
+  return Math.max(1, Math.ceil(remainingMs / 1000))
+}
+
+function unavailable(): Result {
+  return {
+    statusCode: 503,
+    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+    body: 'Temporarily unavailable',
   }
 }
 
@@ -78,25 +94,40 @@ async function htmlPage(
 
 async function linkResponse(
   link: LinkItem | null,
+  owner: OwnerState,
   getPage: GetPage,
   cacheControl: string,
 ): Promise<Result> {
-  if (!link) return htmlPage(getPage, 404, '404.html', cacheControl)
-  if (link.status === 'disabled') return htmlPage(getPage, 410, 'link-disabled.html', cacheControl)
-  if (link.status === 'active' && link.destination && isHttpUrl(link.destination)) {
-    return {
-      statusCode: 302,
-      headers: { location: link.destination, 'cache-control': cacheControl },
-    }
+  const outcome = linkOutcome(link, owner)
+  switch (outcome.kind) {
+    case 'not_found':
+      return htmlPage(getPage, 404, '404.html', cacheControl)
+    case 'disabled':
+      return htmlPage(getPage, 410, 'link-disabled.html', cacheControl)
+    case 'removed':
+      return htmlPage(getPage, 410, 'link-removed.html', cacheControl)
+    case 'redirect':
+      return {
+        statusCode: 302,
+        headers: { location: outcome.location, 'cache-control': cacheControl },
+      }
   }
-  return htmlPage(getPage, 410, 'link-removed.html', cacheControl)
+}
+
+export function ownerState(item: Record<string, unknown> | undefined): OwnerState {
+  const status = item?.status
+  return status === 'active' || status === 'blocked' || status === 'deleted' ? status : 'unknown'
 }
 
 export function createHandler(
-  getLink: GetLink,
-  getPage: GetPage,
-  cache: TtlCache<LinkItem | null> = new TtlCache(LINK_TTL_SECONDS * 1000, MAX_LINK_CACHE_ENTRIES),
+  deps: RedirectDeps,
 ): (event: APIGatewayProxyEventV2) => Promise<Result> {
+  const { getLink, getOwner, getPage } = deps
+  const linkCache =
+    deps.linkCache ?? new TtlCache<LinkItem | null>(LINK_TTL_SECONDS * 1000, MAX_LINK_CACHE_ENTRIES)
+  const ownerCache =
+    deps.ownerCache ?? new TtlCache<OwnerState>(OWNER_TTL_SECONDS * 1000, MAX_OWNER_CACHE_ENTRIES)
+
   return async (event) => {
     const method = event.requestContext.http.method
     if (method !== 'GET' && method !== 'HEAD') {
@@ -120,35 +151,74 @@ export function createHandler(
     const code = codeFromPath(path)
     if (code === null) return htmlPage(getPage, 404, '404.html', edgeCache(LINK_TTL_SECONDS))
 
-    const cached = cache.get(code)
-    if (cached) {
-      const secondsLeft = Math.max(1, Math.ceil(cached.remainingMs / 1000))
-      return linkResponse(cached.value, getPage, edgeCache(secondsLeft))
+    let link: LinkItem | null
+    let seconds: number
+    const cachedLink = linkCache.get(code)
+    if (cachedLink) {
+      link = cachedLink.value
+      seconds = secondsLeft(cachedLink.remainingMs)
+    } else {
+      try {
+        link = (await getLink(code)) ?? null
+      } catch (error) {
+        console.error('Link lookup failed', { code, error })
+        return unavailable()
+      }
+      linkCache.set(code, link)
+      seconds = LINK_TTL_SECONDS
     }
 
-    let link: LinkItem | null
-    try {
-      link = (await getLink(code)) ?? null
-    } catch (error) {
-      console.error('Link lookup failed', { code, error })
-      return {
-        statusCode: 503,
-        headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
-        body: 'Temporarily unavailable',
+    let owner: OwnerState = 'unknown'
+    if (link && link.status !== 'removed' && typeof link.ownerId === 'string') {
+      const ownerId = link.ownerId
+      const cachedOwner = ownerCache.get(ownerId)
+      if (cachedOwner) {
+        owner = cachedOwner.value
+        seconds = Math.min(seconds, secondsLeft(cachedOwner.remainingMs))
+      } else {
+        try {
+          owner = await getOwner(ownerId)
+        } catch (error) {
+          console.error('Owner lookup failed', { code, error })
+          return unavailable()
+        }
+        ownerCache.set(ownerId, owner)
+        seconds = Math.min(seconds, OWNER_TTL_SECONDS)
       }
     }
-    cache.set(code, link)
-    return linkResponse(link, getPage, edgeCache(LINK_TTL_SECONDS))
+
+    return linkResponse(link, owner, getPage, edgeCache(seconds))
   }
 }
 
+let documentClient: DynamoDBDocumentClient | undefined
+
+function dynamoClient(): DynamoDBDocumentClient {
+  documentClient ??= DynamoDBDocumentClient.from(new DynamoDBClient(SDK_CLIENT_OPTIONS))
+  return documentClient
+}
+
 export function dynamoGetLink(tableName: string): GetLink {
-  const client = DynamoDBDocumentClient.from(new DynamoDBClient(SDK_CLIENT_OPTIONS))
   return async (code) => {
-    const result = await client.send(
+    const result = await dynamoClient().send(
       new GetCommand({ TableName: tableName, Key: linkKey(code), ConsistentRead: true }),
     )
     return asLinkItem(result.Item)
+  }
+}
+
+export function dynamoGetOwner(tableName: string): GetOwner {
+  return async (ownerId) => {
+    const result = await dynamoClient().send(
+      new GetCommand({
+        TableName: tableName,
+        Key: memberKey(ownerId),
+        ConsistentRead: true,
+        ProjectionExpression: '#s',
+        ExpressionAttributeNames: { '#s': 'status' },
+      }),
+    )
+    return ownerState(result.Item)
   }
 }
 
@@ -191,9 +261,13 @@ function requireEnv(name: string): string {
 let liveHandler: ((event: APIGatewayProxyEventV2) => Promise<Result>) | undefined
 
 export const handler = (event: APIGatewayProxyEventV2): Promise<Result> => {
-  liveHandler ??= createHandler(
-    dynamoGetLink(requireEnv('TABLE_NAME')),
-    s3GetPage(requireEnv('SITE_BUCKET')),
-  )
+  if (!liveHandler) {
+    const table = requireEnv('TABLE_NAME')
+    liveHandler = createHandler({
+      getLink: dynamoGetLink(table),
+      getOwner: dynamoGetOwner(table),
+      getPage: s3GetPage(requireEnv('SITE_BUCKET')),
+    })
+  }
   return liveHandler(event)
 }

@@ -13,19 +13,22 @@ const template = Template.fromStack(stack)
 
 describe('EdgeStack', () => {
   it('creates the DNS-validated certificates', () => {
-    template.resourceCountIs('AWS::CertificateManager::Certificate', 4)
-    for (const DomainName of [
-      'example.com',
-      'admin.example.com',
-      'app.example.com',
-      'auth.example.com',
-    ]) {
+    template.resourceCountIs('AWS::CertificateManager::Certificate', 3)
+    for (const DomainName of ['example.com', 'app.example.com', 'auth.example.com']) {
       template.hasResourceProperties('AWS::CertificateManager::Certificate', {
         DomainName,
         ValidationMethod: 'DNS',
         DomainValidationOptions: [{ HostedZoneId: 'ZEXAMPLE0000000000000' }],
       })
     }
+    template.resourceCountIs('AWS::CertificateManager::Certificate', 3)
+    const certs = template.findResources('AWS::CertificateManager::Certificate') as Record<
+      string,
+      { Properties: { DomainName: string } }
+    >
+    expect(Object.values(certs).map((c) => c.Properties.DomainName)).not.toContain(
+      'admin.example.com',
+    )
   })
 
   it('creates one CloudFront web ACL with a per-IP rate limit', () => {
@@ -82,7 +85,8 @@ describe('EdgeStack', () => {
 
   it('keeps certificate logical ids stable', () => {
     const certs = Object.keys(template.findResources('AWS::CertificateManager::Certificate'))
-    for (const prefix of ['Certificate', 'AdminCertificate', 'AppCertificate', 'AuthCertificate']) {
+    expect(certs.filter((id) => id.startsWith('AdminCertificate'))).toHaveLength(0)
+    for (const prefix of ['Certificate', 'AppCertificate', 'AuthCertificate']) {
       expect(
         certs.filter(
           (id) =>
@@ -92,7 +96,7 @@ describe('EdgeStack', () => {
     }
   })
 
-  it('pins AdminCertificate to admin.<domain> whatever the app subdomain', () => {
+  it('pins certificate domains whatever the app subdomain', () => {
     const custom = new EdgeStack(testApp(), 'Edge', {
       config: { ...config, subdomains: { app: 'manage', auth: 'auth' } },
       env: { account: '111111111111', region: 'us-east-1' },
@@ -108,7 +112,6 @@ describe('EdgeStack', () => {
     )
     expect(domains).toEqual({
       Certificate: 'example.com',
-      AdminCertificate: 'admin.example.com',
       AppCertificate: 'manage.example.com',
       AuthCertificate: 'auth.example.com',
     })

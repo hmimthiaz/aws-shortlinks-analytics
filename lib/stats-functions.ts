@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import * as cdk from 'aws-cdk-lib'
+import type * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
 import * as iam from 'aws-cdk-lib/aws-iam'
 import * as lambda from 'aws-cdk-lib/aws-lambda'
 import * as lambdaNode from 'aws-cdk-lib/aws-lambda-nodejs'
@@ -12,6 +13,7 @@ import { RESULTS_PREFIX, type StatsStore } from './stats-store.js'
 export interface StatsFunctionsProps {
   config: DeployConfig
   store: StatsStore
+  linkTable: dynamodb.ITable
 }
 
 interface FunctionSpec {
@@ -29,7 +31,7 @@ export class StatsFunctions extends Construct {
 
   constructor(scope: Construct, id: string, props: StatsFunctionsProps) {
     super(scope, id)
-    const { config, store } = props
+    const { config, store, linkTable } = props
     const names = siteNames(config.domain)
 
     this.plan = this.createFunction({
@@ -51,10 +53,14 @@ export class StatsFunctions extends Construct {
       entry: 'write-totals.ts',
       memorySize: 512,
       timeout: cdk.Duration.minutes(5),
-      environment: { TABLE_NAME: store.statsTable.tableName },
+      environment: {
+        TABLE_NAME: store.statsTable.tableName,
+        LINK_TABLE_NAME: linkTable.tableName,
+      },
     })
 
-    store.statsTable.grant(this.writeTotals, 'dynamodb:BatchWriteItem')
+    store.statsTable.grant(this.writeTotals, 'dynamodb:PutItem')
+    linkTable.grant(this.writeTotals, 'dynamodb:ConditionCheckItem', 'dynamodb:UpdateItem')
     this.writeTotals.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ['athena:GetQueryResults'],

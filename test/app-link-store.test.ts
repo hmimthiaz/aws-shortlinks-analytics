@@ -35,7 +35,7 @@ describe('create', () => {
     const result = await store.create({
       code: 'my-link',
       destination: 'https://x.test/',
-      ownerId: 'sub-1',
+      ownerId: '1234567890',
       now: NOW,
     })
     expect(send).toHaveBeenCalledTimes(1)
@@ -49,8 +49,10 @@ describe('create', () => {
         code: 'my-link',
         destination: 'https://x.test/',
         status: 'active',
-        ownerId: 'sub-1',
+        ownerId: '1234567890',
         createdAt: NOW,
+        gsi1pk: 'OWNER#1234567890',
+        gsi1sk: '2026-12-02T10:00:00.000Z#my-link',
       },
       ConditionExpression: 'attribute_not_exists(pk)',
     })
@@ -60,7 +62,7 @@ describe('create', () => {
         code: 'my-link',
         destination: 'https://x.test/',
         status: 'active',
-        ownerId: 'sub-1',
+        ownerId: '1234567890',
         createdAt: NOW,
       },
     })
@@ -240,59 +242,187 @@ describe('cursor', () => {
 })
 
 describe('update', () => {
-  it('disables with a reason', async () => {
+  const OWNERS = ['g1', 's1', 'seed-script']
+  const ALL_ABSENT =
+    'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(ownerDisabled) AND ' +
+    'attribute_not_exists(adminDisabled) AND attribute_not_exists(safetyDisabled) AND ' +
+    'attribute_not_exists(deletedAt) AND attribute_not_exists(purging)'
+  const hold = { source: 'webrisk', threats: ['MALWARE'], at: NOW, notice: 'n' }
+
+  function flagUpdate(stored: Record<string, unknown> | undefined) {
+    const { send, store } = setup()
+    send
+      .mockResolvedValueOnce(stored ? { Item: stored } : {})
+      .mockResolvedValueOnce({ Attributes: item('abc') })
+    return { send, store, input: () => send.mock.calls[1]![0].input as Record<string, unknown> }
+  }
+
+  it('changes only the destination without a read', async () => {
     const { send, store } = setup()
     send.mockResolvedValue({ Attributes: item('abc') })
-    await store.update('abc', { status: 'disabled' }, NOW)
+    await store.update('abc', { destination: 'https://x.test/' }, OWNERS, NOW)
+    expect(send).toHaveBeenCalledTimes(1)
     const command = send.mock.calls[0]![0]
     expect(command).toBeInstanceOf(UpdateCommand)
     expect(command.input).toEqual({
       TableName: 'links',
       Key: linkKey('abc'),
-      UpdateExpression: 'SET updatedAt = :now, #s = :status, disabledReason = :reason',
+      UpdateExpression: 'SET updatedAt = :now, destination = :destination',
       ConditionExpression: 'attribute_exists(pk) AND #s <> :removed',
       ExpressionAttributeNames: { '#s': 'status' },
       ExpressionAttributeValues: {
         ':now': NOW,
         ':removed': 'removed',
-        ':status': 'disabled',
-        ':reason': 'admin',
+        ':destination': 'https://x.test/',
       },
       ReturnValues: 'ALL_NEW',
     })
   })
 
-  it('re-activates and changes the destination', async () => {
-    const { send, store } = setup()
-    send.mockResolvedValue({ Attributes: item('abc') })
-    await store.update('abc', { status: 'active', destination: 'https://x.test/' }, NOW)
-    expect(send.mock.calls[0]![0].input).toMatchObject({
+  it('owner disables an own active legacy link', async () => {
+    const { send, store, input } = flagUpdate({ ...item('abc'), ownerId: 'g1' })
+    await store.update('abc', { disabled: true }, OWNERS, NOW)
+    expect(send.mock.calls[0]![0]).toBeInstanceOf(GetCommand)
+    expect(send.mock.calls[1]![0]).toBeInstanceOf(UpdateCommand)
+    expect(input()).toEqual({
+      TableName: 'links',
+      Key: linkKey('abc'),
       UpdateExpression:
-        'SET updatedAt = :now, destination = :destination, #s = :status REMOVE disabledReason',
+        'SET updatedAt = :now, #s = :status, ownerDisabled = :true REMOVE disabledReason',
+      ConditionExpression: `${ALL_ABSENT} AND ownerId = :owner`,
+      ExpressionAttributeNames: { '#s': 'status' },
+      ExpressionAttributeValues: {
+        ':now': NOW,
+        ':removed': 'removed',
+        ':status': 'disabled',
+        ':true': true,
+        ':owner': 'g1',
+      },
+      ReturnValues: 'ALL_NEW',
+    })
+  })
+
+  it('enables a legacy disabled seed-script link', async () => {
+    const { store, input } = flagUpdate({
+      ...item('abc'),
+      status: 'disabled',
+      ownerId: 'seed-script',
+      disabledReason: 'admin',
+    })
+    await store.update('abc', { disabled: false }, OWNERS, NOW)
+    expect(input()).toMatchObject({
+      UpdateExpression: 'SET updatedAt = :now, #s = :status REMOVE disabledReason',
+      ConditionExpression: `${ALL_ABSENT} AND ownerId = :owner`,
       ExpressionAttributeValues: {
         ':now': NOW,
         ':removed': 'removed',
         ':status': 'active',
-        ':destination': 'https://x.test/',
+        ':owner': 'seed-script',
       },
+    })
+    expect(input().ExpressionAttributeValues).not.toHaveProperty(':true')
+  })
+
+  it('owner enables an own owner-disabled link', async () => {
+    const { store, input } = flagUpdate({
+      ...item('abc'),
+      status: 'disabled',
+      ownerId: 'g1',
+      ownerDisabled: true,
+    })
+    await store.update('abc', { disabled: false }, OWNERS, NOW)
+    expect(input()).toMatchObject({
+      UpdateExpression: 'SET updatedAt = :now, #s = :status REMOVE disabledReason, ownerDisabled',
+      ConditionExpression:
+        'attribute_exists(pk) AND #s <> :removed AND attribute_exists(ownerDisabled) AND ' +
+        'attribute_not_exists(adminDisabled) AND attribute_not_exists(safetyDisabled) AND ' +
+        'attribute_not_exists(deletedAt) AND attribute_not_exists(purging) AND ownerId = :owner',
+      ExpressionAttributeValues: { ':status': 'active' },
     })
   })
 
-  it('reports not_found', async () => {
+  it('admin disables another owner link', async () => {
+    const { store, input } = flagUpdate({ ...item('abc'), ownerId: 'g9' })
+    await store.update('abc', { disabled: true }, OWNERS, NOW)
+    expect(input()).toMatchObject({
+      UpdateExpression:
+        'SET updatedAt = :now, #s = :status, adminDisabled = :true REMOVE disabledReason',
+      ExpressionAttributeValues: { ':status': 'disabled', ':true': true, ':owner': 'g9' },
+    })
+  })
+
+  it('admin enable keeps a safety hold', async () => {
+    const { store, input } = flagUpdate({
+      ...item('abc'),
+      status: 'disabled',
+      ownerId: 'g9',
+      adminDisabled: true,
+      safetyDisabled: hold,
+    })
+    await store.update('abc', { disabled: false }, OWNERS, NOW)
+    expect(input()).toMatchObject({
+      UpdateExpression: 'SET updatedAt = :now, #s = :status REMOVE disabledReason, adminDisabled',
+      ConditionExpression:
+        'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(ownerDisabled) AND ' +
+        'attribute_exists(adminDisabled) AND attribute_exists(safetyDisabled) AND ' +
+        'attribute_not_exists(deletedAt) AND attribute_not_exists(purging) AND ownerId = :owner',
+      ExpressionAttributeValues: { ':status': 'disabled' },
+    })
+    expect(input().ExpressionAttributeValues).not.toHaveProperty(':true')
+  })
+
+  it('guards a link without an owner', async () => {
+    const { store, input } = flagUpdate(item('abc'))
+    await store.update('abc', { disabled: true }, OWNERS, NOW)
+    expect(input()).toMatchObject({
+      UpdateExpression:
+        'SET updatedAt = :now, #s = :status, adminDisabled = :true REMOVE disabledReason',
+      ConditionExpression: `${ALL_ABSENT} AND attribute_not_exists(ownerId)`,
+    })
+    expect(input().ExpressionAttributeValues).not.toHaveProperty(':owner')
+  })
+
+  it('reports not_found without an update', async () => {
     const { send, store } = setup()
-    send.mockRejectedValueOnce(conflict()).mockResolvedValueOnce({})
-    expect(await store.update('abc', { status: 'active' }, NOW)).toEqual({
+    send.mockResolvedValueOnce({})
+    expect(await store.update('abc', { disabled: true }, OWNERS, NOW)).toEqual({
       ok: false,
       reason: 'not_found',
     })
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
-  it('reports link_removed', async () => {
+  it('reports link_removed without an update', async () => {
     const { send, store } = setup()
+    send.mockResolvedValueOnce({ Item: { ...item('abc'), status: 'removed' } })
+    expect(await store.update('abc', { disabled: true }, OWNERS, NOW)).toEqual({
+      ok: false,
+      reason: 'link_removed',
+    })
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('rethrows a conflict when the re-read link is active', async () => {
+    const { send, store } = setup()
+    const error = conflict()
+    send
+      .mockResolvedValueOnce({ Item: { ...item('abc'), ownerId: 'g1' } })
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce({ Item: { ...item('abc'), ownerId: 'g1' } })
+    await expect(store.update('abc', { disabled: true }, OWNERS, NOW)).rejects.toBe(error)
+  })
+
+  it('reports not_found and link_removed after a destination conflict', async () => {
+    const { send, store } = setup()
+    send.mockRejectedValueOnce(conflict()).mockResolvedValueOnce({})
+    expect(await store.update('abc', { destination: 'https://x.test/' }, OWNERS, NOW)).toEqual({
+      ok: false,
+      reason: 'not_found',
+    })
     send
       .mockRejectedValueOnce(conflict())
       .mockResolvedValueOnce({ Item: { ...item('abc'), status: 'removed' } })
-    expect(await store.update('abc', { status: 'active' }, NOW)).toEqual({
+    expect(await store.update('abc', { destination: 'https://x.test/' }, OWNERS, NOW)).toEqual({
       ok: false,
       reason: 'link_removed',
     })
@@ -316,7 +446,9 @@ describe('remove', () => {
       TableName: 'links',
       Key: linkKey('abc'),
       UpdateExpression:
-        'SET #s = :removed, updatedAt = :now REMOVE destination, ownerId, disabledReason',
+        'SET #s = :removed, updatedAt = :now REMOVE destination, ownerId, disabledReason, ' +
+        'ownerDisabled, adminDisabled, safetyDisabled, deletedAt, redirectChain, lastCheckedAt, ' +
+        'lastClickedOn, destinationEditedAt, gsi1pk, gsi1sk',
       ConditionExpression: 'attribute_exists(pk)',
       ExpressionAttributeNames: { '#s': 'status' },
       ExpressionAttributeValues: { ':removed': 'removed', ':now': NOW },

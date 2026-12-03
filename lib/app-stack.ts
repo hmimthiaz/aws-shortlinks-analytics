@@ -48,6 +48,7 @@ export class AppStack extends cdk.Stack {
       sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+      timeToLiveAttribute: 'ttl',
       removalPolicy: cdk.RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
     })
 
@@ -88,6 +89,7 @@ export class AppStack extends cdk.Stack {
     this.statsFunctions = new StatsFunctions(this, 'StatsFunctions', {
       config,
       store: this.statsStore,
+      linkTable: this.table,
     })
     this.stats = new StatsPipeline(this, 'Stats', {
       config,

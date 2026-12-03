@@ -40,7 +40,6 @@ export function buildApp(config: DeployConfig, app: cdk.App = new cdk.App()): Sh
     env: { account: config.expectedAccountId, region: config.region },
     config,
     appCertificate: edge.appCertificate,
-    legacyCertificate: edge.legacyCertificate,
     authCertificate: edge.authCertificate,
     webAclArn: edge.appWebAclArn,
   })

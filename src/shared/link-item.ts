@@ -1,6 +1,8 @@
+import type { LinkFlags } from './link-state.js'
+
 export type LinkStatus = 'active' | 'disabled' | 'removed'
 
-export interface LinkItem {
+export interface LinkItem extends LinkFlags {
   pk: string
   sk: 'LINK'
   code: string
@@ -10,6 +12,12 @@ export interface LinkItem {
   destination?: string
   ownerId?: string
   disabledReason?: string
+  redirectChain?: string[]
+  lastCheckedAt?: string
+  lastClickedOn?: string
+  destinationEditedAt?: string
+  gsi1pk?: string
+  gsi1sk?: string
 }
 
 export function linkKey(code: string): { pk: string; sk: 'LINK' } {

@@ -1,0 +1,98 @@
+export { linkKey } from './link-item.js'
+
+export const INDEX_NAME = 'gsi1'
+export const BLOCKLIST_PK = 'BLOCKLIST'
+
+export interface ItemKey {
+  pk: string
+  sk: string
+}
+export interface IndexKey {
+  gsi1pk: string
+  gsi1sk: string
+}
+export type MemberStatus = 'active' | 'blocked' | 'deleted'
+export type RequestState = 'pending' | 'rejected'
+
+export function linkIndexKey(ownerId: string, createdAt: string, code: string): IndexKey {
+  return { gsi1pk: `OWNER#${ownerId}`, gsi1sk: `${createdAt}#${code}` }
+}
+
+export function memberPartition(googleSub: string): string {
+  return `MEMBER#${googleSub}`
+}
+
+export function memberKey(googleSub: string): ItemKey {
+  return { pk: memberPartition(googleSub), sk: 'PROFILE' }
+}
+
+export function memberIndexKey(
+  status: MemberStatus,
+  joinedAt: string,
+  googleSub: string,
+): IndexKey {
+  return { gsi1pk: `MEMBERS#${status}`, gsi1sk: `${joinedAt}#${googleSub}` }
+}
+
+export function slotKey(googleSub: string, slot: number): ItemKey {
+  if (!Number.isInteger(slot) || slot < 0 || slot > 99) {
+    throw new RangeError('slot must be an integer from 0 to 99')
+  }
+  return { pk: memberPartition(googleSub), sk: `SLOT#${String(slot).padStart(2, '0')}` }
+}
+
+export function inviteKey(inviteId: string): ItemKey {
+  return { pk: `INVITE#${inviteId}`, sk: 'INVITE' }
+}
+
+export function inviteIndexKey(inviterSub: string, sentAt: string, inviteId: string): IndexKey {
+  return { gsi1pk: `INVITER#${inviterSub}`, gsi1sk: `${sentAt}#${inviteId}` }
+}
+
+export function addrKey(digest: string): ItemKey {
+  return { pk: `ADDR#${digest}`, sk: 'ADDR' }
+}
+
+export function blockBySubKey(googleSub: string): ItemKey {
+  return { pk: `BLOCK#SUB#${googleSub}`, sk: 'BLOCK' }
+}
+
+export function blockByEmailKey(emailNorm: string): ItemKey {
+  return { pk: `BLOCK#EMAIL#${emailNorm}`, sk: 'BLOCK' }
+}
+
+export function requestKey(googleSub: string): ItemKey {
+  return { pk: `REQUEST#${googleSub}`, sk: 'REQUEST' }
+}
+
+export function requestIndexKey(
+  state: RequestState,
+  createdAt: string,
+  googleSub: string,
+): IndexKey {
+  return { gsi1pk: `REQUESTS#${state}`, gsi1sk: `${createdAt}#${googleSub}` }
+}
+
+export function memberDayKey(googleSub: string, date: string): ItemKey {
+  return { pk: memberPartition(googleSub), sk: `DAY#${date}` }
+}
+
+export function checkLeaseKey(googleSub: string): ItemKey {
+  return { pk: memberPartition(googleSub), sk: 'LOCK#CHECK' }
+}
+
+export function siteChecksKey(date: string): ItemKey {
+  return { pk: `COUNT#${date}`, sk: 'CHECKS' }
+}
+
+export function inviteEmailsKey(date: string): ItemKey {
+  return { pk: `COUNT#${date}`, sk: 'INVITE-EMAILS' }
+}
+
+export function blocklistEntryKey(entryId: string): ItemKey {
+  return { pk: BLOCKLIST_PK, sk: `ENTRY#${entryId}` }
+}
+
+export function jobStateKey(name: string): ItemKey {
+  return { pk: `JOB#${name}`, sk: 'STATE' }
+}

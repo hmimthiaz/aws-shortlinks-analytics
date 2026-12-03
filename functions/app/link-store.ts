@@ -1,8 +1,10 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import { GetCommand, PutCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { z } from 'zod'
-import { linkKey, type LinkStatus } from '../../src/shared/link-item.js'
+import { linkKey, type LinkItem, type LinkStatus } from '../../src/shared/link-item.js'
 import { generateCode, RESERVED_CODES } from '../../src/shared/link-code.js'
+import { deriveStatus, FLAG_NAMES, flagsOf, type LinkFlags } from '../../src/shared/link-state.js'
+import { linkIndexKey } from '../../src/shared/table-keys.js'
 import type { DocSend } from './dynamo.js'
 
 export const PAGE_ITEMS = 100
@@ -12,7 +14,10 @@ export const CODE_ATTEMPTS = 5
 
 export type TableKey = { pk: string; sk: string }
 
-export interface LinkView {
+export interface LinkView extends Pick<
+  LinkFlags,
+  'ownerDisabled' | 'adminDisabled' | 'safetyDisabled' | 'deletedAt'
+> {
   code: string
   status: LinkStatus
   createdAt: string
@@ -24,8 +29,10 @@ export interface LinkView {
 
 export interface LinkPatch {
   destination?: string
-  status?: 'active' | 'disabled'
+  disabled?: boolean
 }
+
+const TOGGLE_FLAGS = ['ownerDisabled', 'adminDisabled'] as const
 
 export type CreateResult =
   { ok: true; link: LinkView } | { ok: false; reason: 'code_taken' | 'code_generation_failed' }
@@ -41,7 +48,12 @@ export interface LinkStore {
   }): Promise<CreateResult>
   get(code: string): Promise<LinkView | undefined>
   list(startKey?: TableKey): Promise<{ links: LinkView[]; nextKey?: TableKey }>
-  update(code: string, patch: LinkPatch, now: string): Promise<UpdateResult>
+  update(
+    code: string,
+    patch: LinkPatch,
+    owners: readonly string[],
+    now: string,
+  ): Promise<UpdateResult>
   remove(code: string, now: string): Promise<UpdateResult>
 }
 
@@ -49,6 +61,8 @@ export function toView(item: Record<string, unknown>): LinkView {
   const view = { ...item }
   delete view.pk
   delete view.sk
+  delete view.gsi1pk
+  delete view.gsi1sk
   return view as unknown as LinkView
 }
 
@@ -94,6 +108,7 @@ export function dynamoLinkStore(
       status: 'active',
       ownerId,
       createdAt: now,
+      ...linkIndexKey(ownerId, now, code),
     }
     try {
       await send(
@@ -110,11 +125,77 @@ export function dynamoLinkStore(
     }
   }
 
-  async function get(code: string): Promise<LinkView | undefined> {
+  async function getItem(code: string): Promise<LinkItem | undefined> {
     const out = await send(
       new GetCommand({ TableName: tableName, Key: linkKey(code), ConsistentRead: true }),
     )
-    return out.Item ? toView(out.Item) : undefined
+    return out.Item as LinkItem | undefined
+  }
+
+  async function get(code: string): Promise<LinkView | undefined> {
+    const item = await getItem(code)
+    return item ? toView(item as unknown as Record<string, unknown>) : undefined
+  }
+
+  async function setFlag(
+    code: string,
+    patch: LinkPatch & { disabled: boolean },
+    owners: readonly string[],
+    now: string,
+  ): Promise<UpdateResult> {
+    const current = await getItem(code)
+    if (!current) return { ok: false, reason: 'not_found' }
+    if (current.status === 'removed') return { ok: false, reason: 'link_removed' }
+    const flag = owners.includes(current.ownerId ?? '') ? 'ownerDisabled' : 'adminDisabled'
+    const next: LinkFlags = { ...flagsOf(current) }
+    if (patch.disabled) next[flag] = true
+    else delete next[flag]
+    const stored = (name: keyof LinkFlags): boolean => current[name] !== undefined
+    const values: Record<string, unknown> = {
+      ':now': now,
+      ':removed': 'removed',
+      ':status': deriveStatus(next),
+    }
+    let expression = 'SET updatedAt = :now'
+    if (patch.destination !== undefined) {
+      expression += ', destination = :destination'
+      values[':destination'] = patch.destination
+    }
+    expression += ', #s = :status'
+    for (const name of TOGGLE_FLAGS) {
+      if (next[name] !== undefined && !stored(name)) {
+        expression += `, ${name} = :true`
+        values[':true'] = true
+      }
+    }
+    expression += ' REMOVE disabledReason'
+    for (const name of TOGGLE_FLAGS) {
+      if (stored(name) && next[name] === undefined) expression += `, ${name}`
+    }
+    let condition = 'attribute_exists(pk) AND #s <> :removed'
+    for (const name of FLAG_NAMES) {
+      condition += stored(name)
+        ? ` AND attribute_exists(${name})`
+        : ` AND attribute_not_exists(${name})`
+    }
+    if (current.ownerId !== undefined) {
+      condition += ' AND ownerId = :owner'
+      values[':owner'] = current.ownerId
+    } else {
+      condition += ' AND attribute_not_exists(ownerId)'
+    }
+    return guardedUpdate(
+      {
+        TableName: tableName,
+        Key: linkKey(code),
+        UpdateExpression: expression,
+        ConditionExpression: condition,
+        ExpressionAttributeNames: { '#s': 'status' },
+        ExpressionAttributeValues: values,
+        ReturnValues: 'ALL_NEW',
+      },
+      code,
+    )
   }
 
   async function guardedUpdate(
@@ -181,22 +262,16 @@ export function dynamoLinkStore(
       return { links, nextKey: cursor as TableKey }
     },
 
-    async update(code, patch, now) {
+    async update(code, patch, owners, now) {
+      if (patch.disabled !== undefined) {
+        return setFlag(code, { ...patch, disabled: patch.disabled }, owners, now)
+      }
       let expression = 'SET updatedAt = :now'
       const values: Record<string, unknown> = { ':now': now, ':removed': 'removed' }
       if (patch.destination !== undefined) {
         expression += ', destination = :destination'
         values[':destination'] = patch.destination
       }
-      if (patch.status !== undefined) {
-        expression += ', #s = :status'
-        values[':status'] = patch.status
-        if (patch.status === 'disabled') {
-          expression += ', disabledReason = :reason'
-          values[':reason'] = 'admin'
-        }
-      }
-      if (patch.status === 'active') expression += ' REMOVE disabledReason'
       return guardedUpdate(
         {
           TableName: tableName,
@@ -217,7 +292,9 @@ export function dynamoLinkStore(
           TableName: tableName,
           Key: linkKey(code),
           UpdateExpression:
-            'SET #s = :removed, updatedAt = :now REMOVE destination, ownerId, disabledReason',
+            'SET #s = :removed, updatedAt = :now REMOVE destination, ownerId, disabledReason, ' +
+            'ownerDisabled, adminDisabled, safetyDisabled, deletedAt, redirectChain, ' +
+            'lastCheckedAt, lastClickedOn, destinationEditedAt, gsi1pk, gsi1sk',
           ConditionExpression: 'attribute_exists(pk)',
           ExpressionAttributeNames: { '#s': 'status' },
           ExpressionAttributeValues: { ':removed': 'removed', ':now': now },

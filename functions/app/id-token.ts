@@ -12,7 +12,7 @@ export interface IdClaims {
 
 export interface AdminIdentity {
   email: string
-  googleSub: string | undefined
+  googleSub: string
 }
 
 export type VerifyIdToken = (token: string) => Promise<IdClaims | null>
@@ -67,9 +67,5 @@ export function adminEmailMatches(claims: IdClaims, adminEmail: string): boolean
 }
 
 export function isAdmin(claims: IdClaims, admin: AdminIdentity): boolean {
-  return (
-    adminEmailMatches(claims, admin.email) &&
-    admin.googleSub !== undefined &&
-    claims.googleSub === admin.googleSub
-  )
+  return adminEmailMatches(claims, admin.email) && claims.googleSub === admin.googleSub
 }

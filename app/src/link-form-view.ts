@@ -133,11 +133,16 @@ export async function renderEditLink(
     const toggleLabel = link.status === 'disabled' ? 'Enable' : 'Disable'
     const toggle = h('button', { type: 'button' }, toggleLabel) as HTMLButtonElement
     toggle.addEventListener('click', () => {
-      const status = link.status === 'disabled' ? 'active' : 'disabled'
-      void mutate(toggle, toggleLabel, 'PATCH', { status }, (updated) => {
-        link = updated
-        draw()
-      })
+      void mutate(
+        toggle,
+        toggleLabel,
+        'PATCH',
+        { disabled: link.status !== 'disabled' },
+        (updated) => {
+          link = updated
+          draw()
+        },
+      )
     })
     const remove = h('button', { type: 'button' }, 'Delete') as HTMLButtonElement
     remove.addEventListener('click', () => {

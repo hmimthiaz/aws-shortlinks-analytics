@@ -34,7 +34,7 @@ function setup() {
   const call = (
     method: string,
     path: string,
-    extra: Partial<Pick<ApiRequest, 'query' | 'body'>> = {},
+    extra: Partial<Pick<ApiRequest, 'query' | 'body' | 'claims'>> = {},
   ) => api({ method, path, query: {}, body: undefined, claims, ...extra })
   return { links, readDays, call }
 }
@@ -81,7 +81,7 @@ describe('app api', () => {
     const res = await call('POST', '/api/links', { body: { destination: 'https://Example.org' } })
     expect(links.create).toHaveBeenCalledWith({
       destination: 'https://example.org/',
-      ownerId: 'sub-1',
+      ownerId: '1234567890',
       now: NOW,
     })
     expect(res.statusCode).toBe(201)
@@ -91,7 +91,7 @@ describe('app api', () => {
     })
     expect(links.create).toHaveBeenLastCalledWith({
       destination: 'https://example.org/',
-      ownerId: 'sub-1',
+      ownerId: '1234567890',
       now: NOW,
       code: 'my-link',
     })
@@ -127,16 +127,42 @@ describe('app api', () => {
     expect(parse(res).error).toBe('invalid_request')
     res = await patch({ destination: 'https://example.com/x' })
     expect([res.statusCode, parse(res).error]).toEqual([400, 'invalid_destination'])
-    links.update.mockResolvedValue({ ok: true, link: view('abc') })
     res = await patch({ status: 'disabled' })
+    expect([res.statusCode, parse(res).error]).toEqual([400, 'invalid_request'])
+    expect(links.update).not.toHaveBeenCalled()
+    links.update.mockResolvedValue({ ok: true, link: view('abc') })
+    res = await patch({ disabled: true })
     expect(res.statusCode).toBe(200)
-    expect(links.update).toHaveBeenCalledWith('abc', { status: 'disabled' }, NOW)
+    expect(links.update).toHaveBeenCalledWith(
+      'abc',
+      { disabled: true },
+      ['1234567890', 'sub-1', 'seed-script'],
+      NOW,
+    )
     links.update.mockResolvedValue({ ok: false, reason: 'link_removed' })
-    res = await patch({ status: 'active' })
+    res = await patch({ disabled: false })
     expect([res.statusCode, parse(res).error]).toEqual([409, 'link_removed'])
     links.update.mockResolvedValue({ ok: false, reason: 'not_found' })
-    res = await patch({ status: 'active' })
+    res = await patch({ disabled: false })
     expect([res.statusCode, parse(res).error]).toEqual([404, 'not_found'])
+  })
+
+  it('refuses writes without a Google account ID', async () => {
+    const { links, call } = setup()
+    const unapproved = { claims: { ...claims, googleSub: null } }
+    const writes = [
+      await call('POST', '/api/links', { ...unapproved, body: { destination: 'https://x.org' } }),
+      await call('PATCH', '/api/links/abc', { ...unapproved, body: { disabled: true } }),
+      await call('DELETE', '/api/links/abc', unapproved),
+    ]
+    for (const res of writes) {
+      expect([res.statusCode, parse(res).error]).toEqual([403, 'not_approved'])
+    }
+    expect(links.create).not.toHaveBeenCalled()
+    expect(links.update).not.toHaveBeenCalled()
+    expect(links.remove).not.toHaveBeenCalled()
+    links.get.mockResolvedValue(view('abc'))
+    expect((await call('GET', '/api/links/abc', unapproved)).statusCode).toBe(200)
   })
 
   it('gets and removes links by normalized code', async () => {

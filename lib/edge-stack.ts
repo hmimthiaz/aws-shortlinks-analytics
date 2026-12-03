@@ -20,7 +20,6 @@ export interface EdgeStackProps extends cdk.StackProps {
 export class EdgeStack extends cdk.Stack {
   readonly certificate: acm.ICertificate
   readonly webAclArn: string
-  readonly legacyCertificate: acm.ICertificate
   readonly appCertificate: acm.ICertificate
   readonly authCertificate: acm.ICertificate
   readonly appWebAclArn: string
@@ -73,10 +72,6 @@ export class EdgeStack extends cdk.Stack {
     const names = siteNames(config.domain)
     const hosts = siteHosts(config.domain, config.subdomains)
 
-    this.legacyCertificate = new acm.Certificate(this, 'AdminCertificate', {
-      domainName: `admin.${config.domain}`,
-      validation: acm.CertificateValidation.fromDns(zone),
-    })
     this.appCertificate = new acm.Certificate(this, 'AppCertificate', {
       domainName: hosts.app,
       validation: acm.CertificateValidation.fromDns(zone),

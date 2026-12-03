@@ -69,7 +69,7 @@ describe('AppStack', () => {
     }
   })
 
-  it('keeps links out of reach of the stats write role', () => {
+  it('lets the stats write role only check and stamp links', () => {
     const template = synth()
     const tables = template.findResources('AWS::DynamoDB::Table') as Record<
       string,
@@ -83,17 +83,32 @@ describe('AppStack', () => {
       Properties: { FunctionName: 'shortlinks-example-com-stats-write' },
     }) as Record<string, { Properties: { Role: { 'Fn::GetAtt': string[] } } }>
     const roleId = Object.values(fns)[0]?.Properties.Role['Fn::GetAtt'][0]
-    const docs = Object.values(
+    const statements = Object.values(
       template.findResources('AWS::IAM::Policy') as Record<
         string,
         { Properties: { Roles: Array<{ Ref: string }>; PolicyDocument: unknown } }
       >,
     )
       .filter((p) => p.Properties.Roles.some((r) => r.Ref === roleId))
-      .map((p) => JSON.stringify(p.Properties.PolicyDocument))
-    expect(docs.length).toBeGreaterThan(0)
-    for (const doc of docs) expect(doc).not.toContain(linkId)
-    expect(docs.some((doc) => doc.includes(statsId))).toBe(true)
+      .flatMap(
+        (p) =>
+          (p.Properties.PolicyDocument as { Statement: Array<{ Action: string | string[] }> })
+            .Statement,
+      )
+    const actionsOf = (st: { Action: string | string[] }) =>
+      new Set(([] as string[]).concat(st.Action))
+    const linkStatements = statements.filter((st) => JSON.stringify(st).includes(linkId))
+    expect(linkStatements.length).toBeGreaterThan(0)
+    for (const st of linkStatements) {
+      expect(actionsOf(st)).toEqual(new Set(['dynamodb:ConditionCheckItem', 'dynamodb:UpdateItem']))
+    }
+    expect(
+      statements.some(
+        (st) =>
+          JSON.stringify(st).includes(statsId) &&
+          JSON.stringify([...actionsOf(st)]) === JSON.stringify(['dynamodb:PutItem']),
+      ),
+    ).toBe(true)
   })
 
   it('contains the access log stream and Glue table', () => {
@@ -112,6 +127,7 @@ describe('AppStack', () => {
       ],
       BillingMode: 'PAY_PER_REQUEST',
       PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true },
+      TimeToLiveSpecification: { AttributeName: 'ttl', Enabled: true },
     })
     const tables = template.findResources('AWS::DynamoDB::Table') as Record<string, unknown>
     const table = Object.values(tables)[0] as {
@@ -122,6 +138,12 @@ describe('AppStack', () => {
     expect(table.DeletionPolicy).toBe('RetainExceptOnCreate')
     expect(table.UpdateReplacePolicy).toBe('Retain')
     expect(table.Properties.DeletionProtectionEnabled).not.toBe(true)
+    const stats = Object.values(tables).find(
+      (t) =>
+        (t as { Properties: { TableName: string } }).Properties.TableName ===
+        'shortlinks-example-com-stats',
+    ) as { Properties: { TimeToLiveSpecification?: unknown } }
+    expect(stats.Properties.TimeToLiveSpecification).toBeUndefined()
   })
 
   it('defines the monthly cost budget', () => {
