@@ -58,4 +58,15 @@ describe('site.css', () => {
     expect(css).toMatch(/color-scheme:\s*light/)
     expect(css).not.toMatch(/prefers-color-scheme:\s*dark/)
   })
+
+  it('self-hosts Inter as the sans font, swapped in while loading', () => {
+    expect(css).toMatch(/src:\s*url\(["']?\/site\/assets\/fonts\/inter-latin\.woff2/)
+    expect(css).toMatch(/font-display:\s*swap/)
+    expect(css).toMatch(/--font-sans:\s*["']Inter["']/)
+  })
+
+  it('ships the Inter woff2 with the wOF2 signature', () => {
+    const font = readFileSync(join(SITE_DIR, 'assets/fonts/inter-latin.woff2'))
+    expect(font.subarray(0, 4).toString('latin1')).toBe('wOF2')
+  })
 })

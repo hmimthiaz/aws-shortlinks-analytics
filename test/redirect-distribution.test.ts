@@ -188,6 +188,19 @@ describe('RedirectDistribution', () => {
     })
   })
 
+  it('uploads the Inter woff2 and the OFL licence with their own content types', () => {
+    template.hasResourceProperties('Custom::CDKBucketDeployment', {
+      DestinationBucketKeyPrefix: 'site/',
+      Include: ['assets/fonts/*.woff2', 'assets/brand/*.woff2', 'assets/custom/*.woff2'],
+      SystemMetadata: { 'content-type': 'font/woff2' },
+    })
+    template.hasResourceProperties('Custom::CDKBucketDeployment', {
+      DestinationBucketKeyPrefix: 'site/',
+      Include: ['assets/fonts/*.txt', 'assets/brand/*.txt', 'assets/custom/*.txt'],
+      SystemMetadata: { 'content-type': 'text/plain; charset=utf-8' },
+    })
+  })
+
   it('keeps the site deployment logs for one month', () => {
     const fns = template.findResources('AWS::Lambda::Function', {
       Properties: { LoggingConfig: Match.anyValue() },
