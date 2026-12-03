@@ -128,6 +128,27 @@ describe('AppSiteStack', () => {
     })
   })
 
+  it('leaves icon files to the typed deployments', () => {
+    template.hasResourceProperties('Custom::CDKBucketDeployment', {
+      DistributionPaths: ['/*'],
+      Exclude: ['*.ico', '*.png'],
+    })
+  })
+
+  it('deploys the app icons with their content types', () => {
+    const paths = ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png']
+    template.hasResourceProperties('Custom::CDKBucketDeployment', {
+      Include: ['*.ico'],
+      SystemMetadata: Match.objectLike({ 'content-type': 'image/x-icon' }),
+      DistributionPaths: paths,
+    })
+    template.hasResourceProperties('Custom::CDKBucketDeployment', {
+      Include: ['*.png'],
+      SystemMetadata: Match.objectLike({ 'content-type': 'image/png' }),
+      DistributionPaths: paths,
+    })
+  })
+
   it('no longer outputs the legacy admin certificate', () => {
     const outputs = template.toJSON().Outputs as Record<string, { Value: unknown }> | undefined
     expect(outputs?.LegacyAdminCertificateArn).toBeUndefined()
