@@ -50,7 +50,9 @@
         or is closed because its sender was blocked or deleted their account, the address is
         deleted; for {{INVITE_MEMORY_DAYS}} after that we keep only a keyed hash of it, so the same
         address cannot be invited again during that time; the hash is deleted within about two days
-        after that time ends. If an invite email bounces, the inviter's invites may be switched off.
+        after that time ends. While you are a member we keep a keyed hash of your email address, so
+        nobody can send you an invite you do not need; it is removed when your account is deleted
+        for good. If an invite email bounces, the inviter's invites may be switched off.
       </p>
       <h2>Requests to join</h2>
       <p>

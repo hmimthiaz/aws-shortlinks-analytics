@@ -9,6 +9,7 @@ import {
   type TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb'
 import {
+  addrKey,
   blockByEmailKey,
   blockBySubKey,
   INDEX_NAME,
@@ -38,6 +39,8 @@ export interface MemberItem {
   blockedAt?: string
   // The blocked email that blocked this member at sign-in, when it is not emailNorm.
   blockedEmailNorm?: string
+  // Keyed hash of emailNorm; its address record names this member (memberSub).
+  addr?: string
   name?: string
   picture?: string
   // Seconds: the sign-in the name and picture came from.
@@ -197,6 +200,27 @@ export function memberPut(tableName: string, member: MemberItem): TransactItem {
         ...stripUndefined(member),
       },
       ConditionExpression: 'attribute_not_exists(pk)',
+    },
+  }
+}
+
+// Marks an address record as a member's: it keeps no expiry, and no invite can claim it.
+export function memberMark(
+  tableName: string,
+  digest: string,
+  sub: string,
+  extra?: { expression: string; values: Record<string, unknown> },
+): TransactItem {
+  const owner = 'attribute_not_exists(memberSub) OR memberSub = :sub'
+  return {
+    Update: {
+      TableName: tableName,
+      Key: addrKey(digest),
+      UpdateExpression:
+        'SET memberSub = :sub REMOVE #ttl, liveInvite, liveInviteUntil, memoryUntil',
+      ConditionExpression: extra ? `(${owner}) AND (${extra.expression})` : owner,
+      ExpressionAttributeNames: { '#ttl': 'ttl' },
+      ExpressionAttributeValues: { ':sub': sub, ...extra?.values },
     },
   }
 }

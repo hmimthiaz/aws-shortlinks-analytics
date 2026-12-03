@@ -117,11 +117,12 @@ export function createRequestRoutes(deps: RequestDeps): Routes {
     if (!request) return notFound()
     if (request.createdAt !== createdAt) return requestChanged()
     const now = deps.now()
+    const digest = addressDigest(await deps.loadAddressKey(), request.emailNorm)
     try {
-      await requests.transact(requests.approveItems(request, createdAt, now))
+      await requests.transact(requests.approveItems(request, createdAt, digest, now))
     } catch (error) {
       if (cancelledAt(error, 0)) return notPending(sub, createdAt)
-      if (cancelledAt(error, 1)) return errorResult(409, 'already_member')
+      if (cancelledAt(error, 1) || cancelledAt(error, 4)) return errorResult(409, 'already_member')
       if (cancelledAt(error, 2) || cancelledAt(error, 3)) return errorResult(409, 'blocked')
       throw error
     }

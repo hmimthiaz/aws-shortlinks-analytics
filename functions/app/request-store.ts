@@ -19,7 +19,13 @@ import {
 import type { DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
 import { PAGE_ITEMS } from './link-store.js'
-import { memberPut, profileUpdate, type MemberItem, type TransactItem } from './member-store.js'
+import {
+  memberMark,
+  memberPut,
+  profileUpdate,
+  type MemberItem,
+  type TransactItem,
+} from './member-store.js'
 
 export interface RequestItem {
   googleSub: string
@@ -39,6 +45,8 @@ export interface RequestItem {
 }
 
 export interface AddrItem {
+  // The member this address belongs to; set while they are a member, so it never expires.
+  memberSub?: string
   memoryUntil?: number
   liveInvite?: string
   liveInviteUntil?: number
@@ -55,7 +63,8 @@ export interface RequestStore {
   ): Promise<{ requests: RequestItem[]; nextKey?: IndexPageKey }>
   getAddr(digest: string): Promise<AddrItem | undefined>
   // createdAt is the one the admin saw; a request replaced since then fails at index 0.
-  approveItems(request: RequestItem, createdAt: string, now: number): TransactItem[]
+  // Index 4 marks the address as this member's; it fails if another member holds it.
+  approveItems(request: RequestItem, createdAt: string, digest: string, now: number): TransactItem[]
   // The address update holds only while memoryUntil and liveInviteUntil still match addr.
   rejectItems(
     request: RequestItem,
@@ -145,7 +154,7 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
       return out.Item ? toAddr(out.Item) : undefined
     },
 
-    approveItems(request, createdAt, now) {
+    approveItems(request, createdAt, digest, now) {
       const member: MemberItem = {
         googleSub: request.googleSub,
         email: request.email,
@@ -153,6 +162,7 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
         status: 'active',
         joinedAt: new Date(now).toISOString(),
         via: 'request',
+        addr: digest,
         ...(request.name === undefined ? {} : { name: request.name }),
         ...(request.picture === undefined ? {} : { picture: request.picture }),
         ...(request.profileAt === undefined ? {} : { profileAt: request.profileAt }),
@@ -186,6 +196,7 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
             ConditionExpression: 'attribute_not_exists(pk)',
           },
         },
+        memberMark(tableName, digest, request.googleSub),
       ]
     },
 
@@ -220,7 +231,7 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
             TableName: tableName,
             Key: addrKey(digest),
             UpdateExpression: 'SET rejectedUntil = :until, #ttl = :ttl',
-            ConditionExpression: `${memory.condition} AND ${liveInvite.condition}`,
+            ConditionExpression: `${memory.condition} AND ${liveInvite.condition} AND attribute_not_exists(memberSub)`,
             ExpressionAttributeNames: { '#ttl': 'ttl' },
             ExpressionAttributeValues: {
               ':until': until,

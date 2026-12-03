@@ -158,6 +158,8 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
           )
         case 'inviter_not_allowed':
           return invitesOffResult()
+        case 'already_member':
+          return errorResult(409, 'already_member', 'This person is already a member.')
         default:
           return cannotInvite()
       }

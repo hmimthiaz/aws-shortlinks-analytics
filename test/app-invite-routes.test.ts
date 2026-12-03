@@ -236,6 +236,19 @@ describe('invite routes', () => {
     expect(mailer.send).not.toHaveBeenCalled()
   })
 
+  it('tells the sender the address already belongs to a member', async () => {
+    const { invites, mailer, inviteCap, call } = setup()
+    invites.send.mockResolvedValueOnce({ ok: false, reason: 'already_member' })
+    const res = await call('POST', '/api/invites', post('b@x.test'))
+    expect(res.statusCode).toBe(409)
+    expect(parse(res)).toMatchObject({
+      error: 'already_member',
+      message: 'This person is already a member.',
+    })
+    expect(inviteCap.refund).toHaveBeenCalledWith(NOW)
+    expect(mailer.send).not.toHaveBeenCalled()
+  })
+
   it('refunds the cap when the store refuses', async () => {
     const { invites, mailer, inviteCap, call } = setup()
     invites.send.mockResolvedValueOnce({ ok: false, reason: 'address_refused' })

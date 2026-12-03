@@ -26,7 +26,7 @@ import { DAY_MS } from '../../src/shared/time.js'
 import type { DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
 import { PAGE_ITEMS } from './link-store.js'
-import { memberPut, type MemberItem, type TransactItem } from './member-store.js'
+import { memberMark, memberPut, type MemberItem, type TransactItem } from './member-store.js'
 import type { AddrItem } from './request-store.js'
 
 type InviteState = 'open' | 'accepted' | 'cancelled' | 'expired'
@@ -46,7 +46,10 @@ export interface InviteItem {
 }
 export type SendResult =
   | { ok: true; invite: InviteItem }
-  | { ok: false; reason: 'no_slot' | 'address_refused' | 'blocked' | 'inviter_not_allowed' }
+  | {
+      ok: false
+      reason: 'no_slot' | 'address_refused' | 'already_member' | 'blocked' | 'inviter_not_allowed'
+    }
 type CancelResult = { ok: true } | { ok: false; reason: 'not_found' | 'not_open' }
 type AcceptResult = { ok: true } | { ok: false; reason: 'invite_invalid' | 'already_member' }
 type AcceptMember = Pick<
@@ -108,6 +111,16 @@ function slotBusy(item: SlotItem, now: number): boolean {
 
 function slotLabel(slot: number): string {
   return String(slot).padStart(2, '0')
+}
+
+// Indexes of every item that failed its condition; anything else is rethrown.
+function failedItems(error: unknown): number[] {
+  if (!(error instanceof TransactionCanceledException)) throw error
+  const failed = (error.CancellationReasons ?? []).flatMap((reason, index) =>
+    reason.Code === 'ConditionalCheckFailed' ? [index] : [],
+  )
+  if (failed.length === 0) throw error
+  return failed
 }
 
 // Index of the first item that failed its condition; anything else is rethrown.
@@ -244,7 +257,54 @@ export function dynamoInviteStore(
     await send(new TransactWriteCommand({ TransactItems: items }))
   }
 
-  async function sendMember(input: SendInput): Promise<SendResult> {
+  async function getItem(key: ItemKey): Promise<Record<string, unknown> | undefined> {
+    const out = await send(new GetCommand({ TableName: tableName, Key: key, ConsistentRead: true }))
+    return out.Item
+  }
+
+  // Drops a mark whose member no longer exists, unless that member came back meanwhile.
+  async function dropStaleMark(addr: string, sub: string): Promise<boolean> {
+    try {
+      await transact([
+        absentCheck(memberKey(sub)),
+        {
+          Update: {
+            TableName: tableName,
+            Key: addrKey(addr),
+            UpdateExpression: 'REMOVE memberSub',
+            ConditionExpression: 'memberSub = :sub',
+            ExpressionAttributeValues: { ':sub': sub },
+          },
+        },
+      ])
+      return true
+    } catch (error) {
+      failedItems(error)
+      return false
+    }
+  }
+
+  // Why an address was refused. A blocked member's address is never called a member's.
+  async function addressRefusal(
+    input: SendInput,
+    retried: boolean,
+    retry: () => Promise<SendResult>,
+  ): Promise<SendResult> {
+    const refused: SendResult = { ok: false, reason: 'address_refused' }
+    const sub = (await getAddr(input.addr))?.memberSub
+    if (sub === undefined) return refused
+    const member = await getItem(memberKey(sub))
+    if (!member) {
+      if (retried || !(await dropStaleMark(input.addr, sub))) return refused
+      return retry()
+    }
+    const counts = member.status === 'active' || member.status === 'deleted'
+    if (counts && !(await getItem(blockBySubKey(sub))))
+      return { ok: false, reason: 'already_member' }
+    return refused
+  }
+
+  async function sendMember(input: SendInput, retried = false): Promise<SendResult> {
     const { inviterSub, slots, now } = input
     let slot = await firstFreeSlot(inviterSub, slots, now)
     for (let attempt = 0; slot !== undefined; attempt++) {
@@ -273,7 +333,8 @@ export function dynamoInviteStore(
             Math.ceil(memoryUntil / 1000),
             '(attribute_not_exists(memoryUntil) OR memoryUntil <= :now) AND ' +
               '(attribute_not_exists(rejectedUntil) OR rejectedUntil <= :now) AND ' +
-              '(attribute_not_exists(liveInvite) OR liveInviteUntil <= :now)',
+              '(attribute_not_exists(liveInvite) OR liveInviteUntil <= :now) AND ' +
+              'attribute_not_exists(memberSub)',
             now,
             memoryUntil,
           ),
@@ -291,26 +352,22 @@ export function dynamoInviteStore(
         ])
         return { ok: true, invite }
       } catch (error) {
-        switch (cancelledAt(error)) {
-          case 0:
-            if (attempt > 0) return { ok: false, reason: 'no_slot' }
-            slot = await firstFreeSlot(inviterSub, slots, now)
-            break
-          case 1:
-            return { ok: false, reason: 'address_refused' }
-          case 3:
-            return { ok: false, reason: 'blocked' }
-          case 4:
-            return { ok: false, reason: 'inviter_not_allowed' }
-          default:
-            throw error
+        const failed = failedItems(error)
+        if (failed.includes(3)) return { ok: false, reason: 'blocked' }
+        if (failed.includes(0)) {
+          if (attempt > 0) return { ok: false, reason: 'no_slot' }
+          slot = await firstFreeSlot(inviterSub, slots, now)
+          continue
         }
+        if (failed.includes(1)) return addressRefusal(input, retried, () => sendMember(input, true))
+        if (failed.includes(4)) return { ok: false, reason: 'inviter_not_allowed' }
+        throw error
       }
     }
     return { ok: false, reason: 'no_slot' }
   }
 
-  async function sendAdmin(input: SendInput): Promise<SendResult> {
+  async function sendAdmin(input: SendInput, retried = false): Promise<SendResult> {
     const { now } = input
     const invite = newInvite(input, undefined)
     const addr = await getAddr(input.addr)
@@ -326,7 +383,7 @@ export function dynamoInviteStore(
           input.addr,
           invite,
           ttl,
-          'attribute_not_exists(liveInvite) OR liveInviteUntil <= :now',
+          '(attribute_not_exists(liveInvite) OR liveInviteUntil <= :now) AND attribute_not_exists(memberSub)',
           now,
         ),
       )
@@ -334,11 +391,24 @@ export function dynamoInviteStore(
     }
     items.push(invitePut(invite), blockCheck(input.emailNorm))
     roles.push('invite', 'block')
+    if (claimed) {
+      items.push({
+        ConditionCheck: {
+          TableName: tableName,
+          Key: addrKey(input.addr),
+          ConditionExpression: 'attribute_not_exists(memberSub)',
+        },
+      })
+      roles.push('addr')
+    }
     try {
       await transact(items)
       return { ok: true, invite }
     } catch (error) {
-      if (roles[cancelledAt(error)] === 'block') return { ok: false, reason: 'blocked' }
+      const failed = failedItems(error).map((index) => roles[index])
+      if (failed.includes('block')) return { ok: false, reason: 'blocked' }
+      if (failed.includes('addr'))
+        return addressRefusal(input, retried, () => sendAdmin(input, true))
       throw error
     }
   }
@@ -361,7 +431,7 @@ export function dynamoInviteStore(
         TableName: tableName,
         Key: addrKey(addr),
         UpdateExpression: 'REMOVE liveInvite, liveInviteUntil',
-        ConditionExpression: 'liveInvite = :id',
+        ConditionExpression: 'liveInvite = :id AND attribute_not_exists(memberSub)',
         ExpressionAttributeValues: { ':id': inviteId },
       })
     }
@@ -375,7 +445,7 @@ export function dynamoInviteStore(
       Key: addrKey(addr),
       UpdateExpression: 'SET memoryUntil = :mem, #ttl = :ttl REMOVE liveInvite, liveInviteUntil',
       ConditionExpression:
-        'liveInvite = :id AND ' +
+        'liveInvite = :id AND attribute_not_exists(memberSub) AND ' +
         (rejected === undefined ? 'attribute_not_exists(rejectedUntil)' : 'rejectedUntil = :rej'),
       ExpressionAttributeNames: { '#ttl': 'ttl' },
       ExpressionAttributeValues: {
@@ -456,6 +526,7 @@ export function dynamoInviteStore(
         joinedAt: new Date(now).toISOString(),
         via: 'invite',
         invitedBy: invite.inviterSub,
+        addr: invite.addr,
       }),
       absentCheck(blockBySubKey(member.googleSub)),
       absentCheck(blockByEmailKey(member.emailNorm)),
@@ -472,16 +543,17 @@ export function dynamoInviteStore(
           ExpressionAttributeValues: { ':active': 'active' },
         },
       })
-      items.push({
-        ConditionCheck: {
-          TableName: tableName,
-          Key: addrKey(invite.addr),
-          ConditionExpression: 'attribute_not_exists(rejectedUntil) OR rejectedUntil <= :now',
-          ExpressionAttributeValues: { ':now': now },
-        },
-      })
-      roles.push('inviter', 'addr')
+      roles.push('inviter')
     }
+    // A member invite still honours a rejection; the admin's invite overrides it.
+    const rejection = {
+      expression: 'attribute_not_exists(rejectedUntil) OR rejectedUntil <= :now',
+      values: { ':now': now },
+    }
+    items.push(
+      memberMark(tableName, invite.addr, member.googleSub, inviterCheck ? rejection : undefined),
+    )
+    roles.push('addr')
     try {
       await transact(items)
     } catch (error) {
@@ -490,7 +562,6 @@ export function dynamoInviteStore(
       if (role === undefined || role === 'request') throw error
       return { ok: false, reason: 'invite_invalid' }
     }
-    await clearAddress(invite)
     return { ok: true }
   }
 
