@@ -1,99 +1,91 @@
-import { api } from './api.js'
 import { clear, h } from './dom.js'
-import { errorText, linkStateLabel } from './format.js'
+import type { LinkLike } from './ui/badges.js'
+import { pageHeader } from './ui/page.js'
+import { openQrDialog } from './ui/qr.js'
+import { emptyState, linkRow, rowMenu } from './ui/rows.js'
+import { mountList } from './ui/list.js'
+import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
 
-interface AdminLink {
+interface AdminLink extends LinkLike {
   code: string
-  ownerId: string
-  status: string
   createdAt: string
   destination?: string
-  safetyDisabled?: { notice: string }
-  adminDisabled?: boolean
-  ownerDisabled?: boolean
-  deletedAt?: string
+  clicks?: number
+  ownerId?: string
+  owner?: { email: string; name?: string; picture?: string }
 }
 
-interface ListBody {
-  items: AdminLink[]
-  nextCursor: string | null
+const ID_EDGE = 4
+
+export function ownerOf(link: {
+  ownerId?: string
+  owner?: { email: string; name?: string }
+}): { label: string; href: string } | undefined {
+  if (!link.ownerId) return undefined
+  const href = `#/admin/members/${encodeURIComponent(link.ownerId)}`
+  if (link.owner) return { label: link.owner.name ?? link.owner.email, href }
+  const id = link.ownerId
+  const label = id.length > ID_EDGE * 2 ? `${id.slice(0, ID_EDGE)}…${id.slice(-ID_EDGE)}` : id
+  return { label, href }
 }
 
-function row(link: AdminLink): HTMLElement {
-  const code = encodeURIComponent(link.code)
-  return h(
-    'tr',
-    {},
-    h('td', {}, h('a', { href: `#/links/${code}` }, link.code)),
-    h('td', {}, link.ownerId),
-    h('td', {}, link.destination ?? ''),
-    h('td', {}, linkStateLabel(link)),
-    h('td', {}, link.createdAt.slice(0, 10)),
-    h('td', {}, h('a', { href: `#/links/${code}/stats` }, 'Stats')),
-  )
-}
-
-export async function renderAdminLinks(root: HTMLElement, ctx: ViewContext): Promise<void> {
-  const { onSignedOut } = ctx
-  clear(root)
-  const alert = h('p', { role: 'alert' })
-  const tbody = h('tbody')
-  const more = h('button', { type: 'button' }, 'Load more') as HTMLButtonElement
-  more.hidden = true
-  let cursor: string | null = null
-
-  async function load(): Promise<void> {
-    more.disabled = true
-    more.textContent = 'Loading…'
-    clear(alert)
-    const path =
-      cursor === null ? '/api/admin/links' : `/api/admin/links?cursor=${encodeURIComponent(cursor)}`
-    const res = await api(path)
-    more.disabled = false
-    more.textContent = 'Load more'
-    if (res.status === 401) {
-      onSignedOut()
-      return
-    }
-    if (res.status !== 200) {
-      alert.textContent = errorText(res.body)
-      return
-    }
-    const body = res.body as ListBody
-    for (const link of body.items) tbody.append(row(link))
-    cursor = body.nextCursor
-    more.hidden = cursor === null
+async function copyShortUrl(url: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(url)
+    toast('Copied')
+  } catch {
+    toast("Couldn't copy. Select the text instead.", 'error')
   }
+}
 
-  more.addEventListener('click', () => {
-    void load()
-  })
-
+export function renderAdminLinks(root: HTMLElement, ctx: ViewContext): Promise<void> {
+  const { domain, settings } = ctx.me
+  clear(root)
   root.append(
-    h('h1', {}, 'All links'),
-    h('p', {}, 'Listed in storage order.'),
-    alert,
-    h(
-      'table',
-      {},
-      h(
-        'thead',
-        {},
-        h(
-          'tr',
-          {},
-          h('th', {}, 'Code'),
-          h('th', {}, 'Owner'),
-          h('th', {}, 'Destination'),
-          h('th', {}, 'Status'),
-          h('th', {}, 'Created'),
-          h('th', {}, ''),
-        ),
-      ),
-      tbody,
-    ),
-    more,
+    pageHeader({
+      title: 'All links',
+      description: `Every short link on ${domain}, newest first.`,
+    }),
   )
-  await load()
+  const listRoot = h('div')
+  root.append(listRoot)
+  mountList<AdminLink>(listRoot, {
+    endpoint: '/api/admin/links',
+    searchPlaceholder: 'Search code or destination',
+    filter: {
+      param: 'status',
+      label: 'Filter by status',
+      options: [
+        ['', 'All statuses'],
+        ['active', 'Active'],
+        ['paused', 'Paused'],
+        ['hold', 'Safety hold'],
+        ['admin', 'Disabled by admin'],
+        ['removed', 'Removed'],
+      ],
+    },
+    noun: ['link', 'links'],
+    renderRow: (item) => {
+      const code = encodeURIComponent(item.code)
+      return linkRow(item, {
+        domain,
+        timeZone: settings.timeZone,
+        owner: ownerOf(item),
+        menu: rowMenu([
+          { label: 'Edit', icon: 'pencil', href: `#/links/${code}` },
+          { label: 'Stats', icon: 'chart-column', href: `#/links/${code}/stats` },
+          {
+            label: 'Copy short URL',
+            icon: 'copy',
+            onSelect: () => void copyShortUrl(`https://${domain}/${item.code}`),
+          },
+          { label: 'QR code', icon: 'qr-code', onSelect: () => openQrDialog(domain, item.code) },
+        ]),
+      })
+    },
+    empty: () => emptyState('globe', 'No links yet', 'Links members create appear here.'),
+    onSignedOut: ctx.onSignedOut,
+  })
+  return Promise.resolve()
 }
