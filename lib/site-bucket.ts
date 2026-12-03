@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as cdk from 'aws-cdk-lib'
@@ -8,11 +8,13 @@ import type { DeployConfig } from '../config/schema.js'
 import { days } from '../src/mail/templates.js'
 import { canonicalPath } from '../src/shared/site-pages.js'
 import { acknowledge } from './nag.js'
+import { compileTailwindCss } from './tailwind.js'
 
 export const SITE_DIR = fileURLToPath(new URL('../site', import.meta.url))
 
 const TEXT_EXTENSIONS: ReadonlySet<string> = new Set(['.html', '.css', '.svg', '.txt', '.js'])
 
+const SITE_CSS_SOURCE = 'site.css'
 const PARTIALS_DIR = 'partials'
 const ANALYTICS_POLICY_PARTIAL = 'partials/analytics-policy.html'
 
@@ -104,7 +106,7 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
 
   const rendered = new Map<string, string>()
   for (const [key, body] of files) {
-    if (key.startsWith(`${PARTIALS_DIR}/`)) continue
+    if (key.startsWith(`${PARTIALS_DIR}/`) || key === SITE_CSS_SOURCE) continue
     const canonical = canonicalPath(key)
     rendered.set(
       key,
@@ -118,6 +120,8 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
         .replaceAll('{{ANALYTICS_POLICY}}', analyticsPolicy),
     )
   }
+  const cssSource = join(dir, SITE_CSS_SOURCE)
+  if (existsSync(cssSource)) rendered.set('assets/site.css', compileTailwindCss(cssSource))
   return rendered
 }
 

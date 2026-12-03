@@ -1,0 +1,61 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { SITE_DIR, renderSite } from '../lib/site-bucket.js'
+
+const limits = {
+  inviteExpiryDays: 3,
+  inviteMemoryDays: 90,
+  pendingRequestDays: 14,
+  rejectionCooldownDays: 30,
+  strangerCleanupDays: 7,
+  deletedLinkRecoveryDays: 7,
+  deletedAccountRecoveryDays: 1,
+}
+
+const css = renderSite(SITE_DIR, {
+  domain: 'example.com',
+  contactEmail: 'c@example.com',
+  operatorName: 'Example Operator',
+  mailDomain: 'mail.example.com',
+  limits,
+}).get('assets/site.css')
+
+function channel(value: number): number {
+  const c = value / 255
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+}
+
+function luminance(hex: string): number {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => channel(parseInt(hex.slice(i, i + 2), 16)))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+function contrastWithWhite(hex: string): number {
+  return 1.05 / (luminance(hex) + 0.05)
+}
+
+describe('site.css', () => {
+  const source = readFileSync(join(SITE_DIR, 'site.css'), 'utf8')
+
+  it.each(['info', 'success', 'warning', 'error'])(
+    'keeps white text on the %s colour readable',
+    (name) => {
+      const hex = new RegExp(`--color-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(source)?.[1]
+      expect(hex).toBeDefined()
+      expect(contrastWithWhite(hex ?? '#ffffff')).toBeGreaterThanOrEqual(4.5)
+    },
+  )
+
+  it('compiles the light dxb theme with the custom layer', () => {
+    expect(css).toMatch(/^\/\*! tailwindcss/)
+    expect(css).toContain('.hero-glow')
+    expect(css).toContain('.consent-actions')
+    expect(css).toMatch(/--color-primary:\s*#0a0a0a/)
+  })
+
+  it('is light only', () => {
+    expect(css).toMatch(/color-scheme:\s*light/)
+    expect(css).not.toMatch(/prefers-color-scheme:\s*dark/)
+  })
+})

@@ -52,6 +52,11 @@ describe('renderSite', () => {
     ])
   })
 
+  it('compiles the CSS source and does not publish it', () => {
+    expect(site.has('site.css')).toBe(false)
+    expect(site.get('assets/site.css')).toMatch(/^\/\*! tailwindcss/)
+  })
+
   const flat = (html: string | undefined) => (html ?? '').replace(/\s+/g, ' ')
   const pages = (files: Map<string, string>) => [...files].filter(([key]) => key.endsWith('.html'))
   const withGa = renderSite(
