@@ -62,18 +62,18 @@ cp config/deploy.example.json config/deploy.json
 | `region` | Region for everything except CloudFront's certificate, WAF and log delivery, which are always in `us-east-1`. |
 | `domain` | Your domain, for example `example.com`. |
 | `hostedZoneId` | Route 53 hosted zone ID (Route 53 > Hosted zones). |
-| `adminEmail` | Its Google account, pinned by `adminGoogleSub`, is the only one allowed into the app. Receives alerts unless `alertEmail` is set. |
+| `adminEmail` | Its Google account, pinned by `adminGoogleSub`, is the admin. Members use the app too, with fewer rights. Receives alerts unless `alertEmail` is set. |
 | `alertEmail` | Optional. Receives the alarm and budget emails; defaults to `adminEmail`. Changing it needs a deploy and a new SNS subscription confirmation. |
 | `contactEmail` | Shown on the terms and privacy pages for questions and deletion requests. |
 | `operatorName` | Named on the terms and privacy pages as the person or company running the service. |
 | `googleAnalyticsId` | Optional GA4 measurement ID (`G-…`). Unset: no analytics and no consent banner. |
 | `timeZone` | IANA name. Days and schedules use it. Pick it before the first deploy; changing it later splits daily stats. |
 | `adminGoogleSub` | Required. Your Google account ID (digits). Get it from Google's OAuth Playground (see the app site steps), or deploy first with any digits (for example `"0"`), sign in as `adminEmail`: the page shows "Your Google account ID is <digits>: add it to deploy.json as adminGoogleSub and deploy again." Set it and deploy again. Only that Google account, with a verified email equal to `adminEmail`, is the admin. |
-| `subdomains.app` | Optional, default `app`. The app lives at `<subdomains.app>.<domain>`. It was `subdomains.admin` before the rename (see "Upgrade: `admin.<domain>` becomes `app.<domain>`"); the old key is now rejected. |
+| `subdomains.app` | Optional, default `app`. The app lives at `<subdomains.app>.<domain>`. The older key `subdomains.admin` is rejected (see "Upgrading an existing deployment"). |
 | `subdomains.auth` | Optional, default `auth`. Google sign-in runs on `<subdomains.auth>.<domain>`. Each label is one lowercase DNS label, the two differ, neither is `www`, and each full hostname is at most 64 characters (the certificate limit). Pick both before the first deploy: renaming later is hard to undo (new certificates, a new Cognito domain, the Google redirect URI must change, and you sign in again). |
 | `mailSubdomain` | Optional, default `mail`. Emails come from `no-reply@<mailSubdomain>.<domain>`. One lowercase DNS label, not `www`. |
-| `invitesEnabled` | Optional, default `false`. Members can invite only when `true`; turn it on after the rollout checklist. |
-| `emailsEnabled` | Optional, default `false`. The site sends no email until `true`. |
+| `invitesEnabled` | Optional, default `false`. Members can invite only when `true`. Turn it on last, after mail is verified (see "Before inviting anyone"). |
+| `emailsEnabled` | Optional, default `false`. The site sends no email until `true`. Turn it on only after mail is verified. |
 | `limits.linksPerUserPerDay` | Links each user can create per day. |
 | `limits.redirectReservedConcurrency` | `null` (default) or at least 1: reserved concurrency of the redirect Lambda. Leave all three reserved values `null` until your account's Lambda concurrency limit is raised (new accounts often start at 10; request 1,000 in Service Quotas). The three together must be at most 900 so AWS keeps 100 unreserved. |
 | `limits.monthlyBudgetUsd` | Monthly budget for the alert. |
@@ -84,7 +84,7 @@ cp config/deploy.example.json config/deploy.json
 | `limits.inviteMemoryDays` | Days an invite's address once it expires unused or is closed because its sender was blocked or deleted their account (kept only as a keyed hash) cannot be invited again. Default 90, 0–365. |
 | `limits.inviteEmailsPerDay` | Site-wide invite emails per day; keep it at or below your SES daily quota. Default 500, 0–10,000. |
 | `limits.pendingRequestDays` | Days an undecided join request is kept. Default 14, 1–90. |
-| `limits.rejectionCooldownDays` | Days after a rejected request before the person can ask again or be invited. Default 30, 0–365. |
+| `limits.rejectionCooldownDays` | Days after a rejected request before the person can ask again or be invited by a member (the admin can invite them at any time). Default 30, 0–365. |
 | `limits.requestReasonMaxChars` | Length of the "Why do you want to join?" text. Default 500, 50–2,000. |
 | `limits.strangerCleanupDays` | Days before a sign-in with no membership, invite or request is deleted. Default 7, 1–30. |
 | `limits.deletedLinkRecoveryDays` | Undo window for a deleted link; then it is purged. Default 7, 1–30. |
@@ -131,24 +131,7 @@ pnpm run bootstrap
 pnpm run deploy
 ```
 
-This checks the account first. Preview changes with `pnpm run diff`.
-
-### Upgrade: `admin.<domain>` becomes `app.<domain>`
-
-The site at `admin.<domain>` is now the app at `app.<domain>`. Only names in the code changed: the stack `shortlinks-<slug>-admin`, its CloudFront distribution (and its Free plan), web ACL, user pool and Lambda stay the same resources. It takes two deploys, in order; do not skip the first.
-
-1. In `config/deploy.json`, rename `subdomains.admin` to `subdomains.app` if you set it (the old key is now rejected). If you never set `subdomains`, change nothing.
-2. Deploy this version: `pnpm run diff`, then `pnpm run deploy`. The edge stack adds a certificate for `app.<domain>` and keeps the `admin.<domain>` one; the `shortlinks-<slug>-admin` stack moves the distribution's alias, its two DNS records (replaced), the sign-in callback and sign-out URLs and the Lambda settings to `app.<domain>`. A replacement of the user pool, a distribution, a web ACL or a table: stop.
-3. Open `https://app.<domain>/`, sign in and sign out (you sign in again: sessions are per hostname). `admin.<domain>` stops working; there is no redirect. The Google client keeps its redirect URI `https://auth.<domain>/oauth2/idpresponse`.
-4. Deploy 2 (the commit that removes the old certificate): `pnpm run diff` shows `AdminCertificate` and its output removed from
-   `shortlinks-<slug>-edge` and the output `LegacyAdminCertificateArn` removed from `shortlinks-<slug>-admin`. Deploy, then list the zone read-only:
-   `aws route53 list-resource-record-sets --profile <profile> --hosted-zone-id <hostedZoneId> --query "ResourceRecordSets[?contains(Name, 'admin.<domain>.')]"`.
-   It must print `[]`. CloudFormation can leave the old certificate's DNS validation CNAME (`_<hash>.admin.<domain>.`);
-   delete any record listed with `aws route53 change-resource-record-sets --profile <profile> --hosted-zone-id <hostedZoneId> --change-batch file://<file>`,
-   where `<file>` holds `{"Changes":[{"Action":"DELETE","ResourceRecordSet":<the record exactly as listed>}]}`.
-   Deployers who never deployed R1 deploy the R1 commit first; skipping it would replace a certificate in use.
-
-If you set `subdomains.admin` to a value other than `admin`, this version pins the old certificate to `admin.<domain>`, so the edge diff shows `AdminCertificate` replaced while the distribution still uses it. Do not deploy it; open an issue.
+This checks the account first. Preview changes with `pnpm run diff`. A new install deploys the current version as is; an existing deployment follows "Upgrading an existing deployment" below.
 
 ### What the deploy creates today
 
@@ -198,8 +181,8 @@ The hostnames below use the default subdomains; with `subdomains` set, use yours
 2. Store the client ID and secret in Secrets Manager, never in the shell history: write `{"clientId":"…","clientSecret":"…"}` to a file only you can read (`umask 077`), then run `aws secretsmanager create-secret --profile <profile> --region <region> --name shortlinks-<slug>/google-oauth --secret-string file://<file>` and delete the file. The deploy fails at the Google provider if this secret is missing.
 3. Deploy (`pnpm run deploy`). `adminGoogleSub` is required: if you do not know your Google account ID yet, set any digits (for example `"0"`) for this first deploy. The `auth.<domain>` certificate can take up to an hour to work after the first deploy.
 4. CloudFront console > the `app.<domain>` distribution > subscribe it to the **Free** plan. Leave the hosted zone attached to the redirect distribution's plan. The `shortlinks-<slug>-admin` stack uses only AWS-managed cache, origin request and response headers policies and its own web ACL `shortlinks-<slug>-admin-acl` (`limits.appWafRateLimitPer5Min` requests per IP per 5 minutes, default 300); keep it that way, and never rename that web ACL.
-5. If you already know your Google account ID, set `adminGoogleSub` before the first deploy and skip the second: get it from Google's OAuth Playground (`https://developers.google.com/oauthplayground`, authorize `openid` and `userinfo.email`, exchange the code, then GET `https://openidconnect.googleapis.com/v1/userinfo`; the `sub` value is the ID, the same in every app). With placeholder digits the first deploy is two deploys. Open `https://app.<domain>/` and sign in with Google as `adminEmail`: the page shows your Google account ID. Add it to `config/deploy.json` as `"adminGoogleSub": "<id>"`, run `pnpm run deploy` again, reload. Only that Google account, with a verified email equal to `adminEmail`, gets in; any other account is a stranger and sees the screens described under "Members, requests and invites" (without an ID).
-6. Sessions: cookies only (no tokens in page script); a sign-in lasts up to 7 days; signing out revokes it. Edits reach visitors within 60 seconds. The list loads 100 links at a time ("Load more") in storage order, not by date (no index until other users arrive).
+5. If you already know your Google account ID, set `adminGoogleSub` before the first deploy and skip the second: get it from Google's OAuth Playground (`https://developers.google.com/oauthplayground`, authorize `openid` and `userinfo.email`, exchange the code, then GET `https://openidconnect.googleapis.com/v1/userinfo`; the `sub` value is the ID, the same in every app). With placeholder digits the first deploy is two deploys. Open `https://app.<domain>/` and sign in with Google as `adminEmail`: the page shows your Google account ID. Add it to `config/deploy.json` as `"adminGoogleSub": "<id>"`, run `pnpm run deploy` again, reload. Only that Google account, with a verified email equal to `adminEmail`, is the admin; any other account is a stranger until it joins and sees the screens described under "Members, requests and invites" (without an ID).
+6. Sessions: cookies only (no tokens in page script); a sign-in lasts up to 7 days; signing out revokes it. Edits reach visitors within 60 seconds. Lists load 100 links at a time ("Load more"): a person's own links newest first, the admin's "All links" in storage order, not by date.
 7. Changing the Google client secret: update the secret value, then copy it into Cognito. `update-identity-provider` replaces the whole provider-details map, and the saved map contains the client secret, so keep it in a private temporary folder. CloudFormation does not re-read an unchanged secret reference.
 
    ```sh
@@ -214,13 +197,13 @@ The hostnames below use the default subdomains; with `subdomains` set, use yours
 
 The admin is the one Google account matching `adminEmail` and `adminGoogleSub`. Everyone else who signs in is a stranger until they join by an invite or an approved request. Screens a person can see: "<domain> is invite only" with a request form ("Why do you want to join?", up to `requestReasonMaxChars` (500) characters); "Request sent"; "Not approved" with the date they may ask again; "Your account is blocked" with `contactEmail`; "Your account is deleted" with "Restore my account".
 
-- **Requests.** Pending for `pendingRequestDays` (14), then deleted with the person's sign-in record. The admin approves or rejects under Requests. A rejected person (by Google account and by email address) can ask again after `rejectionCooldownDays` (30) and cannot be invited before then.
-- **Invites.** Off until the owner sets `invitesEnabled` and `emailsEnabled` to `true` (both `false` by default; phase 6 mail must be live first). Each member has `openInvitesPerMember` (5) open invites at a time, plus any extra the admin grants. An invite works only for that address, which must be a Google account (Gmail or Google Workspace; a Workspace address needs the token's `hd` to match its domain), and expires after `inviteExpiryDays` (3). The invite is mailed to, and listed as, the address as typed; limits, blocks and the invite's match at sign-in use the normalised address (lower case; for Gmail, dots and anything after `+` dropped). Invites cannot be cancelled: an open invite stays open until it is accepted or expires, and the slot frees then. An invite that expires unused, or is closed because its sender was blocked or deleted their account, keeps a keyed hash of the address for `inviteMemoryDays` (90), refusing new invites to it. One live invite per address. The admin is exempt from these invite limits, but not from `linkChecksPerDay`.
-- **Links.** Members get random codes only, at most `linksPerUserPerDay` (20) new links a day, and one destination change per link every `editCooldownHours` (24). Links disabled for safety or by the admin are locked for members, and the admin cannot switch on a link its owner switched off. Deleting a link stops it at once and keeps it under "Deleted" for `deletedLinkRecoveryDays` (7); then the cleanup job purges it (destination, owner and all stats; the code stays as a tombstone and is never reused). The admin's all-links list moved to "All links" (`/api/admin/links`).
+- **Requests.** Pending for `pendingRequestDays` (14), then deleted with the person's sign-in record. The admin approves or rejects under Requests. A rejected person (by Google account and by email address) can ask again after `rejectionCooldownDays` (30) and cannot be invited by a member before then; the admin can still invite them.
+- **Invites.** Off until the owner sets `invitesEnabled` and `emailsEnabled` to `true` (both `false` by default; mail must be verified first, see "Email (SES)"). Each member has `openInvitesPerMember` (5) open invites at a time, plus any extra the admin grants. An invite works only for that address, which must be a Google account (Gmail or Google Workspace; a Workspace address needs the token's `hd` to match its domain), and expires after `inviteExpiryDays` (3). The invite is mailed to, and listed as, the address as typed; limits, blocks and the invite's match at sign-in use the normalised address (lower case; for Gmail, dots and anything after `+` dropped). Invites cannot be cancelled: an open invite stays open until it is accepted or expires, and the slot frees then. An invite that expires unused, or is closed because its sender was blocked or deleted their account, keeps a keyed hash of the address for `inviteMemoryDays` (90), refusing new invites to it. One live invite per address. The admin is exempt from these invite limits, but not from `linkChecksPerDay`.
+- **Links.** Members get random codes only, at most `linksPerUserPerDay` (20) new links a day, and one destination change per link every `editCooldownHours` (24). Links disabled for safety or by the admin are locked for members, and the admin cannot switch on a link its owner switched off. Deleting a link stops it at once and keeps it under "Deleted" for `deletedLinkRecoveryDays` (7); then the cleanup job purges it (destination, owner and all stats; the code stays as a tombstone and is never reused). The admin sees every link under "All links" (`/api/admin/links`).
 - **Accounts.** "Delete my account" stops the member's links and closes open invites. Signing in within `deletedAccountRecoveryDays` (7) offers "Restore my account", unless the admin deleted it: an admin deletion cannot be undone. After that everything is purged and the person can be invited again as a new member. Blocking is reversible and stops all of the member's links (410 "link removed") within about a minute. A blocked person's Google account ID and email stay on record indefinitely, so they cannot request, be invited or come back. The admin can also block an email or Google account ID with no member behind it; a member an email block missed (just joined, or their Google email changed) is blocked in full when they next sign in. Blocking an account its owner deleted keeps the deletion: the account is still purged, and the block stays after the purge; removing that block never restores the account.
 - **Cleanup.** The schedule `shortlinks-<slug>-cleanup` runs the jobs Lambda `shortlinks-<slug>-jobs` daily at `cleanupHourLocal` (3):00 in `timeZone`. It deletes sign-in records of strangers older than `strangerCleanupDays` (7) with no membership, live request or open invite, deletes expired requests and invites, and purges expired deletions. It resumes where it stopped.
 - **Address key.** The secret `shortlinks-<slug>/address-key` is created by the deploy with a random value and kept if the stack is deleted. Do not delete or rotate it: invite memory and rejection records are keyed with it.
-- **Upgrade note (checkpoint D4).** The Cognito user pool gains the custom attribute `hd` (mapped from Google's `hd` claim). CloudFormation updates the pool in place and the attribute can never be removed.
+- **Workspace domain.** The Cognito user pool has the custom attribute `hd` (mapped from Google's `hd` claim). A Cognito custom attribute can never be removed.
 
 ### Link safety
 
@@ -232,7 +215,7 @@ Every create and destination edit runs, in order:
 
 A destination that cannot be visited is allowed after checking the addresses collected so far. A redirect to a forbidden address, or more than `maxRedirectHops` redirects, is refused. A Web Risk failure refuses the link ("Couldn't check this link right now. Try again."). Each link stores `redirectChain` (host and path only, never query strings) and `lastCheckedAt`.
 
-**Daily safety net.** At most `linkChecksPerDay` (default 3,000) Web Risk calls a day for everyone, admin included, of which `recheckChecksPerDay` (default 1,000) is kept for the re-check. At most `linkChecksPerMemberPerDay` (default 150) per person. Each check reserves `maxRedirectHops` + 1 calls and returns what it did not use. On a limit, checks are refused until the next local day and the admin is told once a day (logged until mail arrives in a later phase). One check runs at a time per person (`checkLockSeconds`).
+**Daily safety net.** At most `linkChecksPerDay` (default 3,000) Web Risk calls a day for everyone, admin included, of which `recheckChecksPerDay` (default 1,000) is kept for the re-check. At most `linkChecksPerMemberPerDay` (default 150) per person. Each check reserves `maxRedirectHops` + 1 calls and returns what it did not use. On a limit, checks are refused until the next local day and the admin is told by email once a day (with `emailsEnabled` off, nothing is sent; see "Email (SES)"). One check runs at a time per person (`checkLockSeconds`).
 
 **Web Risk setup (owner, Google Cloud console).**
 
@@ -261,7 +244,7 @@ To rotate, write the new key to the file the same way, then run `aws secretsmana
 - Public suffixes (`com`, `co.uk`, …) and `<domain>` with its subdomains are refused; platform suffixes such as `github.io` need a confirmation.
 - Adding shows a draft with how many links it would disable (counted in the background by `shortlinks-<slug>-jobs`). Confirm (available once the count shows) disables matching links in the background in two passes `blocklistCacheSeconds` apart; visitors see "link removed" within about 2 minutes.
 - Removing an entry does not re-enable links: it moves to Removed, where "Re-enable the links it disabled" stays available. A link another active entry also matches stays blocked under that entry.
-- The jobs Lambda role has these AWS permissions: on the data table `GetItem`, `Query`, `Scan`, `UpdateItem`, `PutItem`, `DeleteItem`, `ConditionCheckItem` and `BatchWriteItem`, plus `Query` on its `gsi1` index; on the stats table `Query` and `BatchWriteItem` (purge); on the user pool `cognito-idp:ListUsers` and `cognito-idp:AdminDeleteUser` (cleanup and purge of sign-in records). Re-enable lists the blocklist with a Query.
+- The jobs Lambda role has these AWS permissions: on the data table `GetItem`, `Query`, `Scan`, `UpdateItem`, `PutItem`, `DeleteItem`, `ConditionCheckItem` and `BatchWriteItem`, plus `Query` on its `gsi1` index; on the stats table `Query` and `BatchWriteItem` (purge); on the user pool `cognito-idp:ListUsers` and `cognito-idp:AdminDeleteUser` (cleanup and purge of sign-in records); `ses:SendEmail` on the mail identity and the configuration set `shortlinks-<slug>-mail`; `secretsmanager:GetSecretValue` and `secretsmanager:DescribeSecret` on the secret `shortlinks-<slug>/address-key`; and writing to its own log group. Re-enable lists the blocklist with a Query.
 
 **Re-check.** `shortlinks-<slug>-recheck` runs daily at 02:45 in `timeZone`. Links clicked in the last `recheckLookbackDays` and not checked for `recheckIntervalDays` are re-followed (up to `recheckMaxLinksPerNight`, `recheckBatchSize` at a time, `recheckConcurrency` in parallel). A bad link is disabled with a notice and the admin is told. A Web Risk outage stops the run without disabling anything. An unreachable destination keeps its stored chain.
 
@@ -337,21 +320,6 @@ Seven alarms email `alertEmail` (default `adminEmail`) through SNS. Confirm the 
 
 To see who is behind an attack, turn on logging for the web ACL `shortlinks-<slug>-redirect-acl` in the WAF console (it records client IPs). Investigate, then turn it off and delete the logs. Never rename or replace the web ACL.
 
-### Upgrading to phase 6: owner index and data migration
-
-Sites deployed before phase 6 upgrade in two steps, after the earlier phase 6 deploys.
-
-1. Deploy this version on its own. The only change is a new index `gsi1` on the table `shortlinks-<slug>-data` (DynamoDB adds one index per deploy); `pnpm run diff` also shows the redirect and stats roles gaining `<table>/index/*` in their table permissions. Wait until the index is active:
-   `aws dynamodb describe-table --profile <profile> --region <region> --table-name shortlinks-<slug>-data --query 'Table.GlobalSecondaryIndexes[].IndexStatus'` prints `["ACTIVE"]`.
-2. Run `pnpm run migrate:phase6`. It is a dry run: it checks the AWS account, reads the whole table and prints what it would change. Then run `pnpm run migrate:phase6 --apply`. It:
-   - creates your member record from `adminEmail` and `adminGoogleSub` (joined on your oldest link's date);
-   - gives you every link created by the retired command line script (`seed-script`) or by your old sign-in ID;
-   - turns the old "disabled" into "disabled by owner" and adds the index keys, keeping each link's status, so live links keep redirecting and disabled links stay disabled;
-   - deletes the daily totals of removed links (their codes stay taken).
-3. Run `pnpm run migrate:phase6` again: it must print `updates 0` and `stats rows 0`. If the apply run printed conflicts (a link changed while it ran), run the apply again; every write checks the item is unchanged, so re-running is always safe.
-
-The script refuses to run once anyone besides you is a member.
-
 ### Email (SES)
 
 Mail is sent through Amazon SES from `no-reply@<mailSubdomain>.<domain>` (`mailSubdomain`, default `mail`), so complaints never touch the apex domain's own mail. The deploy creates:
@@ -362,7 +330,7 @@ Mail is sent through Amazon SES from `no-reply@<mailSubdomain>.<domain>` (`mailS
 
 Emails sent: invites (capped site-wide at `inviteEmailsPerDay`, default 500), "You're in", a daily digest of pending requests to `alertEmail` at `requestDigestHourLocal` (default 9; a count, never the request text), and admin alerts. A hard bounce of a member's invite switches that member's invites off (`invitesOff: bounce`) and tells the admin. Gmail does not report complaints to SES.
 
-Switches, both top-level and `false` by default: with `emailsEnabled: false` nothing is emailed (alerts go only to the Lambda logs); with `invitesEnabled: false` nobody can send invites. Turn both on only after the rollout checklist.
+Switches, both top-level and `false` by default: with `emailsEnabled: false` nothing is emailed: alerts are not sent, and the Lambda log shows `Notify skipped (emails off)`; with `invitesEnabled: false` nobody can send invites. Turn both on only after the setup below and "Before inviting anyone".
 
 Setup:
 
@@ -371,27 +339,36 @@ Setup:
 3. Google Postmaster Tools (`https://postmaster.google.com`): add `<mailSubdomain>.<domain>`, add the TXT record Google shows to the hosted zone by hand (Route 53 console), then verify.
 4. Confirm the SNS subscription email for the alerts topic if you have not.
 
-### Rollout
+### Upgrading an existing deployment
 
-Each step is a deploy; live links keep working at every step.
+A deployment made before members, link safety and mail existed upgrades in this order. Live links keep working throughout.
 
-1. R1: `app.<domain>` goes live beside the old certificate. Check sign-in and sign-out on `https://app.<domain>/`.
-2. R2/D1: the old certificate is removed, the redirect reads both link shapes and owner state, and all config keys arrive. Check that no `admin.<domain>` records remain.
-3. D2: the owner index alone. Wait for `ACTIVE`, then run `pnpm run migrate:phase6` (dry run, then `--apply`); see "Upgrading to phase 6".
-4. D3: link safety. Create the Web Risk secret `shortlinks-<slug>/web-risk` first.
-5. D4: people (members, requests, invites still off).
-6. D5: the mail identity, the privacy page, and the old seed script removed.
+1. If the app is still at `admin.<domain>`: rename `subdomains.admin` to `subdomains.app` in `config/deploy.json` if you set it (if you never set `subdomains`, change nothing). Deploy commit `c47b050` first, on its own: it adds a certificate for `app.<domain>` beside the `admin.<domain>` one and moves the app there (same stack, distribution, web ACL, user pool and Lambda). Deploying the current version straight away would replace a certificate in use. If you set `subdomains.admin` to a value other than `admin`, do not deploy it; open an issue. Then open `https://app.<domain>/`, sign in and sign out (sessions are per hostname; `admin.<domain>` stops working, with no redirect).
+2. Create the Web Risk secret `shortlinks-<slug>/web-risk` (see "Link safety"). Without it every link check answers 503.
+3. Deploy the current version: `pnpm run diff`, then `pnpm run deploy`. If the diff shows a replacement of the user pool, a distribution, a web ACL or a table, stop. The deploy adds the index `gsi1` on the table `shortlinks-<slug>-data` and the custom attribute `hd` on the user pool (it can never be removed). Wait until the index is active:
+   `aws dynamodb describe-table --profile <profile> --region <region> --table-name shortlinks-<slug>-data --query 'Table.GlobalSecondaryIndexes[].IndexStatus'` prints `["ACTIVE"]`.
+4. If you came from `admin.<domain>`, list its records read-only:
+   `aws route53 list-resource-record-sets --profile <profile> --hosted-zone-id <hostedZoneId> --query "ResourceRecordSets[?contains(Name, 'admin.<domain>.')]"`.
+   It must print `[]`. CloudFormation can leave a DNS validation CNAME (`_<hash>.admin.<domain>.`); delete any record listed with `aws route53 change-resource-record-sets --profile <profile> --hosted-zone-id <hostedZoneId> --change-batch file://<file>`, where `<file>` holds `{"Changes":[{"Action":"DELETE","ResourceRecordSet":<the record exactly as listed>}]}`.
+5. Run `pnpm run migrate:phase6`. It is a dry run: it checks the AWS account, reads the whole table and prints what it would change. Then run `pnpm run migrate:phase6 --apply`. It:
+   - creates your member record from `adminEmail` and `adminGoogleSub` (joined on your oldest link's date);
+   - gives you every link created by the retired command line script (`seed-script`) or by your earlier sign-in ID;
+   - turns "disabled" into "disabled by owner" and adds the index keys, keeping each link's status, so live links keep redirecting and disabled links stay disabled;
+   - deletes the daily totals of removed links (their codes stay taken).
 
-Then:
+   Run `pnpm run migrate:phase6` again: it must print `updates 0` and `stats rows 0`. If the apply run printed conflicts (a link changed while it ran), run the apply again; every write checks the item is unchanged, so re-running is always safe. The script refuses to run once anyone besides you is a member, so run it before anyone joins.
+6. Set up mail (see "Email (SES)"), then follow "Before inviting anyone". `emailsEnabled` and `invitesEnabled` are switched on last.
 
-- Raise the Lambda concurrency limit (Service Quotas, quota `L-B99A9384`, ask for 1,000), then set the reserved concurrencies (`appReservedConcurrency`, `fetcherReservedConcurrency`, `redirectReservedConcurrency`; their sum must fit the limit and be at most 900). A new account's limit is 10 until AWS approves the increase (dxb.io requested 1,000 on 2026-12-03; pending), so leave them `null` until then.
+### Before inviting anyone
+
+- Raise the Lambda concurrency limit (Service Quotas, quota `L-B99A9384`, ask for 1,000), then set the reserved concurrencies (`appReservedConcurrency`, `fetcherReservedConcurrency`, `redirectReservedConcurrency`; their sum must fit the limit and be at most 900). A new account's limit is often 10 until AWS approves the increase, so leave them `null` until then.
 - Restrict the Web Risk key to the Web Risk API, lower its `SearchUris` per-minute quota (for example 60; Google has no daily quota for it, the app enforces `linkChecksPerDay`) and add a billing budget alert.
 - Re-check every active link until it reports done:
   ```sh
   aws lambda invoke --profile <profile> --region <region> --function-name shortlinks-<slug>-recheck --cli-read-timeout 900 --cli-binary-format raw-in-base64-out --payload '{"mode":"all"}' /tmp/recheck-all.json && cat /tmp/recheck-all.json
   ```
   Repeat until it shows `"done":true`.
-- Set `emailsEnabled` and `invitesEnabled` to `true` and deploy.
+- Once mail is verified (see "Email (SES)"), set `emailsEnabled` and `invitesEnabled` to `true` and deploy.
 - Send a test invite to a second Google account you own and accept it. Sign in with a Google account that is not a test user and check the request form. Only then invite anyone.
 
 ### Remove

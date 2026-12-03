@@ -56,7 +56,7 @@ function invite(over: Partial<InviteItem> = {}): InviteItem {
 }
 
 function setup(over: { invitesEnabled?: boolean; emailsEnabled?: boolean } = {}) {
-  const sent = invite({ inviteId: INVITE_ID, email: 'johnsmith@gmail.com' })
+  const sent = invite({ inviteId: INVITE_ID, email: 'testuser@gmail.com' })
   const invites = {
     send: vi.fn().mockResolvedValue({ ok: true, invite: sent } satisfies SendResult),
     withdraw: vi.fn().mockResolvedValue(undefined),
@@ -152,22 +152,22 @@ describe('invite routes', () => {
   it('sends with the hashed token and mails the link', async () => {
     const { invites, mailer, call } = setup()
     const res = await call('POST', '/api/invites', {
-      ...post('John.Smith@gmail.com'),
+      ...post('Test.User@gmail.com'),
       actor: actorOf(false, { extraInvites: 2 }),
     })
     expect(res.statusCode).toBe(201)
     expect(invites.send).toHaveBeenCalledWith(
       expect.objectContaining({
         inviteId: INVITE_ID,
-        emailNorm: 'johnsmith@gmail.com',
-        sentTo: 'John.Smith@gmail.com',
+        emailNorm: 'testuser@gmail.com',
+        sentTo: 'Test.User@gmail.com',
         slots: base.limits.openInvitesPerMember + 2,
         isAdmin: false,
       }),
     )
     expect(mailer.send).toHaveBeenCalledOnce()
     const message = mailer.send.mock.calls[0]![0]
-    expect(message.to).toBe('John.Smith@gmail.com')
+    expect(message.to).toBe('Test.User@gmail.com')
     expect(message.subject).toBe('Me@x.test invited you to example.com')
     expect(message.text).toContain(`https://app.example.com/#/invite/${TOKEN}`)
     expect(message.tags).toEqual({ kind: 'invite', inviter: '555' })
@@ -250,7 +250,7 @@ describe('invite routes', () => {
     const { invites, call } = setup()
     invites.listByInviter.mockResolvedValue({
       invites: [
-        invite({ sentTo: 'John.Smith@gmail.com' }),
+        invite({ sentTo: 'Test.User@gmail.com' }),
         invite({ inviteId: 'id2', expiresAt: NOW - 1 }),
       ],
     })
@@ -258,7 +258,7 @@ describe('invite routes', () => {
     expect(invites.listByInviter).toHaveBeenCalledWith('555', undefined)
     const body = parse(res)
     expect(body.items?.map((i) => i.state)).toEqual(['open', 'expired'])
-    expect(body.items?.[0]?.email).toBe('John.Smith@gmail.com')
+    expect(body.items?.[0]?.email).toBe('Test.User@gmail.com')
     expect(body.items?.[1]?.email).toBe(invite().email)
     expect(body.invites).toEqual({ pending: 1, available: 4 })
     expect(res.body).not.toContain('secret-addr')
@@ -321,14 +321,14 @@ describe('invite accept', () => {
   }
 
   it('accepts a Gmail invite and passes the inviter check for a member inviter', async () => {
-    const { invites, call } = withInvite({ email: 'johnsmith@gmail.com' })
-    const actor = accepting({ email: 'John.Smith+x@googlemail.com', emailVerified: true, hd: null })
+    const { invites, call } = withInvite({ email: 'testuser@gmail.com' })
+    const actor = accepting({ email: 'Test.User+x@googlemail.com', emailVerified: true, hd: null })
     const res = await acceptCall(call, actor)
     expect([res.statusCode, JSON.parse(res.body ?? '')]).toEqual([200, { state: 'member' }])
     expect(invites.get).toHaveBeenCalledWith(INVITE_ID)
     expect(invites.accept).toHaveBeenCalledWith(
       expect.objectContaining({ inviteId: INVITE_ID }),
-      { googleSub: '777', email: 'John.Smith+x@googlemail.com', emailNorm: 'johnsmith@gmail.com' },
+      { googleSub: '777', email: 'Test.User+x@googlemail.com', emailNorm: 'testuser@gmail.com' },
       NOW,
       true,
     )
@@ -347,23 +347,29 @@ describe('invite accept', () => {
   })
 
   it('requires the Workspace hosted domain for non-Gmail addresses', async () => {
-    const { invites, call } = withInvite({ email: 'jane@company.ae' })
-    const ok = await acceptCall(call, accepting({ email: 'jane@company.ae', hd: 'company.ae' }))
+    const { invites, call } = withInvite({ email: 'test.member@workspace.test' })
+    const ok = await acceptCall(
+      call,
+      accepting({ email: 'test.member@workspace.test', hd: 'workspace.test' }),
+    )
     expect(ok.statusCode).toBe(200)
     for (const hd of [null, 'other.ae']) {
-      const res = await acceptCall(call, accepting({ email: 'jane@company.ae', hd }))
+      const res = await acceptCall(call, accepting({ email: 'test.member@workspace.test', hd }))
       expect([res.statusCode, parse(res)]).toEqual([409, INVALID])
     }
     expect(invites.accept).toHaveBeenCalledOnce()
   })
 
   it('refuses every mismatch with one identical body before writing', async () => {
-    const workspace = { email: 'jane@company.ae', hd: 'company.ae' }
+    const workspace = { email: 'test.member@workspace.test', hd: 'workspace.test' }
     const cases: [Partial<InviteItem> | undefined, Partial<IdClaims>][] = [
-      [{ email: 'jane@company.ae' }, { ...workspace, email: 'jane2@company.ae' }],
-      [{ email: 'jane@company.ae' }, { ...workspace, emailVerified: false }],
-      [{ email: 'jane@company.ae', state: 'accepted' }, workspace],
-      [{ email: 'jane@company.ae', expiresAt: NOW }, workspace],
+      [
+        { email: 'test.member@workspace.test' },
+        { ...workspace, email: 'test.member2@workspace.test' },
+      ],
+      [{ email: 'test.member@workspace.test' }, { ...workspace, emailVerified: false }],
+      [{ email: 'test.member@workspace.test', state: 'accepted' }, workspace],
+      [{ email: 'test.member@workspace.test', expiresAt: NOW }, workspace],
       [undefined, workspace],
     ]
     const bodies = new Set<string>()

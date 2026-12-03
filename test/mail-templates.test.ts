@@ -66,13 +66,13 @@ describe('alerts', () => {
   })
 
   it('builds the invites-off alerts', () => {
-    expect(invitesOffAlert({ memberEmail: 'm@example.org', bounced: 'x@y.com' })).toEqual({
+    expect(invitesOffAlert({ memberEmail: 'm@example.org', bounced: 'x@example.org' })).toEqual({
       subject: 'Invites switched off for m@example.org',
-      text: 'An invite they sent to x@y.com bounced, so their invites are off. Turn them back on in the app.',
+      text: 'An invite they sent to x@example.org bounced, so their invites are off. Turn them back on in the app.',
     })
-    expect(invitesOffAlert({ bounced: 'x@y.com' })).toEqual({
+    expect(invitesOffAlert({ bounced: 'x@example.org' })).toEqual({
       subject: 'Admin invite bounced',
-      text: 'An invite to x@y.com bounced.',
+      text: 'An invite to x@example.org bounced.',
     })
   })
 })

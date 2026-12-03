@@ -5,7 +5,7 @@ import { MigrationRefused, planLinkUpdate, planMigration } from '../scripts/migr
 const ADMIN = '111111111111111111111'
 const TABLE = 'data'
 const NOW = '2026-12-03T10:00:00.000Z'
-const EMAIL = 'Ops.Team+x@GoogleMail.com'
+const EMAIL = 'Sample.Admin+x@GoogleMail.com'
 
 const legacyActive = {
   pk: 'LINK#abc',
@@ -155,7 +155,7 @@ describe('planMigration', () => {
         sk: 'PROFILE',
         googleSub: ADMIN,
         email: EMAIL,
-        emailNorm: 'opsteam@gmail.com',
+        emailNorm: 'sampleadmin@gmail.com',
         status: 'active',
         joinedAt: '2026-10-01T00:00:00.000Z',
         via: 'migration',

@@ -6,14 +6,14 @@ const ID = 'shortlinks-example-com/address-key'
 
 describe('addressDigest', () => {
   it('matches the known vector', () => {
-    expect(addressDigest('test-key', 'johnsmith@gmail.com')).toBe(
-      '8cI9AhthAZFYDJ8htLqJOjjaO3B4Vwct0LbtouYVYH0',
+    expect(addressDigest('test-key', 'testuser@gmail.com')).toBe(
+      'iPqyHzBS9WJ0cSlM_IwOz2KXHG92nQAd3s0IwtsV8QY',
     )
   })
 
   it('changes with the key', () => {
-    expect(addressDigest('other', 'johnsmith@gmail.com')).not.toBe(
-      addressDigest('test-key', 'johnsmith@gmail.com'),
+    expect(addressDigest('other', 'testuser@gmail.com')).not.toBe(
+      addressDigest('test-key', 'testuser@gmail.com'),
     )
   })
 })

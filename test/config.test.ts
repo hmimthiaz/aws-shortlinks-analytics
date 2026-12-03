@@ -109,8 +109,8 @@ describe('loadConfig', () => {
   })
 
   it('accepts a Google account id', () => {
-    expect(load({ adminGoogleSub: '110169484474386276334' }).adminGoogleSub).toBe(
-      '110169484474386276334',
+    expect(load({ adminGoogleSub: '100000000000000000001' }).adminGoogleSub).toBe(
+      '100000000000000000001',
     )
   })
 
