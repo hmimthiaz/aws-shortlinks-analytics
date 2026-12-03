@@ -1,7 +1,15 @@
 import { api } from './api.js'
-import { avatar } from './avatar.js'
+import { avatar, personLabel } from './avatar.js'
 import { clear, h } from './dom.js'
-import { errorText } from './format.js'
+import { errorText, formatDate } from './format.js'
+import { busy } from './ui/busy.js'
+import { confirmDialog } from './ui/confirm.js'
+import { openDialog } from './ui/dialog.js'
+import { icon } from './ui/icons.js'
+import { mountList } from './ui/list.js'
+import { noteLine, pageHeader } from './ui/page.js'
+import { emptyState, row } from './ui/rows.js'
+import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
 
 interface RequestItem {
@@ -15,133 +23,180 @@ interface RequestItem {
   picture?: string
 }
 
-interface ListBody {
-  items: RequestItem[]
-  nextCursor: string | null
+const SHORT_ID_MIN = 9
+const SHORT_ID_EDGE = 4
+
+export function shortId(sub: string): string {
+  if (sub.length < SHORT_ID_MIN) return sub
+  return `${sub.slice(0, SHORT_ID_EDGE)}…${sub.slice(-SHORT_ID_EDGE)}`
+}
+
+export function answerError(
+  code: string | undefined,
+  body: unknown,
+): { text: string; reload: boolean } {
+  if (code === 'already_member') return { text: 'This person is already a member.', reload: false }
+  if (code === 'blocked') return { text: 'This person is blocked.', reload: false }
+  if (code === 'request_changed') return { text: errorText(body), reload: true }
+  if (code === 'request_not_pending')
+    return { text: 'This request was already answered.', reload: true }
+  return { text: errorText(body), reload: false }
+}
+
+function errorCode(body: unknown): string | undefined {
+  const code = (body as { error?: unknown } | null)?.error
+  return typeof code === 'string' ? code : undefined
+}
+
+function showReason(item: RequestItem): void {
+  const close = h('button', { type: 'button', class: 'btn btn-sm btn-ghost' }, 'Close')
+  const dialog = openDialog([
+    h(
+      'div',
+      { class: 'flex items-center gap-3 mb-3' },
+      avatar(item, 'md'),
+      h(
+        'div',
+        { class: 'min-w-0' },
+        h('div', { class: 'font-medium truncate' }, personLabel(item)),
+        h('div', { class: 'text-xs text-base-content/50 font-mono break-all' }, item.googleSub),
+      ),
+    ),
+    h('blockquote', { class: 'border-l-2 border-base-300 pl-3 whitespace-pre-wrap' }, item.reason),
+    h('div', { class: 'modal-action' }, close),
+  ])
+  close.addEventListener('click', () => dialog.close())
 }
 
 export async function renderAdminRequests(root: HTMLElement, ctx: ViewContext): Promise<void> {
-  const { onSignedOut } = ctx
-  const state = ctx.route.name === 'adminRequests' ? ctx.route.state : 'pending'
+  const { me, onSignedOut } = ctx
+  const rejected = ctx.route.name === 'adminRequests' && ctx.route.state === 'rejected'
+  const { pendingRequestDays, rejectionCooldownDays } = me.settings
+  const timeZone = me.settings.timeZone
   clear(root)
-  const alert = h('p', { role: 'alert' })
-  const tbody = h('tbody')
-  const more = h('button', { type: 'button' }, 'Load more') as HTMLButtonElement
-  more.hidden = true
-  let cursor: string | null = null
 
-  function reset(): void {
-    clear(tbody)
-    cursor = null
-  }
-
-  function action(item: RequestItem, verb: 'approve' | 'reject', label: string): HTMLElement {
-    const button = h('button', { type: 'button' }, label) as HTMLButtonElement
-    button.addEventListener('click', () => {
-      if (verb === 'reject' && !confirm(`Reject the request from ${item.email}?`)) return
-      void (async () => {
-        clear(alert)
-        button.disabled = true
-        const res = await api(`/api/admin/requests/${encodeURIComponent(item.googleSub)}/${verb}`, {
-          method: 'POST',
-          body: { createdAt: item.createdAt },
-        })
-        button.disabled = false
-        if (res.status === 401) {
-          onSignedOut()
-          return
-        }
-        if (res.status !== 200) {
-          alert.textContent = errorText(res.body)
-          return
-        }
-        reset()
-        await load()
-      })()
+  async function answer(
+    item: RequestItem,
+    verb: 'approve' | 'reject',
+    reload: () => void,
+  ): Promise<boolean> {
+    const res = await api(`/api/admin/requests/${encodeURIComponent(item.googleSub)}/${verb}`, {
+      method: 'POST',
+      body: { createdAt: item.createdAt },
     })
-    return button
-  }
-
-  function row(item: RequestItem): HTMLElement {
-    const cells = [
-      h(
-        'td',
-        {},
-        avatar(item, 'sm'),
-        ' ',
-        item.email,
-        ...(item.name === undefined ? [] : [` ${item.name}`]),
-      ),
-      h('td', {}, item.googleSub),
-      h('td', {}, item.reason),
-      h('td', {}, item.createdAt.slice(0, 10)),
-      h('td', {}, item.expiresAt.slice(0, 10)),
-    ]
-    if (state === 'pending') {
-      cells.push(
-        h('td', {}, action(item, 'approve', 'Approve'), ' ', action(item, 'reject', 'Reject')),
-      )
-    }
-    return h('tr', {}, ...cells)
-  }
-
-  async function load(): Promise<void> {
-    more.disabled = true
-    more.textContent = 'Loading…'
-    clear(alert)
-    const params = new URLSearchParams({ state })
-    if (cursor !== null) params.set('cursor', cursor)
-    const res = await api(`/api/admin/requests?${params.toString()}`)
-    more.disabled = false
-    more.textContent = 'Load more'
     if (res.status === 401) {
       onSignedOut()
-      return
+      return false
     }
-    if (res.status !== 200) {
-      alert.textContent = errorText(res.body)
-      return
+    if (res.status === 200) {
+      toast(
+        verb === 'approve' ? 'Approved. They can sign in now.' : 'Request rejected',
+        verb === 'approve' ? 'success' : 'info',
+      )
+      reload()
+      return true
     }
-    const body = res.body as ListBody
-    for (const item of body.items) tbody.append(row(item))
-    cursor = body.nextCursor
-    more.hidden = cursor === null
+    const failure = answerError(errorCode(res.body), res.body)
+    toast(failure.text, 'error')
+    if (failure.reload) reload()
+    return false
   }
 
-  more.addEventListener('click', () => {
-    void load()
-  })
+  function actions(item: RequestItem, reload: () => void): Node[] {
+    const reject = h(
+      'button',
+      { type: 'button', class: 'btn btn-sm btn-ghost text-error' },
+      icon('x'),
+      h('span', { class: 'hidden sm:inline' }, 'Reject'),
+    )
+    reject.addEventListener('click', () => {
+      confirmDialog({
+        title: 'Reject this request?',
+        body: `${item.email} can ask again after ${rejectionCooldownDays} days.`,
+        confirmLabel: 'Reject',
+        onConfirm: async () => {
+          await answer(item, 'reject', reload)
+          return undefined
+        },
+      })
+    })
+    const approve = h(
+      'button',
+      { type: 'button', class: 'btn btn-sm btn-primary' },
+      icon('check'),
+      h('span', { class: 'hidden sm:inline' }, 'Approve'),
+    ) as HTMLButtonElement
+    approve.addEventListener('click', () => {
+      const restore = busy(approve, 'Approving…')
+      void answer(item, 'approve', reload).then((ok) => {
+        if (!ok) restore()
+      })
+    })
+    return [reject, approve]
+  }
 
-  root.append(
-    h('h1', {}, 'Requests'),
-    h(
-      'p',
-      {},
-      h('a', { href: '#/admin/requests' }, 'Pending'),
-      ' ',
-      h('a', { href: '#/admin/requests/rejected' }, 'Rejected'),
-    ),
-    alert,
-    h(
-      'table',
-      {},
-      h(
-        'thead',
-        {},
+  function renderRow(item: RequestItem, reload: () => void): HTMLElement {
+    const reason = h(
+      'button',
+      { type: 'button', class: 'text-left line-clamp-2 hover:underline', title: 'Read in full' },
+      item.reason,
+    )
+    reason.addEventListener('click', () => showReason(item))
+    return row({
+      lead: avatar(item, 'sm'),
+      title: [h('span', { class: 'font-medium truncate' }, item.name ?? item.email)],
+      body: reason,
+      meta: [
+        item.name === undefined ? undefined : item.email,
+        `Asked ${formatDate(item.createdAt, timeZone)}`,
+        `${rejected ? 'Can ask again' : 'Expires'} ${formatDate(item.expiresAt, timeZone)}`,
         h(
-          'tr',
-          {},
-          h('th', {}, 'Email'),
-          h('th', {}, 'Google ID'),
-          h('th', {}, 'Reason'),
-          h('th', {}, 'Asked'),
-          h('th', {}, 'Expires'),
-          h('th', {}, ''),
+          'span',
+          { class: 'font-mono', title: `Google ID ${item.googleSub}` },
+          shortId(item.googleSub),
         ),
-      ),
-      tbody,
-    ),
-    more,
+      ],
+      actions: rejected ? undefined : actions(item, reload),
+    })
+  }
+
+  const listRoot = h('div')
+  root.append(
+    pageHeader({
+      title: 'Join requests',
+      description: 'People who signed in without an invite and asked to join.',
+    }),
+    listRoot,
   )
-  await load()
+  mountList<RequestItem>(listRoot, {
+    endpoint: '/api/admin/requests',
+    baseParams: { state: rejected ? 'rejected' : 'pending' },
+    tabs: [
+      { href: '#/admin/requests', label: 'Pending', countKey: 'pending', active: !rejected },
+      {
+        href: '#/admin/requests/rejected',
+        label: 'Rejected',
+        countKey: 'rejected',
+        active: rejected,
+      },
+    ],
+    searchPlaceholder: 'Search email, name, Google ID or reason',
+    noun: ['request', 'requests'],
+    note: noteLine(
+      rejected
+        ? `Rejected people can ask again after ${rejectionCooldownDays} days.`
+        : `Pending requests expire after ${pendingRequestDays} days if nobody answers.`,
+    ),
+    renderRow,
+    empty: () =>
+      emptyState(
+        'inbox',
+        rejected ? 'No rejected requests' : 'All caught up',
+        rejected
+          ? 'Rejected requests appear here until the person can ask again.'
+          : 'New requests to join appear here.',
+      ),
+    onSignedOut,
+  })
+  await Promise.resolve()
 }
