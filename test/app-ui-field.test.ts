@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { applyServerError, checkAll, field } from '../app/src/ui/field.js'
+import { applyServerError, checkAll, field, formAlert } from '../app/src/ui/field.js'
 
 class FakeNode {
   children: FakeNode[] = []
@@ -159,5 +159,20 @@ describe('applyServerError', () => {
     ).toBe(true)
     expect(byId(root, 'code-error')?.textContent).toBe('Fallback.')
     expect(applyServerError({ error: 'nope' }, { code_taken: { field: f } })).toBe(false)
+  })
+})
+
+describe('formAlert', () => {
+  it('starts hidden, shows a message and clears it', () => {
+    const alert = formAlert()
+    const el = node(alert.el)
+    expect(el.attrs.role).toBe('alert')
+    expect(el.attrs.class).toContain('hidden')
+    alert.show('Something went wrong.')
+    expect(el.textContent).toBe('Something went wrong.')
+    expect(el.attrs.class).not.toContain('hidden')
+    alert.clear()
+    expect(el.textContent).toBe('')
+    expect(el.attrs.class).toContain('hidden')
   })
 })

@@ -37,3 +37,20 @@ export function applyAppearance(
   if (theme) root.setAttribute('data-theme', theme)
   else root.removeAttribute('data-theme')
 }
+
+const NO_STORAGE: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
+  getItem: () => null,
+  setItem: () => undefined,
+  removeItem: () => undefined,
+}
+
+// Reading the localStorage global itself throws where the browser blocks storage.
+export function browserStorage(
+  read: () => Storage = () => globalThis.localStorage,
+): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
+  try {
+    return read()
+  } catch {
+    return NO_STORAGE
+  }
+}

@@ -25,7 +25,7 @@ const LINK: Record<LinkState, Look> = {
   },
   paused: { cls: 'badge badge-sm gap-1 badge-ghost', icon: 'pause', label: 'Paused' },
   hold: {
-    cls: 'badge badge-sm gap-1 badge-error badge-soft tooltip',
+    cls: 'badge badge-sm gap-1 badge-error badge-soft',
     icon: 'shield-alert',
     label: 'Safety hold',
   },
@@ -99,7 +99,7 @@ export function linkState(link: LinkLike): LinkState {
 
 export function linkBadge(link: LinkLike): HTMLElement {
   const state = linkState(link)
-  if (state === 'hold') return render(LINK.hold, { 'data-tip': link.safetyDisabled?.notice ?? '' })
+  if (state === 'hold') return render(LINK.hold, { title: link.safetyDisabled?.notice ?? '' })
   return render(LINK[state])
 }
 

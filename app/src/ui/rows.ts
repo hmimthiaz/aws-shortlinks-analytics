@@ -6,7 +6,7 @@ import { toast } from './toast.js'
 
 type MetaPiece = Node | string | undefined | false
 
-const ROW = 'flex items-center gap-3 px-4 py-3 border-b border-base-300 last:border-b-0'
+const ROW_LINE = 'px-4 py-3 border-b border-base-300 last:border-b-0 hover:bg-base-200/50'
 
 function joined(pieces: MetaPiece[]): (Node | string)[] {
   const kept = pieces.filter((piece): piece is Node | string => Boolean(piece))
@@ -35,24 +35,30 @@ export function row(parts: {
   const main = h(
     'div',
     { class: 'min-w-0 flex-1' },
-    h('div', { class: 'flex items-center gap-2 min-w-0 font-medium' }, ...parts.title),
+    h('div', { class: 'flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0' }, ...parts.title),
   )
-  if (parts.body) main.append(parts.body)
-  const meta = joined(parts.meta)
-  if (meta.length > 0)
+  if (parts.body) main.append(h('div', { class: 'text-sm mt-1' }, parts.body))
+  const pieces = parts.meta.filter((piece): piece is Node | string => Boolean(piece))
+  if (pieces.length > 0)
     main.append(
       h(
         'div',
-        { class: 'flex flex-wrap items-center gap-x-1.5 text-xs text-base-content/60 mt-0.5' },
-        ...meta,
+        { class: 'text-xs text-base-content/60 mt-1 flex flex-wrap gap-x-1.5 gap-y-0.5' },
+        ...joined(pieces.map((piece) => h('span', { class: 'min-w-0' }, piece))),
       ),
     )
-  const li = h('li', { class: ROW })
-  if (parts.lead) li.append(parts.lead)
+  const li = h('li', { class: `flex flex-wrap items-start gap-x-3 gap-y-2 ${ROW_LINE}` })
+  if (parts.lead) li.append(h('div', { class: 'shrink-0' }, parts.lead))
   li.append(main)
-  if (parts.side) li.append(parts.side)
+  if (parts.side) li.append(h('div', { class: 'shrink-0 text-right' }, parts.side))
   if (parts.actions && parts.actions.length > 0)
-    li.append(h('div', { class: 'flex items-center gap-1 shrink-0' }, ...parts.actions))
+    li.append(
+      h(
+        'div',
+        { class: 'flex flex-wrap gap-1 items-center justify-end w-full sm:w-auto shrink-0' },
+        ...parts.actions,
+      ),
+    )
   return li
 }
 
@@ -94,11 +100,11 @@ export function linkRow(
   const date = formatDate(link.createdAt, o.timeZone)
   const title = h(
     'div',
-    { class: 'flex items-center gap-2 min-w-0' },
+    { class: 'flex flex-wrap items-center gap-x-2 gap-y-1' },
     h(
       'a',
       {
-        class: 'font-medium mono link link-hover truncate',
+        class: 'font-medium mono link link-hover',
         href: `#/links/${encodeURIComponent(link.code)}`,
       },
       shortLink,
@@ -108,38 +114,44 @@ export function linkRow(
   if (linkState(link) !== 'active') title.append(linkBadge(link))
   const desktopMeta = h(
     'span',
-    { class: 'hidden sm:inline-flex items-center gap-x-1.5 shrink-0' },
+    { class: 'hidden sm:inline-flex items-center gap-x-1.5 whitespace-nowrap' },
     h('span', { 'aria-hidden': 'true' }, '·'),
     ...joined([date, ownerLink(o.owner)]),
   )
   const second = h(
     'div',
-    { class: 'flex items-center gap-x-1.5 min-w-0 text-xs text-base-content/60 mt-0.5' },
+    { class: 'text-xs text-base-content/60 mt-0.5 flex gap-x-1.5 min-w-0' },
     ...destinationLine(link.destination),
     desktopMeta,
   )
   const phone = h(
     'div',
     {
-      class: 'flex flex-wrap items-center gap-x-1.5 text-xs text-base-content/60 mt-0.5 sm:hidden',
+      class: 'sm:hidden flex flex-wrap items-center gap-x-1.5 text-xs text-base-content/60 mt-0.5',
     },
     ...joined([
-      link.clicks === undefined ? undefined : clicksText(link.clicks),
+      link.clicks === undefined
+        ? undefined
+        : h('span', { class: 'tabular-nums' }, clicksText(link.clicks)),
       date,
       ownerLink(o.owner),
     ]),
   )
-  const li = h('li', { class: ROW }, h('div', { class: 'min-w-0 flex-1' }, title, second, phone))
+  const li = h(
+    'li',
+    { class: `flex items-center gap-3 ${ROW_LINE}` },
+    h('div', { class: 'min-w-0 flex-1' }, title, second, phone),
+  )
   if (link.clicks !== undefined)
     li.append(
       h(
         'div',
-        { class: 'hidden sm:flex flex-col items-end shrink-0' },
-        h('span', { class: 'font-medium tabular-nums' }, link.clicks.toLocaleString('en-GB')),
-        h('span', { class: 'text-xs text-base-content/60' }, 'clicks'),
+        { class: 'hidden sm:block text-right shrink-0' },
+        h('div', { class: 'font-medium tabular-nums' }, link.clicks.toLocaleString('en-GB')),
+        h('div', { class: 'text-xs text-base-content/50' }, 'clicks'),
       ),
     )
-  li.append(o.menu)
+  li.append(h('div', { class: 'shrink-0' }, o.menu))
   return li
 }
 
@@ -149,7 +161,7 @@ export function rowMenu(
   const list = h('ul', {
     tabindex: '0',
     class:
-      'dropdown-content menu bg-base-100 rounded-box border border-base-300 z-10 w-52 p-2 shadow-sm',
+      'dropdown-content menu bg-base-100 border border-base-300 rounded-box w-44 shadow-lg z-10',
   })
   for (const item of items) {
     const entry = item.href
@@ -183,7 +195,7 @@ export function copyButton(text: string): HTMLElement {
     'button',
     {
       type: 'button',
-      class: 'btn btn-ghost btn-xs btn-square hidden sm:inline-flex',
+      class: 'btn btn-ghost btn-xs btn-square hidden sm:inline-flex opacity-60 hover:opacity-100',
       'aria-label': 'Copy short link',
     },
     icon('copy'),
@@ -200,11 +212,11 @@ export function emptyState(
 ): HTMLElement {
   const box = h(
     'div',
-    { class: 'flex flex-col items-center text-center gap-2 px-4 py-12' },
-    icon(iconName, 'size-8 opacity-50'),
+    { class: 'text-center py-16 px-4' },
+    h('div', { class: 'text-base-content/30 inline-flex mb-3' }, icon(iconName, 'size-10')),
     h('h2', { class: 'font-semibold' }, title),
-    h('p', { class: 'text-sm text-base-content/70 max-w-sm' }, body),
+    h('p', { class: 'text-base-content/60 mt-1 max-w-sm mx-auto' }, body),
   )
-  if (action) box.append(action)
+  if (action) box.append(h('div', { class: 'mt-4' }, action))
   return box
 }

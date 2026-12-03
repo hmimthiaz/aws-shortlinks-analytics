@@ -6,7 +6,7 @@
   themes:
     nord --default,
     halloween --prefersdark;
-  exclude: svg;
+  exclude: svg, loading, tooltip;
   logs: false;
 }
 

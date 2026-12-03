@@ -4,7 +4,13 @@ import { h } from './dom.js'
 import type { Me } from './me.js'
 import { busy } from './ui/busy.js'
 import { icon, type IconName } from './ui/icons.js'
-import { applyAppearance, readAppearance, saveAppearance, type Appearance } from './ui/theme.js'
+import {
+  applyAppearance,
+  browserStorage,
+  readAppearance,
+  saveAppearance,
+  type Appearance,
+} from './ui/theme.js'
 import { toast } from './ui/toast.js'
 
 const SECTIONS = ['#/admin/members', '#/blocklist', '#/admin/requests']
@@ -39,7 +45,7 @@ function signOutButton(className: string): HTMLButtonElement {
 function brand(domain: string): HTMLElement {
   return h(
     'a',
-    { href: '#/', class: 'flex items-center gap-2 font-semibold' },
+    { href: '#/', class: 'flex items-center gap-2 font-semibold text-base tracking-tight' },
     h('span', { class: 'bg-primary text-primary-content rounded-md p-1.5' }, icon('link-2')),
     domain,
   )
@@ -52,23 +58,36 @@ function navItem(href: string, name: IconName, label: string, extra?: Node): HTM
 }
 
 function navMenu(me: Me): HTMLElement {
-  const items = [navItem('#/', 'list', 'My links'), navItem('#/invites', 'mail-plus', 'Invites')]
+  const nav = h(
+    'nav',
+    {},
+    h(
+      'ul',
+      { class: 'menu w-full px-3 mt-3 gap-0.5' },
+      navItem('#/', 'list', 'My links'),
+      navItem('#/invites', 'mail-plus', 'Invites'),
+    ),
+  )
   if (me.isAdmin) {
     const pending = me.pendingRequests ?? 0
     const badge =
       pending > 0
         ? h('span', { class: 'badge badge-sm badge-primary ml-auto' }, String(pending))
         : undefined
-    items.push(
-      h('li', { class: 'menu-title' }, 'Admin'),
-      navItem('#/admin/links', 'globe', 'All links'),
-      navItem('#/admin/requests', 'inbox', 'Requests', badge),
-      navItem('#/admin/members', 'users', 'Members'),
-      navItem('#/admin/blocks', 'user-x', 'Blocked people'),
-      navItem('#/blocklist', 'shield-ban', 'Blocklist'),
+    nav.append(
+      h(
+        'ul',
+        { class: 'menu w-full px-3 gap-0.5' },
+        h('li', { class: 'menu-title text-xs uppercase tracking-wider' }, 'Admin'),
+        navItem('#/admin/links', 'globe', 'All links'),
+        navItem('#/admin/requests', 'inbox', 'Requests', badge),
+        navItem('#/admin/members', 'users', 'Members'),
+        navItem('#/admin/blocks', 'user-x', 'Blocked people'),
+        navItem('#/blocklist', 'shield-ban', 'Blocklist'),
+      ),
     )
   }
-  return h('ul', { class: 'menu w-full flex-1' }, ...items)
+  return nav
 }
 
 const APPEARANCES: { value: Appearance; icon: IconName; label: string }[] = [
@@ -84,31 +103,38 @@ function appearancePicker(): HTMLElement {
         'button',
         { type: 'button', role: 'radio' },
         icon(choice.icon),
-        choice.label,
+        h('span', { class: 'text-[11px]' }, choice.label),
       ) as HTMLButtonElement,
   )
   const mark = (current: Appearance): void => {
     APPEARANCES.forEach((choice, i) => {
       const chosen = choice.value === current
-      buttons[i]!.setAttribute('class', `btn btn-xs flex-1 ${chosen ? 'btn-primary' : 'btn-ghost'}`)
+      buttons[i]!.setAttribute(
+        'class',
+        `btn btn-xs h-auto py-1.5 flex-col gap-0.5 ${chosen ? 'btn-primary' : 'btn-ghost'}`,
+      )
       buttons[i]!.setAttribute('aria-checked', String(chosen))
     })
   }
   APPEARANCES.forEach((choice, i) => {
     buttons[i]!.addEventListener('click', () => {
-      saveAppearance(localStorage, choice.value)
+      saveAppearance(browserStorage(), choice.value)
       applyAppearance(document.documentElement, choice.value)
       mark(choice.value)
     })
   })
-  mark(readAppearance(localStorage))
+  mark(readAppearance(browserStorage()))
   return h(
     'div',
     { class: 'flex flex-col items-stretch gap-1 hover:bg-transparent cursor-default' },
-    h('span', { class: 'text-xs opacity-60', id: 'appearance-label' }, 'Appearance'),
+    h('span', { class: 'text-xs text-base-content/60', id: 'appearance-label' }, 'Appearance'),
     h(
       'div',
-      { role: 'radiogroup', 'aria-labelledby': 'appearance-label', class: 'flex gap-1' },
+      {
+        role: 'radiogroup',
+        'aria-labelledby': 'appearance-label',
+        class: 'grid grid-cols-3 gap-1',
+      },
       ...buttons,
     ),
   )
@@ -122,22 +148,26 @@ function userMenu(me: Me): HTMLElement {
     { class: 'dropdown dropdown-top w-full' },
     h(
       'div',
-      { tabindex: '0', role: 'button', class: 'btn btn-ghost w-full justify-start h-auto py-2' },
+      {
+        tabindex: '0',
+        role: 'button',
+        class: 'btn btn-ghost w-full justify-start h-auto py-2 font-normal',
+      },
       avatar(me, 'sm'),
       h(
         'span',
-        { class: 'flex-1 min-w-0 text-left' },
-        h('span', { class: 'block truncate text-sm' }, personLabel(me)),
-        h('span', { class: 'block text-xs opacity-60' }, me.isAdmin ? 'Admin' : 'Member'),
+        { class: 'min-w-0 text-left' },
+        h('span', { class: 'block truncate text-xs font-medium' }, personLabel(me)),
+        h('span', { class: 'block text-xs text-base-content/50' }, me.isAdmin ? 'Admin' : 'Member'),
       ),
-      icon('chevrons-up-down'),
+      icon('chevrons-up-down', 'ml-auto opacity-50'),
     ),
     h(
       'ul',
       {
         tabindex: '0',
         class:
-          'dropdown-content menu bg-base-100 rounded-box border border-base-300 w-full shadow mb-2 z-50',
+          'dropdown-content menu bg-base-100 rounded-box border border-base-300 w-full shadow-lg mb-2 p-2 z-50',
       },
       navItem('#/account', 'user', 'Account'),
       h('li', {}, appearancePicker()),
@@ -169,13 +199,13 @@ export function renderShell(page: HTMLElement, me: Me): HTMLElement {
       { class: 'drawer-content flex flex-col min-h-screen' },
       h(
         'div',
-        { class: 'navbar bg-base-100 border-b border-base-300 gap-2 lg:hidden' },
+        { class: 'navbar bg-base-100 border-b border-base-300 lg:hidden' },
         h(
           'label',
           { for: 'nav', class: 'btn btn-ghost btn-sm btn-square', 'aria-label': 'Open menu' },
           icon('menu'),
         ),
-        h('a', { href: '#/', class: 'font-semibold' }, me.domain),
+        h('a', { href: '#/', class: 'font-semibold ml-2' }, me.domain),
         h(
           'a',
           {
@@ -195,10 +225,10 @@ export function renderShell(page: HTMLElement, me: Me): HTMLElement {
       h(
         'aside',
         { class: 'bg-base-100 border-r border-base-300 w-64 min-h-full flex flex-col' },
-        h('div', { class: 'p-4' }, brand(me.domain)),
+        h('div', { class: 'px-5 py-5' }, brand(me.domain)),
         h(
           'div',
-          { class: 'px-4' },
+          { class: 'px-3' },
           h(
             'a',
             { href: '#/new', class: 'btn btn-primary btn-sm w-full' },
@@ -207,7 +237,7 @@ export function renderShell(page: HTMLElement, me: Me): HTMLElement {
           ),
         ),
         menu,
-        h('div', { class: 'p-2' }, userMenu(me)),
+        h('div', { class: 'mt-auto border-t border-base-300 p-3' }, userMenu(me)),
       ),
     ),
   )

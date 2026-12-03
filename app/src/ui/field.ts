@@ -1,7 +1,7 @@
 import { h } from '../dom.js'
 import { icon } from './icons.js'
 
-export type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
 
 export interface FieldOptions {
   id: string

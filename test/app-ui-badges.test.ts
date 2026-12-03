@@ -58,10 +58,10 @@ describe('linkState', () => {
 })
 
 describe('badges', () => {
-  it('renders the link badge with its notice as a tooltip', () => {
+  it('renders the hold badge with its notice as a title', () => {
     const badge = node(linkBadge({ status: 'active', safetyDisabled: { notice: '<b>why</b>' } }))
-    expect(badge.attrs.class).toContain('badge-error badge-soft tooltip')
-    expect(badge.attrs['data-tip']).toBe('<b>why</b>')
+    expect(badge.attrs.class).toContain('badge-error badge-soft')
+    expect(badge.attrs.title).toBe('<b>why</b>')
     expect(badge.textContent).toBe('Safety hold')
     expect(node(linkBadge({ status: 'active' })).textContent).toBe('Active')
   })

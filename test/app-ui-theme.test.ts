@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { applyAppearance, readAppearance, saveAppearance, themeFor } from '../app/src/ui/theme.js'
+import {
+  applyAppearance,
+  browserStorage,
+  readAppearance,
+  saveAppearance,
+  THEME_KEY,
+  themeFor,
+} from '../app/src/ui/theme.js'
 
 const throwing = () => {
   throw new Error('denied')
@@ -49,5 +56,16 @@ describe('applyAppearance', () => {
     expect(root.setAttribute).toHaveBeenCalledWith('data-theme', 'halloween')
     applyAppearance(root, 'system')
     expect(root.removeAttribute).toHaveBeenCalledWith('data-theme')
+  })
+})
+
+describe('browserStorage', () => {
+  it('falls back to no storage when reading localStorage throws', () => {
+    const storage = browserStorage(() => {
+      throw new Error('SecurityError')
+    })
+    expect(storage.getItem(THEME_KEY)).toBeNull()
+    expect(() => storage.setItem(THEME_KEY, 'dark')).not.toThrow()
+    expect(readAppearance(storage)).toBe('system')
   })
 })

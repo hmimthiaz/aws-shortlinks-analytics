@@ -17,7 +17,7 @@ import { parseRoute, type Route } from './route.js'
 import { centredPage, renderShell } from './shell.js'
 import { renderState } from './state-view.js'
 import { renderStats } from './stats-view.js'
-import { applyAppearance, readAppearance } from './ui/theme.js'
+import { applyAppearance, browserStorage, readAppearance } from './ui/theme.js'
 import type { View } from './view.js'
 
 const app = document.getElementById('app')
@@ -145,7 +145,7 @@ async function boot(root: HTMLElement): Promise<void> {
   })
 }
 
-applyAppearance(document.documentElement, readAppearance(localStorage))
+applyAppearance(document.documentElement, readAppearance(browserStorage()))
 
 if (app) {
   window.addEventListener('hashchange', () => {

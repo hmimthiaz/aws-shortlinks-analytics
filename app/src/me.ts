@@ -1,6 +1,6 @@
 export type MeState = 'member' | 'stranger' | 'pending' | 'rejected' | 'blocked' | 'deleted'
 
-export interface MeSettings {
+interface MeSettings {
   timeZone: string
   linksPerUserPerDay: number
   openInvitesPerMember: number

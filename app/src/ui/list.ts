@@ -35,13 +35,9 @@ function skeleton(): HTMLElement {
     list.append(
       h(
         'li',
-        { class: 'flex items-center gap-3 px-4 py-3 border-b border-base-300 last:border-b-0' },
-        h(
-          'div',
-          { class: 'flex-1 space-y-2' },
-          h('div', { class: 'skeleton h-4 w-40' }),
-          h('div', { class: 'skeleton h-3 w-64 max-w-full' }),
-        ),
+        { class: 'px-4 py-3 border-b border-base-300 space-y-2' },
+        h('div', { class: 'skeleton h-4 w-48' }),
+        h('div', { class: 'skeleton h-3 w-72 max-w-full' }),
       ),
     )
   return h('div', { class: CARD, 'aria-busy': 'true' }, list)
@@ -52,13 +48,13 @@ function errorAlert(onRetry: () => void): HTMLElement {
   retry.addEventListener('click', onRetry)
   return h(
     'div',
-    { role: 'alert', class: 'alert alert-error alert-soft' },
+    { role: 'alert', class: 'alert alert-error alert-soft mb-4' },
     icon('circle-alert'),
     h(
       'div',
       {},
       h('div', { class: 'font-medium' }, "Couldn't load this page"),
-      h('div', { class: 'text-sm' }, 'Temporarily unavailable. Try again in a minute.'),
+      h('div', { class: 'text-xs' }, 'Temporarily unavailable. Try again in a minute.'),
     ),
     retry,
   )
@@ -107,13 +103,17 @@ export function mountList<T>(root: HTMLElement, options: ListOptions<T>): void {
   searchInput.value = q
   const clearButton = h(
     'button',
-    { type: 'button', class: 'btn btn-sm btn-ghost' },
+    {
+      type: 'button',
+      class: 'btn btn-sm btn-ghost shrink-0',
+      'aria-label': 'Clear search and filter',
+    },
     icon('x'),
     h('span', { class: 'hidden sm:inline' }, 'Clear'),
   )
   const toolbar = h(
     'div',
-    { class: 'flex items-center gap-2 mb-4' },
+    { class: 'flex gap-2 mb-4' },
     h(
       'label',
       { class: 'input input-sm flex-1 min-w-0 sm:flex-none sm:w-80' },
@@ -186,17 +186,18 @@ export function mountList<T>(root: HTMLElement, options: ListOptions<T>): void {
       )
       return
     }
-    const parts: Node[] = []
+    const card = h('div', { class: CARD })
     if (items.length > 0)
-      parts.push(
-        h(
-          'div',
-          { class: CARD },
-          h('ul', {}, ...items.map((item) => options.renderRow(item, reload))),
-        ),
+      card.append(h('ul', {}, ...items.map((item) => options.renderRow(item, reload))))
+    if (state === 'error') {
+      body.replaceChildren(
+        card,
+        errorAlert(() => void load(cursor)),
       )
-    parts.push(state === 'error' ? errorAlert(() => void load(cursor)) : footer(state === 'more'))
-    body.replaceChildren(...parts)
+      return
+    }
+    card.append(footer(state === 'more'))
+    body.replaceChildren(card)
   }
 
   function moreButton(label: string, loading: boolean): HTMLElement {
@@ -213,7 +214,8 @@ export function mountList<T>(root: HTMLElement, options: ListOptions<T>): void {
 
   function footer(loading: boolean): HTMLElement {
     const bar = h('div', {
-      class: 'flex flex-wrap items-center justify-between gap-2 mt-3 text-sm text-base-content/60',
+      class:
+        'border-t border-base-300 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-base-content/60',
     })
     if (items.length === 0) {
       bar.append(
@@ -342,7 +344,7 @@ function tabBar(
     )
     if (tab.countKey) {
       const badge = h('span', {
-        class: tab.active ? 'badge badge-sm badge-primary' : 'badge badge-sm badge-ghost',
+        class: tab.active ? 'badge badge-xs badge-primary' : 'badge badge-xs badge-ghost',
       })
       badge.hidden = true
       badges.set(tab.countKey, badge)
