@@ -19,6 +19,7 @@ const { renderAccount } = await import('../app/src/account-view.js')
 const { renderInvites } = await import('../app/src/invites-view.js')
 const { renderLinks } = await import('../app/src/links-view.js')
 const { renderStats } = await import('../app/src/stats-view.js')
+const { inviteTitle } = await import('../app/src/ui/rows.js')
 
 const SETTINGS = {
   timeZone: 'UTC',
@@ -174,12 +175,28 @@ describe('renderLinks', () => {
   })
 })
 
-const invite = (state: string, extra: Record<string, string> = {}) => ({
+const invite = (state: string, extra: Record<string, unknown> = {}) => ({
   email: `${state}@example.com`,
   state,
   sentAt: '2026-11-20T10:00:00Z',
   expiresAt: '2026-11-27T10:00:00Z',
   ...extra,
+})
+
+describe('inviteTitle', () => {
+  const base = { inviteId: 'i', sentAt: '', expiresAt: '' }
+  it('names who joined, by name then email', () => {
+    const accepted = { ...base, state: 'accepted', acceptedBy: '1' }
+    expect(
+      inviteTitle({ ...accepted, acceptedByProfile: { email: 'a@x.test', name: 'Ann' } }),
+    ).toBe('Ann')
+    expect(inviteTitle({ ...accepted, acceptedByProfile: { email: 'a@x.test' } })).toBe('a@x.test')
+    expect(inviteTitle(accepted)).toBe('Invite accepted')
+  })
+  it('uses the invited address until someone joins', () => {
+    expect(inviteTitle({ ...base, state: 'open', email: 'b@x.test' })).toBe('b@x.test')
+    expect(inviteTitle({ ...base, state: 'open' })).toBe('—')
+  })
 })
 
 describe('renderInvites', () => {
@@ -206,6 +223,49 @@ describe('renderInvites', () => {
     await flush()
     expect(apiMock).toHaveBeenLastCalledWith('/api/invites?cursor=c1')
     expect(button(root, 'Load more')?.attrs.class).toContain('hidden')
+  })
+
+  it('titles an accepted invite by who joined and links it for the admin', async () => {
+    apiMock.mockResolvedValueOnce({
+      status: 200,
+      body: {
+        items: [
+          invite('accepted', {
+            acceptedBy: '116011540594934610237',
+            acceptedByProfile: { email: 'ann@x.test', name: 'Ann Lee' },
+          }),
+          invite('accepted', {
+            acceptedBy: '222',
+            acceptedByProfile: { email: 'bo@x.test' },
+          }),
+        ],
+        nextCursor: null,
+        invites: null,
+        invitesOpen: true,
+      },
+    })
+    await renderInvites(asElement(root), ctx({ name: 'invites' }, true))
+    expect(text(root)).toContain('Ann Lee')
+    expect(text(root)).toContain('bo@x.test')
+    expect(text(root)).not.toContain('joined as')
+    const link = byTag(root, 'a').find((a) => a.textContent === 'Ann Lee')
+    expect(link?.attrs.href).toBe('#/admin/members/116011540594934610237')
+  })
+
+  it('falls back to Invite accepted without a profile and links nothing for a member', async () => {
+    apiMock.mockResolvedValueOnce({
+      status: 200,
+      body: {
+        items: [invite('accepted', { acceptedBy: '116011540594934610237' })],
+        nextCursor: null,
+        invites: { pending: 0, available: 3 },
+        invitesOpen: true,
+      },
+    })
+    await renderInvites(asElement(root), ctx({ name: 'invites' }))
+    expect(text(root)).toContain('Invite accepted')
+    expect(text(root)).toContain('joined as 1160…0237')
+    expect(byTag(root, 'a').some((a) => a.attrs.href?.startsWith('#/admin/members/'))).toBe(false)
   })
 
   it('tells the admin there is no limit and shows the empty state', async () => {

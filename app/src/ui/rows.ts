@@ -1,6 +1,6 @@
 import { h } from '../dom.js'
-import { formatDate } from '../format.js'
-import { linkBadge, linkState, type LinkLike } from './badges.js'
+import { formatDate, type InviteView } from '../format.js'
+import { inviteBadge, linkBadge, linkState, type LinkLike } from './badges.js'
 import { icon, type IconName } from './icons.js'
 import { toast } from './toast.js'
 
@@ -221,4 +221,48 @@ export function emptyState(
   )
   if (action) box.append(h('div', { class: 'mt-4' }, action))
   return box
+}
+
+const ID_EDGE = 4
+
+export function shortId(id: string): string {
+  return id.length > ID_EDGE * 2 ? `${id.slice(0, ID_EDGE)}…${id.slice(-ID_EDGE)}` : id
+}
+
+export function memberHref(sub: string): string {
+  return `#/admin/members/${encodeURIComponent(sub)}`
+}
+
+// An accepted invite is titled by who joined; the invited address may be gone by then.
+export function inviteTitle(invite: InviteView): string {
+  const profile = invite.acceptedByProfile
+  if (profile) return profile.name ?? profile.email
+  if (invite.acceptedBy !== undefined) return 'Invite accepted'
+  return invite.email ?? '—'
+}
+
+function joinedAs(sub: string, isAdmin: boolean): Node {
+  const id = isAdmin
+    ? h('a', { class: 'link link-hover mono', href: memberHref(sub) }, shortId(sub))
+    : h('span', { class: 'mono' }, shortId(sub))
+  return h('span', {}, 'joined as ', id)
+}
+
+export function inviteRow(invite: InviteView, timeZone: string, isAdmin: boolean): HTMLElement {
+  const expires = formatDate(invite.expiresAt, timeZone)
+  const title = inviteTitle(invite)
+  const sub = invite.acceptedBy
+  const titleNode =
+    isAdmin && sub !== undefined
+      ? h('a', { class: 'font-medium truncate link link-hover', href: memberHref(sub) }, title)
+      : h('span', { class: 'font-medium truncate' }, title)
+  return row({
+    title: [titleNode, inviteBadge(invite.state)],
+    meta: [
+      `Sent ${formatDate(invite.sentAt, timeZone)}`,
+      invite.state === 'open' && `expires ${expires}`,
+      invite.state === 'expired' && `expired ${expires}`,
+      sub !== undefined && !invite.acceptedByProfile && joinedAs(sub, isAdmin),
+    ],
+  })
 }

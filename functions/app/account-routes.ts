@@ -16,7 +16,7 @@ import type { ApiDeps, ApiRequest, Routes } from './api.js'
 import type { DocSend } from './dynamo.js'
 import { errorResult, json, type Result } from './http.js'
 import { decodeIndexCursor, encodeIndexCursor, type IndexPageKey } from './index-cursor.js'
-import { inviteView } from './invite-routes.js'
+import { inviteView, withAcceptedProfiles } from './invite-routes.js'
 import type { InviteListOptions, InviteStore } from './invite-store.js'
 import { LINK_FILTERS, type LinkStore, type LinkView } from './link-store.js'
 import { qParam } from './list-query.js'
@@ -436,8 +436,9 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
     const now = deps.now()
     const options: InviteListOptions = { ...parsed.data, now }
     const page = await invites.listByInviter(sub, startKey, options)
+    const items = page.invites.map((invite) => inviteView(invite, now))
     return json(200, {
-      items: page.invites.map((invite) => inviteView(invite, now)),
+      items: await withAcceptedProfiles(items, members),
       nextCursor: page.nextKey ? encodeIndexCursor(page.nextKey) : null,
     })
   }

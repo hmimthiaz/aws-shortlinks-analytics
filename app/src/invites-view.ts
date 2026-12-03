@@ -1,12 +1,11 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
-import { errorText, formatDate, type InviteView } from './format.js'
-import { inviteBadge } from './ui/badges.js'
+import { errorText, type InviteView } from './format.js'
 import { busy } from './ui/busy.js'
 import { applyServerError, field, formAlert } from './ui/field.js'
 import { icon } from './ui/icons.js'
 import { pageHeader, statTiles } from './ui/page.js'
-import { emptyState, row } from './ui/rows.js'
+import { emptyState, inviteRow } from './ui/rows.js'
 import { emailError } from './ui/rules.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
@@ -19,24 +18,6 @@ interface InvitesBody {
 }
 
 const CARD = 'card bg-base-100 border border-base-300 overflow-hidden'
-
-function inviteRow(invite: InviteView, timeZone: string): HTMLElement {
-  const expiry =
-    invite.state === 'open'
-      ? `expires ${formatDate(invite.expiresAt, timeZone)}`
-      : invite.state === 'expired' && `expired ${formatDate(invite.expiresAt, timeZone)}`
-  return row({
-    title: [
-      h('span', { class: 'font-medium truncate' }, invite.email ?? '—'),
-      inviteBadge(invite.state),
-    ],
-    meta: [
-      `Sent ${formatDate(invite.sentAt, timeZone)}`,
-      expiry,
-      invite.acceptedBy && `joined as ${invite.acceptedBy}`,
-    ],
-  })
-}
 
 export async function renderInvites(root: HTMLElement, ctx: ViewContext): Promise<void> {
   const { me, onSignedOut } = ctx
@@ -216,7 +197,7 @@ export async function renderInvites(root: HTMLElement, ctx: ViewContext): Promis
         formDrawn = true
       }
     }
-    for (const invite of body.items) list.append(inviteRow(invite, timeZone))
+    for (const invite of body.items) list.append(inviteRow(invite, timeZone, me.isAdmin))
     shown += body.items.length
     cursor = body.nextCursor
     more.classList.toggle('hidden', cursor === null)

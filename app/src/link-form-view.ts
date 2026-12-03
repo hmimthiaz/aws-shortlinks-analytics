@@ -1,7 +1,7 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
 import { errorText, formatDate, formatDateTime, statsQuery } from './format.js'
-import { presetRange } from './stats-view.js'
+import { barHeight, presetRange } from './stats-view.js'
 import { linkBadge } from './ui/badges.js'
 import { busy } from './ui/busy.js'
 import { confirmDialog } from './ui/confirm.js'
@@ -274,6 +274,16 @@ export function linkNotice(
   return 'none'
 }
 
+// The switch is on while the link is live; its label says the current state.
+export function liveSwitchText(paused: boolean): { title: string; text: string } {
+  return paused
+    ? { title: 'Link is paused', text: 'Switch on to start redirecting visitors again.' }
+    : {
+        title: 'Link is live',
+        text: 'Switch off to pause it: visitors see a “link disabled” page. You can switch it back on any time.',
+      }
+}
+
 const CARD = 'card bg-base-100 border border-base-300'
 const HOLD_SOURCE: Record<string, string> = {
   blocklist: 'A blocklist entry matched this destination',
@@ -432,10 +442,10 @@ function drawStats(target: HTMLElement, stats: StatsBody): void {
   const bars = h('div', { class: 'flex items-end gap-1 h-16' })
   for (const day of days) {
     const bar = h('div', {
-      class: 'flex-1 bg-primary/80 rounded-sm',
+      class: day.clicks > 0 ? 'flex-1 bg-primary/80 rounded-sm' : 'flex-1 bg-base-300 rounded-sm',
       title: `${day.date}: ${day.clicks.toLocaleString()} clicks`,
     })
-    bar.style.height = `${(day.clicks / max) * 100}%`
+    bar.style.height = barHeight(day.clicks, max)
     bars.append(bar)
   }
   target.setAttribute('class', 'flex flex-col gap-3')
@@ -670,10 +680,11 @@ export async function renderEditLink(root: HTMLElement, ctx: ViewContext): Promi
   function manageCard(): HTMLElement {
     const paused = Boolean(link.ownerDisabled)
     const locked = Boolean(link.safetyDisabled || link.adminDisabled)
+    const liveSwitch = liveSwitchText(paused)
     const toggle = h('input', {
       type: 'checkbox',
       class: 'toggle toggle-sm toggle-success',
-      'aria-label': paused ? 'Resume link' : 'Pause link',
+      'aria-label': 'Link is live',
     }) as HTMLInputElement
     toggle.checked = !paused
     toggle.disabled = locked
@@ -726,14 +737,8 @@ export async function renderEditLink(root: HTMLElement, ctx: ViewContext): Promi
           h(
             'div',
             {},
-            h('div', { class: 'font-medium' }, paused ? 'Resume link' : 'Pause link'),
-            h(
-              'div',
-              { class: 'text-xs text-base-content/60' },
-              paused
-                ? 'Start redirecting visitors again.'
-                : 'Visitors see a “link disabled” page. You can resume any time.',
-            ),
+            h('div', { class: 'font-medium' }, liveSwitch.title),
+            h('div', { class: 'text-xs text-base-content/60' }, liveSwitch.text),
           ),
           toggle,
         ),

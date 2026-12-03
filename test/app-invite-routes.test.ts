@@ -5,7 +5,7 @@ import { createApi } from '../functions/app/api.js'
 import { encodeIndexCursor } from '../functions/app/index-cursor.js'
 import type { IdClaims } from '../functions/app/id-token.js'
 import type { InviteItem, InviteStore, SendResult } from '../functions/app/invite-store.js'
-import type { MemberItem } from '../functions/app/member-store.js'
+import type { MemberItem, MemberStore } from '../functions/app/member-store.js'
 import type { RequestStore } from '../functions/app/request-store.js'
 import type { MailMessage } from '../src/shared/mailer.js'
 import { normaliseEmail } from '../src/shared/email.js'
@@ -66,6 +66,7 @@ function setup(over: { invitesEnabled?: boolean; emailsEnabled?: boolean } = {})
     accept: vi.fn().mockResolvedValue({ ok: true }),
   }
   const mailer = { send: vi.fn<(message: MailMessage) => Promise<void>>().mockResolvedValue() }
+  const members = { profiles: vi.fn().mockResolvedValue(new Map()) }
   const inviteCap = {
     reserve: vi.fn<(nowMs: number) => Promise<boolean>>().mockResolvedValue(true),
     refund: vi.fn<(nowMs: number) => Promise<void>>().mockResolvedValue(),
@@ -88,7 +89,7 @@ function setup(over: { invitesEnabled?: boolean; emailsEnabled?: boolean } = {})
     startJob: vi.fn(),
     requests: { get: vi.fn() } as unknown as RequestStore,
     invites: invites as unknown as InviteStore,
-    members: {} as never,
+    members: members as unknown as MemberStore,
     tableName: 'data',
     send: vi.fn(),
     mailer,
@@ -117,7 +118,7 @@ function setup(over: { invitesEnabled?: boolean; emailsEnabled?: boolean } = {})
       actor,
     })
   }
-  return { invites, mailer, inviteCap, call }
+  return { invites, members, mailer, inviteCap, call }
 }
 
 interface Body {
@@ -279,6 +280,46 @@ describe('invite routes', () => {
     expect(parse(admin).invites).toBeNull()
     const bad = await call('GET', '/api/invites', { query: { cursor: '!!' } })
     expect([bad.statusCode, parse(bad).error]).toEqual([400, 'invalid_cursor'])
+  })
+
+  it('names who accepted with one profile read for the unique subs', async () => {
+    const { invites, members, call } = setup()
+    invites.listByInviter.mockResolvedValue({
+      invites: [
+        invite({ state: 'accepted', acceptedBy: '777' }),
+        invite({ inviteId: 'id2', state: 'accepted', acceptedBy: '888' }),
+        invite({ inviteId: 'id3', state: 'accepted', acceptedBy: '777' }),
+        invite({ inviteId: 'id4' }),
+      ],
+    })
+    members.profiles.mockResolvedValue(
+      new Map([['777', { email: 'j@x.test', name: 'Jo', picture: 'https://p.test/j' }]]),
+    )
+    const body = parse(await call('GET', '/api/invites'))
+    expect(members.profiles).toHaveBeenCalledTimes(1)
+    expect(members.profiles).toHaveBeenCalledWith(['777', '888'])
+    expect(body.items?.map((i) => i.acceptedByProfile)).toEqual([
+      { email: 'j@x.test', name: 'Jo' },
+      undefined,
+      { email: 'j@x.test', name: 'Jo' },
+      undefined,
+    ])
+  })
+
+  it('keeps a profile without a name to its email', async () => {
+    const { invites, members, call } = setup()
+    invites.listByInviter.mockResolvedValue({
+      invites: [invite({ state: 'accepted', acceptedBy: '777' })],
+    })
+    members.profiles.mockResolvedValue(new Map([['777', { email: 'j@x.test' }]]))
+    const body = parse(await call('GET', '/api/invites'))
+    expect(body.items?.[0]?.acceptedByProfile).toEqual({ email: 'j@x.test' })
+  })
+
+  it('skips the profile read when no invite was accepted', async () => {
+    const { members, call } = setup()
+    await call('GET', '/api/invites')
+    expect(members.profiles).not.toHaveBeenCalled()
   })
 
   it('accepts a cursor only for the actor own invites', async () => {

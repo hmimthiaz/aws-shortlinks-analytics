@@ -12,11 +12,12 @@ import type { ApiDeps, ApiRequest, Routes } from './api.js'
 import { errorResult, json, type Result } from './http.js'
 import { decodeIndexCursor, encodeIndexCursor } from './index-cursor.js'
 import type { InviteItem, InviteStore } from './invite-store.js'
+import type { MemberStore } from './member-store.js'
 import { claimProfile } from './profile-refresh.js'
 
 export type InviteDeps = Pick<
   ApiDeps,
-  'settings' | 'now' | 'randomToken' | 'admin' | 'tableName' | 'send' | 'inviteCap'
+  'settings' | 'now' | 'randomToken' | 'admin' | 'tableName' | 'send' | 'inviteCap' | 'members'
 > & {
   invites: InviteStore
   mailer: Mailer
@@ -95,6 +96,24 @@ export function inviteView(invite: InviteItem, now: number) {
   }
 }
 
+type InviteView = ReturnType<typeof inviteView>
+
+// One profile read per page; accepted rows can then name the person who joined.
+export async function withAcceptedProfiles(
+  views: InviteView[],
+  members: Pick<MemberStore, 'profiles'>,
+): Promise<(InviteView & { acceptedByProfile?: { email: string; name?: string } })[]> {
+  const subs = [...new Set(views.flatMap((view) => (view.acceptedBy ? [view.acceptedBy] : [])))]
+  if (subs.length === 0) return views
+  const found = await members.profiles(subs)
+  return views.map((view) => {
+    const profile = view.acceptedBy === undefined ? undefined : found.get(view.acceptedBy)
+    if (!profile) return view
+    const { email, name } = profile
+    return { ...view, acceptedByProfile: name === undefined ? { email } : { email, name } }
+  })
+}
+
 export function createInviteRoutes(deps: InviteDeps): Routes {
   const { invites, settings } = deps
   const newToken = deps.randomToken ?? defaultToken
@@ -111,8 +130,9 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
     }
     const now = deps.now()
     const page = await invites.listByInviter(actor.googleSub, startKey)
+    const items = page.invites.map((invite) => inviteView(invite, now))
     return json(200, {
-      items: page.invites.map((invite) => inviteView(invite, now)),
+      items: await withAcceptedProfiles(items, deps.members),
       nextCursor: page.nextKey ? encodeIndexCursor(page.nextKey) : null,
       invites: actor.isAdmin
         ? null

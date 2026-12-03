@@ -803,6 +803,34 @@ describe("admin member's links and invites", () => {
     })
   })
 
+  it('names who accepted a member invite with one profile read', async () => {
+    const { members, invites, call } = setup()
+    members.get.mockResolvedValue(member())
+    invites.listByInviter.mockResolvedValue({
+      invites: [invite('i1', 'accepted'), invite('i2', 'accepted'), invite('i3', 'open')],
+    })
+    members.profiles.mockResolvedValue(
+      new Map([['222', { email: 'b@x.test', name: 'Bo', picture: 'https://p.test/b' }]]),
+    )
+    const res = await call('GET', '/api/admin/members/111/invites')
+    expect(members.profiles).toHaveBeenCalledTimes(1)
+    expect(members.profiles).toHaveBeenCalledWith(['222'])
+    const items = parse(res).items as Record<string, unknown>[]
+    expect(items.map((item) => item.acceptedByProfile)).toEqual([
+      { email: 'b@x.test', name: 'Bo' },
+      { email: 'b@x.test', name: 'Bo' },
+      undefined,
+    ])
+  })
+
+  it('skips the profile read when no member invite was accepted', async () => {
+    const { members, invites, call } = setup()
+    members.get.mockResolvedValue(member())
+    invites.listByInviter.mockResolvedValue({ invites: [invite('i1', 'open')] })
+    await call('GET', '/api/admin/members/111/invites')
+    expect(members.profiles).not.toHaveBeenCalled()
+  })
+
   it('rejects bad invites params and a cursor from another list', async () => {
     const { members, invites, call } = setup()
     members.get.mockResolvedValue(member())

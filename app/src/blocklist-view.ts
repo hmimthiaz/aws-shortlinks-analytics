@@ -110,6 +110,11 @@ export function rowSummary(entry: Entry): string | undefined {
   return undefined
 }
 
+// Nothing to re-enable when the entry disabled no links.
+export function canReenable(entry: Entry): boolean {
+  return entry.state === 'removed' && (entry.disabledCount ?? 0) > 0
+}
+
 function errorCode(body: unknown): string {
   if (typeof body !== 'object' || body === null) return ''
   const { error } = body as { error?: unknown }
@@ -263,7 +268,7 @@ export function renderBlocklist(root: HTMLElement, ctx: ViewContext): Promise<vo
       const removeButton = actionButton('btn btn-xs btn-ghost', 'archive', 'Remove')
       removeButton.addEventListener('click', () => remove(entry, reload))
       end.push(removeButton)
-    } else {
+    } else if (canReenable(entry)) {
       const reenableButton = actionButton(
         'btn btn-xs',
         'rotate-ccw',

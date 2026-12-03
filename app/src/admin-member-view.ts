@@ -3,7 +3,7 @@ import { avatar, personLabel, type Person } from './avatar.js'
 import { clear, h } from './dom.js'
 import { errorText, formatDate, type InviteView } from './format.js'
 import { busy } from './ui/busy.js'
-import { inviteBadge, type LinkLike } from './ui/badges.js'
+import type { LinkLike } from './ui/badges.js'
 import { confirmDialog } from './ui/confirm.js'
 import { openDialog } from './ui/dialog.js'
 import { checkAll, field, formAlert } from './ui/field.js'
@@ -11,7 +11,7 @@ import { icon, type IconName } from './ui/icons.js'
 import { mountList } from './ui/list.js'
 import { statTiles } from './ui/page.js'
 import { openQrDialog } from './ui/qr.js'
-import { emptyState, linkRow, row, rowMenu } from './ui/rows.js'
+import { emptyState, inviteRow, linkRow, memberHref, rowMenu, shortId } from './ui/rows.js'
 import { extraInvitesError, shortReasonError } from './ui/rules.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
@@ -51,7 +51,6 @@ interface MemberLink extends LinkLike {
 }
 
 const NEAR_LIMIT = 0.8
-const ID_EDGE = 4
 const CARD = 'card bg-base-100 border border-base-300'
 
 const STATUS: Record<string, { cls: string; icon: IconName; label: string }> = {
@@ -76,14 +75,6 @@ export function unusualActivity(a: Activity, linksPerDay: number): boolean {
   return a.flaggedLinks > 0 || a.linksToday >= NEAR_LIMIT * linksPerDay
 }
 
-function shortId(id: string): string {
-  return id.length > ID_EDGE * 2 ? `${id.slice(0, ID_EDGE)}…${id.slice(-ID_EDGE)}` : id
-}
-
-function memberHref(sub: string): string {
-  return `#/admin/members/${encodeURIComponent(sub)}`
-}
-
 async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text)
@@ -91,6 +82,17 @@ async function copyText(text: string): Promise<void> {
   } catch {
     toast("Couldn't copy. Select the text instead.", 'error')
   }
+}
+
+// Without a name the email is already the title.
+export function showEmailLine(person: Person): boolean {
+  return person.name !== undefined
+}
+
+function emailLine(person: Person): HTMLElement[] {
+  return showEmailLine(person)
+    ? [h('div', { class: 'text-base-content/70 truncate' }, person.email)]
+    : []
 }
 
 function statusBadge(status: string): HTMLElement {
@@ -238,32 +240,6 @@ function activityAlert(a: Activity): HTMLElement {
   )
 }
 
-function inviteItem(invite: InviteView, timeZone: string): HTMLElement {
-  const expires = formatDate(invite.expiresAt, timeZone)
-  return row({
-    title: [
-      h('span', { class: 'font-medium truncate' }, invite.email ?? '—'),
-      inviteBadge(invite.state),
-    ],
-    meta: [
-      `Sent ${formatDate(invite.sentAt, timeZone)}`,
-      invite.state === 'open' && `expires ${expires}`,
-      invite.state === 'expired' && `expired ${expires}`,
-      invite.acceptedBy !== undefined &&
-        h(
-          'span',
-          {},
-          'joined as ',
-          h(
-            'a',
-            { class: 'link link-hover mono', href: memberHref(invite.acceptedBy) },
-            shortId(invite.acceptedBy),
-          ),
-        ),
-    ],
-  })
-}
-
 function cancelButton(): HTMLElement {
   return h('button', { type: 'button', class: 'btn btn-sm btn-ghost', 'data-cancel': '' }, 'Cancel')
 }
@@ -383,7 +359,7 @@ export async function renderAdminMember(root: HTMLElement, ctx: ViewContext): Pr
               h('h1', { class: 'text-2xl font-semibold tracking-tight break-all' }, personLabel(m)),
               statusBadge(m.status),
             ),
-            h('div', { class: 'text-base-content/70 truncate' }, m.email),
+            ...emailLine(m),
             meta,
           ),
         ),
@@ -730,7 +706,7 @@ export async function renderAdminMember(root: HTMLElement, ctx: ViewContext): Pr
         ],
       },
       noun: ['invite', 'invites'],
-      renderRow: (item) => inviteItem(item, settings.timeZone),
+      renderRow: (item) => inviteRow(item, settings.timeZone, true),
       empty: () =>
         h(
           'div',

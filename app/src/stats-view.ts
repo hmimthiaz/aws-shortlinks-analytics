@@ -13,7 +13,14 @@ interface Day {
   bots: number
 }
 
+interface Range {
+  from: string
+  to: string
+}
+
 interface StatsBody {
+  from: string
+  to: string
   days: Day[]
   totals: {
     clicks: number
@@ -101,9 +108,26 @@ export function presetRange(
   return { from: start.toISOString().slice(0, 10), to }
 }
 
-export function queryRange(hash: string): { from: string; to: string } {
+export function queryRange(hash: string): Range {
   const params = new URLSearchParams(hash.split('?')[1] ?? '')
   return { from: params.get('from') ?? '', to: params.get('to') ?? '' }
+}
+
+const PRESET_DAYS = [7, 30, 90]
+// The server answers a range-less request with this many days.
+const DEFAULT_PRESET = 30
+
+export function activePreset(
+  asked: Range,
+  shown: Range,
+  now: Date,
+  timeZone: string,
+): number | undefined {
+  if (asked.from === '' && asked.to === '') return DEFAULT_PRESET
+  return PRESET_DAYS.find((days) => {
+    const preset = presetRange(days, now, timeZone)
+    return preset.from === shown.from && preset.to === shown.to
+  })
 }
 
 const REGIONS = new Intl.DisplayNames(['en'], { type: 'region' })
@@ -130,6 +154,13 @@ export function bestDay(days: Day[]): Day | undefined {
   let best: Day | undefined
   for (const day of days) if (day.clicks > 0 && (!best || day.clicks > best.clicks)) best = day
   return best
+}
+
+// A day with nothing counted still gets a thin bar, so every day keeps its slot.
+const EMPTY_BAR = '2px'
+
+export function barHeight(count: number, max: number): string {
+  return count > 0 && max > 0 ? `${(count / max) * 100}%` : EMPTY_BAR
 }
 
 export function barHeights(day: Day, max: number): { bots: number; humans: number } {
@@ -184,22 +215,23 @@ function chartCard(days: Day[]): HTMLElement {
   const max = Math.max(1, ...days.map((d) => d.clicks + d.bots))
   const bars = h('div', { class: 'flex items-end gap-px sm:gap-1 h-48 mt-4' })
   for (const day of days) {
-    const heights = barHeights(day, max)
-    const bots = h('div', { class: 'bg-base-300 rounded-t-sm' })
-    bots.style.height = `${heights.bots}%`
-    const humans = h('div', { class: 'bg-primary rounded-b-sm' })
-    humans.style.height = `${heights.humans}%`
-    bars.append(
-      h(
-        'div',
-        {
-          class: 'flex-1 min-w-0 flex flex-col justify-end h-full',
-          title: `${dayLabel(day.date)}: ${day.clicks} clicks, ${day.bots} bots`,
-        },
-        bots,
-        humans,
-      ),
-    )
+    const column = h('div', {
+      class: 'flex-1 min-w-0 flex flex-col justify-end h-full',
+      title: `${dayLabel(day.date)}: ${day.clicks} clicks, ${day.bots} bots`,
+    })
+    if (day.clicks + day.bots === 0) {
+      const empty = h('div', { class: 'bg-base-300 rounded-sm' })
+      empty.style.height = barHeight(0, max)
+      column.append(empty)
+    } else {
+      const heights = barHeights(day, max)
+      const bots = h('div', { class: 'bg-base-300 rounded-t-sm' })
+      bots.style.height = `${heights.bots}%`
+      const humans = h('div', { class: 'bg-primary rounded-b-sm' })
+      humans.style.height = `${heights.humans}%`
+      column.append(bots, humans)
+    }
+    bars.append(column)
   }
   const legend = (swatch: string, text: string): HTMLElement =>
     h('span', { class: 'flex items-center gap-1' }, h('span', { class: swatch }), text)
@@ -286,12 +318,14 @@ export async function renderStats(root: HTMLElement, ctx: ViewContext): Promise<
     rangeError,
   )
   const presets = h('div', { class: 'join' })
-  for (const days of [7, 30, 90]) {
+  const presetButtons = new Map<number, HTMLElement>()
+  for (const days of PRESET_DAYS) {
     const button = h('button', { type: 'button', class: 'btn btn-sm join-item' }, `${days}d`)
     button.addEventListener('click', () => {
       const r = presetRange(days, new Date(), timeZone)
       go(r.from, r.to)
     })
+    presetButtons.set(days, button)
     presets.append(button)
   }
   const customToggle = h(
@@ -346,6 +380,14 @@ export async function renderStats(root: HTMLElement, ctx: ViewContext): Promise<
     return
   }
   const body = res.body as StatsBody
+  fromInput.value = body.from
+  toInput.value = body.to
+  const active = activePreset(range, body, new Date(), timeZone)
+  for (const [days, button] of presetButtons)
+    button.setAttribute(
+      'class',
+      days === active ? 'btn btn-sm join-item btn-active' : 'btn btn-sm join-item',
+    )
   const details = howCountedBlock(body.runTimes, timeZone)
   const link = h('a', { class: 'link', href: '#how-counted' }, 'How it’s counted')
   link.addEventListener('click', (event) => {

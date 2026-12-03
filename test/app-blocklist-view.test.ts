@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { entryValueError, linksText, rowSummary } from '../app/src/blocklist-view.js'
+import { canReenable, entryValueError, linksText, rowSummary } from '../app/src/blocklist-view.js'
 
 const BASE = {
   entryId: 'abcdefghijkl',
@@ -55,5 +55,20 @@ describe('rowSummary', () => {
 
   it('has no summary for a removed entry', () => {
     expect(rowSummary({ ...BASE, state: 'removed', disabledCount: 3 })).toBeUndefined()
+  })
+})
+
+describe('canReenable', () => {
+  it('offers re-enable for a removed entry that disabled links', () => {
+    expect(canReenable({ ...BASE, state: 'removed', disabledCount: 3 })).toBe(true)
+  })
+
+  it('hides re-enable when the removed entry disabled no links', () => {
+    expect(canReenable({ ...BASE, state: 'removed', disabledCount: 0 })).toBe(false)
+    expect(canReenable({ ...BASE, state: 'removed' })).toBe(false)
+  })
+
+  it('hides re-enable for an entry still enforced', () => {
+    expect(canReenable({ ...BASE, state: 'active', disabledCount: 3 })).toBe(false)
   })
 })

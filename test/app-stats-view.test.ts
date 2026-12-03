@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  activePreset,
+  barHeight,
   barHeights,
   bestDay,
   botShare,
@@ -87,5 +89,32 @@ describe('helpers', () => {
     ).toBe('b')
     expect(barHeights({ date: 'a', clicks: 5, bots: 5 }, 10)).toEqual({ bots: 50, humans: 50 })
     expect(barHeights({ date: 'a', clicks: 5, bots: 5 }, 0)).toEqual({ bots: 0, humans: 0 })
+  })
+})
+
+describe('barHeight', () => {
+  it('scales a counted day against the busiest one', () => {
+    expect(barHeight(5, 10)).toBe('50%')
+    expect(barHeight(10, 10)).toBe('100%')
+  })
+  it('keeps a thin bar for a day with nothing counted', () => {
+    expect(barHeight(0, 10)).toBe('2px')
+    expect(barHeight(3, 0)).toBe('2px')
+  })
+})
+
+describe('activePreset', () => {
+  const now = new Date('2026-12-03T10:00:00Z')
+  const none = { from: '', to: '' }
+  it('marks 30 days when the URL names no range', () => {
+    expect(activePreset(none, { from: '2026-11-04', to: '2026-12-03' }, now, 'UTC')).toBe(30)
+  })
+  it('marks the preset the shown range matches', () => {
+    const week = { from: '2026-11-27', to: '2026-12-03' }
+    expect(activePreset(week, week, now, 'UTC')).toBe(7)
+  })
+  it('marks nothing for a custom range', () => {
+    const custom = { from: '2026-11-01', to: '2026-11-30' }
+    expect(activePreset(custom, custom, now, 'UTC')).toBeUndefined()
   })
 })

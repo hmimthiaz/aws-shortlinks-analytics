@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { unusualActivity, type Activity } from '../app/src/admin-member-view.js'
+import { showEmailLine, unusualActivity, type Activity } from '../app/src/admin-member-view.js'
 
 const quiet: Activity = {
   links: 0,
@@ -27,5 +27,15 @@ describe('unusualActivity', () => {
 
   it('does not flag a quiet member', () => {
     expect(unusualActivity(quiet, 20)).toBe(false)
+  })
+})
+
+describe('showEmailLine', () => {
+  it('shows the email under a stored name', () => {
+    expect(showEmailLine({ email: 'a@x.test', name: 'Ann' })).toBe(true)
+  })
+
+  it('hides the email when it is already the title', () => {
+    expect(showEmailLine({ email: 'a@x.test' })).toBe(false)
   })
 })
