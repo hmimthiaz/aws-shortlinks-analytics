@@ -1,6 +1,12 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
 import { errorText, isLocked, linkStateLabel, shortUrl } from './format.js'
+import { busy } from './ui/busy.js'
+import { applyServerError, checkAll, field, formAlert, type Field } from './ui/field.js'
+import { icon, type IconName } from './ui/icons.js'
+import { pageHeader } from './ui/page.js'
+import { codeError, destinationError } from './ui/rules.js'
+import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
 
 interface LinkView {
@@ -30,47 +36,221 @@ function pending(
   button.textContent = on ? busyLabel : label
 }
 
+function wrapControl(f: Field, wrapper: HTMLElement): void {
+  f.root.replaceChild(wrapper, f.control)
+  wrapper.append(f.control)
+}
+
+function nextCard(ctx: ViewContext): HTMLElement {
+  const { maxRedirectHops, recheckIntervalDays } = ctx.me.settings
+  const item = (name: IconName, text: string): HTMLElement =>
+    h('li', { class: 'flex gap-2' }, icon(name, 'mt-0.5'), h('span', {}, text))
+  return h(
+    'div',
+    { class: 'card bg-base-100 border border-base-300' },
+    h(
+      'div',
+      { class: 'card-body gap-3' },
+      h(
+        'h3',
+        { class: 'font-semibold flex items-center gap-2' },
+        icon('shield-check'),
+        'What happens next',
+      ),
+      h(
+        'ul',
+        { class: 'space-y-3 text-base-content/70' },
+        item(
+          'scan-search',
+          `We check the destination with Google Web Risk and follow its redirects (up to ${maxRedirectHops}).`,
+        ),
+        item('zap', 'The link works within seconds of being created.'),
+        item(
+          'refresh-cw',
+          `Destinations are re-checked every ${recheckIntervalDays} days. Unsafe ones are paused automatically.`,
+        ),
+      ),
+    ),
+  )
+}
+
+function quotaCard(ctx: ViewContext): HTMLElement {
+  const used = ctx.me.linksToday ?? 0
+  const limit = ctx.me.settings.linksPerUserPerDay
+  return h(
+    'div',
+    { class: 'card bg-base-100 border border-base-300' },
+    h(
+      'div',
+      { class: 'card-body gap-2' },
+      h(
+        'div',
+        { class: 'flex justify-between text-xs' },
+        h('span', { class: 'text-base-content/60' }, 'Links created today'),
+        h('span', { class: 'font-medium' }, `${used} of ${limit}`),
+      ),
+      h('progress', { class: 'progress w-full', value: String(used), max: String(limit) }),
+      h(
+        'p',
+        { class: 'text-xs text-base-content/50' },
+        `The daily limit resets at midnight, ${ctx.me.settings.timeZone} time.`,
+      ),
+    ),
+  )
+}
+
 export function renderNewLink(root: HTMLElement, ctx: ViewContext): Promise<void> {
   const { me, onSignedOut } = ctx
   clear(root)
-  const alert = h('p', { role: 'alert' })
-  const destination = h('input', { type: 'url', name: 'destination', required: '' })
-  const code = h('input', { type: 'text', name: 'code' }) as HTMLInputElement
-  const submit = h('button', { type: 'submit' }, 'Create') as HTMLButtonElement
+
+  const destInput = h('input', {
+    type: 'url',
+    placeholder: 'https://example.com/a/very/long/page',
+    autocomplete: 'off',
+  }) as HTMLInputElement
+  const destination = field({
+    id: 'dest',
+    label: 'Destination',
+    help: 'The full address people land on, starting with https://',
+    control: destInput,
+    validate: (v) => destinationError(v, me.domain),
+  })
+  wrapControl(destination, h('label', { class: 'input w-full' }, icon('globe', 'opacity-50')))
+
+  const codeInput = h('input', {
+    class: 'mono',
+    placeholder: 'my-event',
+    autocomplete: 'off',
+  }) as HTMLInputElement
+  const code = field({
+    id: 'code',
+    label: 'Custom code',
+    optional: true,
+    help: 'Leave blank for a random 7-character code. 3–50 lowercase letters or digits; - or _ between them.',
+    control: codeInput,
+    validate: codeError,
+  })
+  wrapControl(
+    code,
+    h(
+      'label',
+      { class: 'input w-full' },
+      h('span', { class: 'text-base-content/50 mono' }, `${me.domain}/`),
+    ),
+  )
+
+  const previewCode = h('span', { class: 'text-base-content/40' }, 'a random code')
+  const preview = h('div', { class: 'mono font-medium text-base' }, `${me.domain}/`, previewCode)
+  codeInput.addEventListener('input', () => {
+    codeInput.value = codeInput.value.toLowerCase()
+    previewCode.textContent = codeInput.value || 'a random code'
+    previewCode.setAttribute('class', codeInput.value ? '' : 'text-base-content/40')
+  })
+
+  const alert = formAlert()
+  const fields = me.isAdmin ? [destination, code] : [destination]
+  const submit = h(
+    'button',
+    { type: 'submit', class: 'btn btn-primary btn-sm' },
+    icon('sparkles'),
+    'Create link',
+  ) as HTMLButtonElement
+
   const form = h(
     'form',
-    {},
-    h('label', {}, 'Destination', destination),
-    ...(me.isAdmin ? [h('label', {}, 'Custom code (optional)', code)] : []),
-    submit,
+    { class: 'card bg-base-100 border border-base-300 lg:col-span-2 min-w-0', novalidate: '' },
+    h(
+      'div',
+      { class: 'card-body gap-2' },
+      destination.root,
+      ...(me.isAdmin ? [code.root] : []),
+      h(
+        'div',
+        { class: 'bg-base-200 rounded-box p-4 mt-2' },
+        h('div', { class: 'text-xs text-base-content/60 mb-1' }, 'Your short link'),
+        preview,
+      ),
+      alert.el,
+      h(
+        'div',
+        { class: 'card-actions justify-end mt-2' },
+        h('a', { href: '#/', class: 'btn btn-ghost btn-sm' }, 'Cancel'),
+        submit,
+      ),
+    ),
   )
+
+  function showAlert(res: { status: number; body: unknown }): void {
+    const body = res.body as { error?: string; message?: string }
+    alert.show(errorText(res.body))
+    if (body.error !== 'link_refused') return
+    alert.el.replaceChildren(
+      icon('shield-alert'),
+      h(
+        'div',
+        {},
+        h('div', { class: 'font-medium' }, 'We can’t shorten this address'),
+        h('div', { class: 'text-xs' }, errorText(res.body)),
+      ),
+    )
+  }
+
   form.addEventListener('submit', (event) => {
     event.preventDefault()
+    alert.clear()
+    if (!checkAll(fields)) return
     void (async () => {
-      clear(alert)
-      pending(submit, 'Create', true)
-      const payload: { destination: string; code?: string } = {
-        destination: (destination as HTMLInputElement).value,
-      }
-      if (me.isAdmin && code.value) payload.code = code.value
+      const restore = busy(submit, 'Checking destination…')
+      const payload: { destination: string; code?: string } = { destination: destInput.value }
+      if (me.isAdmin && codeInput.value) payload.code = codeInput.value
       const res = await api('/api/links', { method: 'POST', body: payload })
-      pending(submit, 'Create', false)
+      restore()
       if (res.status === 401) {
         onSignedOut()
         return
       }
       if (res.status === 201) {
-        if (root.isConnected) location.hash = `#/links/${encodeURIComponent(linkOf(res.body).code)}`
+        if (root.isConnected) {
+          toast('Link created', 'success')
+          location.hash = `#/links/${encodeURIComponent(linkOf(res.body).code)}`
+        }
         return
       }
-      alert.textContent = errorText(res.body)
+      const mapped = applyServerError(res.body, {
+        invalid_destination: { field: destination },
+        invalid_code: { field: code },
+        code_taken: {
+          field: code,
+          text: 'That code is taken. Codes are never reused, even after deletion.',
+        },
+      })
+      if (mapped) {
+        const target =
+          (res.body as { error: string }).error === 'invalid_destination' ? destination : code
+        target.control.focus()
+        return
+      }
+      showAlert(res)
     })()
   })
+
   root.append(
-    h('h1', {}, 'New link'),
-    h('p', {}, h('a', { href: '#/' }, 'Back to links')),
-    alert,
-    form,
+    pageHeader({
+      title: 'New link',
+      description: 'Paste a long address and get a short one to share.',
+      back: { href: '#/', label: 'My links' },
+    }),
+    h(
+      'div',
+      { class: 'grid lg:grid-cols-3 gap-6' },
+      form,
+      h(
+        'div',
+        { class: 'space-y-4 min-w-0' },
+        nextCard(ctx),
+        ...(me.isAdmin ? [] : [quotaCard(ctx)]),
+      ),
+    ),
   )
   return Promise.resolve()
 }
