@@ -18,6 +18,10 @@ export interface LinkItem extends LinkFlags {
   destinationEditedAt?: string
   gsi1pk?: string
   gsi1sk?: string
+  search?: string
+  gsi2pk?: string
+  gsi2sk?: string
+  clicks?: number
 }
 
 export function linkKey(code: string): { pk: string; sk: 'LINK' } {

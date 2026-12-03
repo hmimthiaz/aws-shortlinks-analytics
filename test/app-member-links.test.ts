@@ -282,7 +282,7 @@ describe('edit cooldown', () => {
     const [input] = h.inputs('link')
     expect(input).toMatchObject({
       UpdateExpression:
-        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, ' +
+        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, search = :search, ' +
         'redirectChain = :chain, lastCheckedAt = :checked',
       ConditionExpression:
         'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(deletedAt) AND ' +

@@ -12,6 +12,7 @@ import {
   decodeCursor,
   dynamoLinkStore,
   encodeCursor,
+  linkIndexFields,
   type TableKey,
 } from '../functions/app/link-store.js'
 import { linkKey } from '../src/shared/link-item.js'
@@ -65,6 +66,9 @@ describe('create', () => {
         createdAt: NOW,
         gsi1pk: 'OWNER#1234567890',
         gsi1sk: '2026-12-02T10:00:00.000Z#my-link',
+        search: 'my-link https://x.test/',
+        gsi2pk: 'LINK',
+        gsi2sk: '2026-12-02T10:00:00.000Z#my-link',
       },
       ConditionExpression: 'attribute_not_exists(pk)',
     })
@@ -298,7 +302,7 @@ describe('update', () => {
       TableName: 'links',
       Key: linkKey('abc'),
       UpdateExpression:
-        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, ' +
+        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, search = :search, ' +
         'redirectChain = :chain, lastCheckedAt = :checked',
       ConditionExpression: PLAIN,
       ExpressionAttributeNames: { '#s': 'status' },
@@ -307,6 +311,7 @@ describe('update', () => {
         ':now': NOW,
         ':removed': 'removed',
         ':destination': 'https://x.test/',
+        ':search': 'abc https://x.test/',
         ':chain': ['x.test/'],
         ':checked': NOW,
       },
@@ -324,13 +329,15 @@ describe('update', () => {
       TableName: 'links',
       Key: linkKey('abc'),
       UpdateExpression:
-        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now',
+        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, ' +
+        'search = :search',
       ConditionExpression: PLAIN,
       ExpressionAttributeNames: { '#s': 'status' },
       ExpressionAttributeValues: {
         ':now': NOW,
         ':removed': 'removed',
         ':destination': 'https://x.test/',
+        ':search': 'abc https://x.test/',
       },
       ReturnValues: 'ALL_NEW',
     })
@@ -506,7 +513,7 @@ describe('update', () => {
     })
     expect(input()).toMatchObject({
       UpdateExpression:
-        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, ' +
+        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, search = :search, ' +
         '#s = :status, ownerDisabled = :true REMOVE disabledReason',
       ConditionExpression:
         `${ALL_ABSENT} AND ownerId = :owner AND (attribute_not_exists(destinationEditedAt) OR ` +
@@ -554,7 +561,17 @@ describe('listByOwner', () => {
     const { send, store } = setup()
     const nextKey = { ...linkKey('abc'), gsi1pk: 'OWNER#g1', gsi1sk: `${NOW}#abc` }
     send.mockResolvedValue({
-      Items: [{ ...item('abc'), gsi1pk: 'OWNER#g1', gsi1sk: `${NOW}#abc`, purging: true }],
+      Items: [
+        {
+          ...item('abc'),
+          gsi1pk: 'OWNER#g1',
+          gsi1sk: `${NOW}#abc`,
+          purging: true,
+          search: 'abc https://x.test/',
+          gsi2pk: 'LINK',
+          gsi2sk: `${NOW}#abc`,
+        },
+      ],
       LastEvaluatedKey: nextKey,
     })
     const page = await store.listByOwner('g1', nextKey)
@@ -696,5 +713,15 @@ describe('restore', () => {
     const input = send.mock.calls[0]![0].input as { ExpressionAttributeValues: object }
     expect(input.ExpressionAttributeValues).toMatchObject({ ':status': 'active' })
     expect(input.ExpressionAttributeValues).not.toHaveProperty(':owner')
+  })
+})
+
+describe('linkIndexFields', () => {
+  it('builds the search text and all-links keys', () => {
+    expect(linkIndexFields('abc', undefined, 'T')).toEqual({
+      search: 'abc',
+      gsi2pk: 'LINK',
+      gsi2sk: 'T#abc',
+    })
   })
 })

@@ -25,6 +25,7 @@ import {
   requestKey,
   type ItemKey,
 } from '../../src/shared/table-keys.js'
+import { searchText } from '../../src/shared/search.js'
 import { DAY_MS } from '../../src/shared/time.js'
 import type { DocSend } from '../app/dynamo.js'
 import { MAX_WRITE_ATTEMPTS } from '../stats/write-totals.js'
@@ -46,6 +47,7 @@ const TOMBSTONE_REMOVE = [
   'disabledReason',
   'gsi1pk',
   'gsi1sk',
+  'clicks',
 ].join(', ')
 
 export interface PurgeDeps {
@@ -151,10 +153,14 @@ async function purgeLink(
     new UpdateCommand({
       TableName: deps.table,
       Key: linkKey(code),
-      UpdateExpression: `SET #s = :removed, updatedAt = :nowIso REMOVE ${TOMBSTONE_REMOVE}`,
+      UpdateExpression: `SET #s = :removed, updatedAt = :nowIso, search = :search REMOVE ${TOMBSTONE_REMOVE}`,
       ConditionExpression: 'attribute_exists(purging)',
       ExpressionAttributeNames: { '#s': 'status' },
-      ExpressionAttributeValues: { ':removed': 'removed', ':nowIso': new Date(now).toISOString() },
+      ExpressionAttributeValues: {
+        ':removed': 'removed',
+        ':nowIso': new Date(now).toISOString(),
+        ':search': searchText(code),
+      },
     }),
   )
   const stats = await queryAll(deps, {

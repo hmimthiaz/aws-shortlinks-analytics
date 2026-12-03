@@ -10,7 +10,8 @@ import { z } from 'zod'
 import { linkKey, type LinkItem, type LinkStatus } from '../../src/shared/link-item.js'
 import { generateCode, RESERVED_CODES } from '../../src/shared/link-code.js'
 import { deriveStatus, FLAG_NAMES, flagsOf, type LinkFlags } from '../../src/shared/link-state.js'
-import { INDEX_NAME, linkIndexKey } from '../../src/shared/table-keys.js'
+import { allLinksIndexKey, INDEX_NAME, linkIndexKey } from '../../src/shared/table-keys.js'
+import { searchText } from '../../src/shared/search.js'
 import { DAY_MS } from '../../src/shared/time.js'
 import type { DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
@@ -37,6 +38,7 @@ export interface LinkView extends Pick<
   disabledReason?: string
   destinationEditedAt?: string
   restoreUntil?: string
+  clicks?: number
 }
 
 export interface LinkPatch {
@@ -105,6 +107,9 @@ function toView(item: Record<string, unknown>): LinkView {
   delete view.gsi1pk
   delete view.gsi1sk
   delete view.purging
+  delete view.search
+  delete view.gsi2pk
+  delete view.gsi2sk
   return view as unknown as LinkView
 }
 
@@ -136,10 +141,23 @@ function viewFlags(link: LinkView): LinkFlags {
   return flagsOf({ ...link, pk: linkKey(link.code).pk, sk: 'LINK' })
 }
 
-function destinationFields(patch: LinkPatch, values: Record<string, unknown>): string {
+export function linkIndexFields(
+  code: string,
+  destination: string | undefined,
+  createdAt: string,
+): { search: string; gsi2pk: 'LINK'; gsi2sk: string } {
+  return { search: searchText(code, destination), ...allLinksIndexKey(createdAt, code) }
+}
+
+function destinationFields(
+  code: string,
+  patch: LinkPatch,
+  values: Record<string, unknown>,
+): string {
   if (patch.destination === undefined) return ''
   values[':destination'] = patch.destination
-  let expression = ', destination = :destination, destinationEditedAt = :now'
+  values[':search'] = searchText(code, patch.destination)
+  let expression = ', destination = :destination, destinationEditedAt = :now, search = :search'
   if (patch.redirectChain !== undefined) {
     expression += ', redirectChain = :chain'
     values[':chain'] = patch.redirectChain
@@ -179,6 +197,7 @@ export function dynamoLinkStore(
       ownerId,
       createdAt: now,
       ...linkIndexKey(ownerId, now, code),
+      ...linkIndexFields(code, destination, now),
     }
     try {
       await send(
@@ -231,7 +250,7 @@ export function dynamoLinkStore(
       ':removed': 'removed',
       ':status': deriveStatus(next),
     }
-    let expression = 'SET updatedAt = :now' + destinationFields(patch, values)
+    let expression = 'SET updatedAt = :now' + destinationFields(code, patch, values)
     expression += ', #s = :status'
     for (const name of TOGGLE_FLAGS) {
       if (next[name] !== undefined && !stored(name)) {
@@ -362,7 +381,7 @@ export function dynamoLinkStore(
         return setFlag(code, { ...patch, disabled: patch.disabled }, owners, now, guard)
       }
       const values: Record<string, unknown> = { ':now': now, ':removed': 'removed' }
-      const expression = 'SET updatedAt = :now' + destinationFields(patch, values)
+      const expression = 'SET updatedAt = :now' + destinationFields(code, patch, values)
       let condition = 'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(deletedAt)'
       if (guard) condition += ownerClause(guard.owner, values) + LOCK_CLAUSE
       condition += cooldownClause(patch, guard, values)
