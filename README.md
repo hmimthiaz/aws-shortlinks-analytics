@@ -412,6 +412,9 @@ While the distribution is on a flat-rate plan its web ACL cannot be removed or r
 
 [MIT](LICENSE)
 
+Third-party licenses for the app's bundled CSS, icons and QR code library are in
+`THIRD_PARTY_NOTICES`.
+
 ## Contributing
 
 Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).

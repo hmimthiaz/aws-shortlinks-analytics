@@ -1,78 +1,100 @@
+@import 'tailwindcss' source(none);
+@source "./src/**/*.ts";
+@source "./index.html";
+
+@plugin "daisyui" {
+  themes:
+    nord --default,
+    halloween --prefersdark;
+  exclude: svg;
+  logs: false;
+}
+
+/*! daisyUI | MIT License | https://daisyui.com */
+
+:root {
+  --fx-noise: none;
+}
+
+:root:not([data-theme]),
+[data-theme='nord'] {
+  --color-primary: oklch(50% 0.077 254.027);
+  --color-primary-content: oklch(100% 0 0);
+  --color-info: oklch(50% 0.08 254);
+  --color-info-content: oklch(100% 0 0);
+  --color-success: oklch(48% 0.1 140);
+  --color-success-content: oklch(100% 0 0);
+  --color-warning: oklch(52% 0.11 70);
+  --color-warning-content: oklch(100% 0 0);
+  --color-error: oklch(50% 0.15 20);
+  --color-error-content: oklch(100% 0 0);
+}
+
+[data-theme='halloween'] {
+  --color-info: oklch(68% 0.15 262.88);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --color-primary: oklch(77.48% 0.204 60.62);
+    --color-primary-content: oklch(19.693% 0.004 196.779);
+    --color-info: oklch(68% 0.15 262.88);
+    --color-info-content: oklch(90.923% 0.043 262.88);
+    --color-success: oklch(62.705% 0.169 149.213);
+    --color-success-content: oklch(12.541% 0.033 149.213);
+    --color-warning: oklch(66.584% 0.157 58.318);
+    --color-warning-content: oklch(13.316% 0.031 58.318);
+    --color-error: oklch(65.72% 0.199 27.33);
+    --color-error-content: oklch(13.144% 0.039 27.33);
+  }
+}
+
 body {
+  @apply bg-base-200 text-sm min-h-screen;
+}
+
+.mono {
   font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
-  margin: 0;
-  color: #1a1a1a;
-}
-main {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 1rem;
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-th,
-td {
-  text-align: left;
-  padding: 0.5rem;
-  border-bottom: 1px solid #ddd;
-}
-form {
-  display: grid;
-  gap: 0.75rem;
-  max-width: 480px;
-}
-label {
-  display: grid;
-  gap: 0.25rem;
-}
-input,
-select,
-button {
-  font: inherit;
-  padding: 0.4rem 0.6rem;
-}
-[role='alert']:not(:empty) {
-  color: #b00020;
-  border: 1px solid #b00020;
-  padding: 0.5rem;
-}
-tr.removed {
-  color: #888;
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
 }
 
-.avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  vertical-align: middle;
-  border-radius: 50%;
-  background: #d9dde3;
-  color: #2b2f36;
-  font-weight: 600;
+.badge {
+  white-space: nowrap;
 }
 
-.avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.grid > * {
+  min-width: 0;
 }
 
-.avatar-sm {
-  width: 1.75rem;
-  height: 1.75rem;
-  font-size: 0.75rem;
+@media (max-width: 639px) {
+  .card-body {
+    padding: 1rem;
+  }
 }
 
-.avatar-md {
-  width: 3rem;
-  height: 3rem;
-  font-size: 1.1rem;
+@media (pointer: coarse), (max-width: 639px) {
+  .btn-xs.btn-square {
+    width: 2.5rem;
+    height: 2.5rem;
+    min-height: 2.5rem;
+  }
+}
+
+.field-error {
+  display: none;
+}
+
+.has-error .field-error {
+  display: flex;
+}
+
+.has-error .field-hint {
+  display: none;
+}
+
+.has-error .input,
+.has-error .select,
+.has-error .textarea {
+  border-color: var(--color-error);
 }
