@@ -206,6 +206,11 @@ describe('renderSite', () => {
     expect(privacy).not.toContain('Not approved yet')
     expect(privacy).not.toContain('Deleting an account removes')
     expect(privacy).toContain('href="mailto:c@example.com"')
+    const withForm = renderSite(
+      SITE_DIR,
+      values('example.com', { contactForm: { siteKey: 'key' } }),
+    ).get('privacy.html')
+    expect(withForm).not.toContain('mailto:')
     const terms = flat(site.get('terms.html'))
     expect(terms).toContain('phishing')
     expect(terms).toContain('as is')

@@ -9,6 +9,9 @@ import { renderJoin } from './join.js'
 import {
   renderContactRef,
   renderOperatorName,
+  renderPrivacyContact,
+  renderPrivacyRetention,
+  renderPrivacyToc,
   renderTermsExtra,
   renderTermsIndependenceExtra,
 } from './legal.js'
@@ -42,4 +45,7 @@ export const SECTIONS: Readonly<Record<string, Section>> = {
   'operator-name': renderOperatorName,
   'terms-independence-extra': renderTermsIndependenceExtra,
   'terms-extra': renderTermsExtra,
+  'privacy-retention': renderPrivacyRetention,
+  'privacy-contact': renderPrivacyContact,
+  'privacy-toc': renderPrivacyToc,
 }

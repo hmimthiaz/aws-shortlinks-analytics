@@ -112,3 +112,127 @@ describe('terms page with site content', () => {
     expect(html.indexOf('Extra terms paragraph.')).toBeGreaterThan(html.indexOf('id="contact"'))
   })
 })
+
+const privacy = (more: Partial<SiteValues> = {}): string =>
+  (renderSite(SITE_DIR, values(NEUTRAL_SITE, more)).get('privacy.html') ?? '').replace(/\s+/g, ' ')
+
+const PRIVACY_IDS = [
+  'who-is-responsible',
+  'people-who-sign-in',
+  'members',
+  'invites',
+  'requests-to-join',
+  'link-checks',
+  'deleted-links-and-accounts',
+  'blocked-accounts',
+  'visitors',
+  'google-analytics',
+  'when-you-contact-us',
+  'where-data-is-kept',
+  'your-choices',
+  'changes',
+]
+const tight = (html: string): string => html.replace(/>\s+/g, '>').replace(/\s+</g, '<')
+const card = (title: string, text: string): string =>
+  `<div class="mt-3 font-semibold">${title}</div><div class="text-base-content/70">${text}</div>`
+const form = { contactForm: { siteKey: 'key' } }
+const ga = { googleAnalyticsId: 'G-TEST1234' }
+
+describe('privacy page', () => {
+  const html = privacy()
+
+  it('has one h1, the date and no placeholders', () => {
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1)
+    expect(html).toContain('>Privacy</h1>')
+    expect(html).toContain('Last updated 4 December 2026')
+    expect(html).not.toContain('{{')
+  })
+
+  it('has the summary cards', () => {
+    expect(tight(html)).toContain(
+      card(
+        'We keep',
+        'Time, link, country, referrer domain and user-agent string of each click; what members give us to sign in.',
+      ),
+    )
+    expect(tight(html)).toContain(
+      card(
+        'We never keep',
+        'IP addresses in click logs, full referring addresses, query strings, or cookies on redirects.',
+      ),
+    )
+    expect(tight(html)).toContain(
+      card('For how long', 'Raw click logs 13 months, backups 35 days.'),
+    )
+  })
+
+  it('names the operator and uses a mailto link without the contact form', () => {
+    expect(html).toContain(
+      'example.com is run by Example Operator. Contact: <a class="link" href="mailto:c@example.com">c@example.com</a>.',
+    )
+    expect(html).toContain(
+      'request or invite, contact us: <a class="link" href="mailto:c@example.com">c@example.com</a>.',
+    )
+    expect(html).not.toContain('When you contact us')
+    expect(html).not.toContain('reCAPTCHA')
+  })
+
+  it.each([
+    ['GA off, form off', {}],
+    ['GA on, form off', ga],
+    ['GA off, form on', form],
+    ['GA on, form on', { ...ga, ...form }],
+  ])('lists the h2 ids in order in both tables of contents (%s)', (_name, more) => {
+    const page = privacy(more)
+    const ids = PRIVACY_IDS.filter(
+      (id) =>
+        (id !== 'google-analytics' || 'googleAnalyticsId' in more) &&
+        (id !== 'when-you-contact-us' || 'contactForm' in more),
+    )
+    expect([...page.matchAll(/<h2 id="([^"]+)"/g)].map((m) => m[1])).toEqual(ids)
+    const toc = [...page.matchAll(/<li><a href="#([^"]+)">/g)].map((m) => m[1])
+    expect(toc).toEqual([...ids, ...ids])
+    expect(page).toContain('<aside class="hidden md:block">')
+    expect(page).toContain('<details class="mt-6 rounded-xl border border-base-300 md:hidden">')
+  })
+})
+
+describe('privacy page with the contact form on', () => {
+  const html = privacy(form)
+
+  it('has the contact section after the analytics policy', () => {
+    const withGa = privacy({ ...form, ...ga })
+    expect(withGa.indexOf('id="when-you-contact-us"')).toBeGreaterThan(
+      withGa.indexOf('id="google-analytics"'),
+    )
+    expect(html).toContain('<h2 id="when-you-contact-us">When you contact us</h2>')
+    expect(html).toContain(
+      'we keep the topic, your name, your email address, your message and, for a harmful-link report, the short link.',
+    )
+    expect(html).toContain(
+      'stay in the admin inbox for 90 days; backups may hold them for up to 35 days',
+    )
+    expect(html).toContain('We keep no IP address or browser details with them')
+    expect(html).toContain('the reCAPTCHA score is stored as a number.')
+    expect(html).toContain('Google reCAPTCHA Enterprise')
+    expect(html).toContain('href="https://policies.google.com/privacy"')
+    expect(html).toContain(">Google's Privacy <span")
+  })
+
+  it('adds contact messages to the retention card and drops the email address', () => {
+    expect(tight(html)).toContain(
+      card(
+        'For how long',
+        'Raw click logs 13 months, contact messages 90 days in the inbox, backups 35 days.',
+      ),
+    )
+    expect(html).not.toContain('mailto:')
+    expect(html).toContain('Contact: <a class="link" href="/contact">the contact form</a>.')
+  })
+
+  it('mentions the emailed copy only when emails are on', () => {
+    const sentence = 'emailed to the operator so they can reply from their own mailbox.'
+    expect(html).not.toContain(sentence)
+    expect(privacy({ ...form, emailsEnabled: true })).toContain(sentence)
+  })
+})
