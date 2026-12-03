@@ -1,22 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  countText,
-  errorText,
-  formatDate,
-  formatDateTime,
-  invitesSummary,
-  isLocked,
-  linkStateLabel,
-  shortUrl,
-  statsQuery,
-} from '../app/src/format.js'
-
-describe('shortUrl', () => {
-  it('drops the first hostname label', () => {
-    expect(shortUrl('abc', 'app.example.com')).toBe('https://example.com/abc')
-    expect(shortUrl('abc', 'manage.example.co.uk')).toBe('https://example.co.uk/abc')
-  })
-})
+import { countText, errorText, formatDate, formatDateTime, statsQuery } from '../app/src/format.js'
 
 describe('errorText', () => {
   it('maps error codes', () => {
@@ -76,37 +59,6 @@ describe('errorText for link safety', () => {
       )
     }
     expect(errorText({ error: 'link_refused' })).toBe('Something went wrong.')
-  })
-})
-
-describe('linkStateLabel', () => {
-  it('picks the first matching state', () => {
-    expect(linkStateLabel({ status: 'disabled', deletedAt: 'x', ownerDisabled: true })).toBe(
-      'Deleted',
-    )
-    expect(
-      linkStateLabel({ status: 'disabled', safetyDisabled: { notice: 'Listed by Web Risk' } }),
-    ).toBe('Disabled for safety: Listed by Web Risk')
-    expect(linkStateLabel({ status: 'disabled', adminDisabled: true })).toBe(
-      'Disabled by the admin',
-    )
-    expect(linkStateLabel({ status: 'disabled', ownerDisabled: true })).toBe('Disabled')
-    expect(linkStateLabel({ status: 'active' })).toBe('Active')
-    expect(linkStateLabel({ status: 'removed' })).toBe('Removed')
-  })
-})
-
-describe('isLocked', () => {
-  it('is true for admin or safety disables', () => {
-    expect(isLocked({ adminDisabled: true })).toBe(true)
-    expect(isLocked({ safetyDisabled: {} })).toBe(true)
-    expect(isLocked({})).toBe(false)
-  })
-})
-
-describe('invitesSummary', () => {
-  it('lists pending and available', () => {
-    expect(invitesSummary({ pending: 2, available: 3 })).toBe('Invites: 2 pending, 3 available')
   })
 })
 

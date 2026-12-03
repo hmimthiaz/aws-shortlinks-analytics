@@ -7,11 +7,6 @@ export interface InviteView {
   acceptedBy?: string
 }
 
-export function shortUrl(code: string, hostname: string): string {
-  const labels = hostname.split('.')
-  return `https://${labels.slice(1).join('.')}/${code}`
-}
-
 const ERROR_TEXTS: Record<string, string> = {
   code_taken: 'That code is taken (codes are never reused).',
   code_generation_failed: 'Could not create a code. Try again.',
@@ -78,29 +73,6 @@ export function statsQuery(from: string, to: string): string {
   if (to) params.set('to', to)
   const text = params.toString()
   return text ? `?${text}` : ''
-}
-
-export function linkStateLabel(link: {
-  status: string
-  ownerDisabled?: boolean
-  adminDisabled?: boolean
-  safetyDisabled?: { notice: string }
-  deletedAt?: string
-}): string {
-  if (link.deletedAt) return 'Deleted'
-  if (link.safetyDisabled) return `Disabled for safety: ${link.safetyDisabled.notice}`
-  if (link.adminDisabled) return 'Disabled by the admin'
-  if (link.status === 'removed') return 'Removed'
-  if (link.ownerDisabled) return 'Disabled'
-  return 'Active'
-}
-
-export function isLocked(link: { adminDisabled?: boolean; safetyDisabled?: unknown }): boolean {
-  return Boolean(link.adminDisabled || link.safetyDisabled)
-}
-
-export function invitesSummary(c: { pending: number; available: number }): string {
-  return `Invites: ${c.pending} pending, ${c.available} available`
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
