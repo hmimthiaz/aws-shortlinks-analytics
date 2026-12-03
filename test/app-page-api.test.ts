@@ -109,7 +109,7 @@ describe('parseRoute', () => {
     expect(parseRoute('#/zzz')).toEqual({ name: 'list' })
     expect(parseRoute('#/links/a%2Fb')).toEqual({ name: 'edit', code: 'a/b' })
     expect(parseRoute('#/links/%E0%A4%A')).toEqual({ name: 'list' })
-    expect(parseRoute('#/blocklist')).toEqual({ name: 'blocklist' })
+    expect(parseRoute('#/blocklist')).toEqual({ name: 'blocklist', tab: 'active' })
     expect(parseRoute('#/admin/links')).toEqual({ name: 'adminLinks' })
     expect(parseRoute('#/admin/blocks')).toEqual({ name: 'adminBlocks' })
     expect(parseRoute('#/admin/requests')).toEqual({ name: 'adminRequests', state: 'pending' })
@@ -122,7 +122,11 @@ describe('parseRoute', () => {
       name: 'adminMembers',
       status: 'blocked',
     })
-    expect(parseRoute('#/admin/members/123456')).toEqual({ name: 'adminMember', sub: '123456' })
+    expect(parseRoute('#/admin/members/123456')).toEqual({
+      name: 'adminMember',
+      sub: '123456',
+      tab: 'links',
+    })
     expect(parseRoute('#/admin/members/abc')).toEqual({ name: 'list' })
     expect(parseRoute('#/admin/members/status/x')).toEqual({ name: 'list' })
     expect(parseRoute('#/admin/nope')).toEqual({ name: 'list' })
