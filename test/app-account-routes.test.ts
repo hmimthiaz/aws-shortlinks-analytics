@@ -6,6 +6,7 @@ import type { Actor } from '../functions/app/actor.js'
 import { memberBlocker } from '../functions/app/account-routes.js'
 import { createApi, type ApiRequest } from '../functions/app/api.js'
 import type { DocCommand } from '../functions/app/dynamo.js'
+import { encodeIndexCursor } from '../functions/app/index-cursor.js'
 import type { IdClaims } from '../functions/app/id-token.js'
 import type { InviteItem, InviteStore } from '../functions/app/invite-store.js'
 import type { MemberItem } from '../functions/app/member-store.js'
@@ -665,6 +666,22 @@ describe('admin member fields and lists', () => {
       { kind: 'sub', googleSub: '222', blockedAt: 'x', name: 'Bo' },
       { kind: 'email', emailNorm: 'c@x.test', blockedAt: 'y' },
     ])
+  })
+
+  it('maps block list filters and rejects bad ones', async () => {
+    const { members, call } = setup()
+    const key = { pk: 'BLOCK#SUB#1', sk: 'BLOCK', gsi1pk: 'BLOCKS', gsi1sk: 'x#BLOCK#SUB#1' }
+    members.listBlocks.mockResolvedValue({ blocks: [], nextKey: key })
+    const res = await call('GET', '/api/admin/blocks', { query: { kind: 'sub', q: 'Spam' } })
+    expect(members.listBlocks).toHaveBeenCalledWith({ kind: 'sub', q: 'spam' }, undefined)
+    const cursor = parse(res).nextCursor as string
+    await call('GET', '/api/admin/blocks', { query: { cursor } })
+    expect(members.listBlocks).toHaveBeenLastCalledWith({}, key)
+    const kind = await call('GET', '/api/admin/blocks', { query: { kind: 'other' } })
+    expect(outcome(kind)).toEqual([400, 'invalid_request'])
+    const foreign = encodeIndexCursor(INDEX_KEY('active'))
+    const wrong = await call('GET', '/api/admin/blocks', { query: { cursor: foreign } })
+    expect(outcome(wrong)).toEqual([400, 'invalid_request'])
   })
 
   it('shows one member with the invites they sent', async () => {

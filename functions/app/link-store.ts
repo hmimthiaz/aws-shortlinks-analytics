@@ -1,6 +1,5 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import { GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
-import { z } from 'zod'
 import { linkKey, type LinkItem, type LinkStatus } from '../../src/shared/link-item.js'
 import { generateCode, RESERVED_CODES } from '../../src/shared/link-code.js'
 import { deriveStatus, FLAG_NAMES, flagsOf, type LinkFlags } from '../../src/shared/link-state.js'
@@ -18,8 +17,6 @@ import { andFilters, queryBatch, searchFilter, type Filter } from './list-query.
 
 export const PAGE_ITEMS = 100
 const CODE_ATTEMPTS = 5
-
-export type TableKey = { pk: string; sk: string }
 
 export interface LinkView extends Pick<
   LinkFlags,
@@ -151,30 +148,6 @@ function toView(item: Record<string, unknown>): LinkView {
   delete view.gsi2pk
   delete view.gsi2sk
   return view as unknown as LinkView
-}
-
-export function encodeCursor(key: TableKey): string {
-  return Buffer.from(JSON.stringify({ pk: key.pk, sk: key.sk })).toString('base64url')
-}
-
-const cursorSchema = z.strictObject({
-  pk: z.string().min(1).max(200),
-  sk: z.string().min(1).max(100),
-})
-
-// base64url of the longest key JSON: 300 key characters at up to 6 bytes each (\u escapes) plus 17.
-const MAX_CURSOR_TEXT = 2423
-
-export function decodeCursor(text: string): TableKey | undefined {
-  if (text.length > MAX_CURSOR_TEXT || !/^[A-Za-z0-9_-]+$/.test(text)) return undefined
-  let json: unknown
-  try {
-    json = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'))
-  } catch {
-    return undefined
-  }
-  const parsed = cursorSchema.safeParse(json)
-  return parsed.success ? parsed.data : undefined
 }
 
 function viewFlags(link: LinkView): LinkFlags {

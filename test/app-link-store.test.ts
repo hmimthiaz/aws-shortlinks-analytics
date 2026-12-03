@@ -2,13 +2,7 @@ import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import { GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
 import type { DocSend } from '../functions/app/dynamo.js'
-import {
-  decodeCursor,
-  dynamoLinkStore,
-  encodeCursor,
-  linkIndexFields,
-  type TableKey,
-} from '../functions/app/link-store.js'
+import { dynamoLinkStore, linkIndexFields } from '../functions/app/link-store.js'
 import { linkKey } from '../src/shared/link-item.js'
 import type { SafetyHold } from '../src/shared/link-state.js'
 
@@ -22,12 +16,6 @@ function setup(newCode?: () => string) {
 
 function item(code: string, destination = 'https://x.test/') {
   return { ...linkKey(code), code, destination, status: 'active', createdAt: NOW }
-}
-
-function enc(value: unknown): string {
-  return Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString(
-    'base64url',
-  )
 }
 
 const CHECKED = { redirectChain: ['x.test/'], lastCheckedAt: NOW }
@@ -147,41 +135,6 @@ describe('get', () => {
     const command = send.mock.calls[0]![0]
     expect(command).toBeInstanceOf(GetCommand)
     expect(command.input).toEqual({ TableName: 'links', Key: linkKey('abc'), ConsistentRead: true })
-  })
-})
-
-describe('cursor', () => {
-  it('round-trips', () => {
-    expect(decodeCursor(encodeCursor(linkKey('abc')))).toEqual(linkKey('abc'))
-    const other = { pk: 'USER#abc', sk: 'PROFILE' }
-    expect(decodeCursor(encodeCursor(other))).toEqual(other)
-  })
-
-  it('accepts the longest keys', () => {
-    const key = { pk: '\u0001'.repeat(200), sk: '\u0001'.repeat(100) }
-    expect(decodeCursor(encodeCursor(key))).toEqual(key)
-  })
-
-  it.each([
-    ['empty', ''],
-    ['not base64url', '!!'],
-    ['too long', 'a'.repeat(2424)],
-    ['bad base64url json', 'a'],
-    ['bad json', enc('{')],
-    ['empty pk', enc({ pk: '', sk: 'LINK' })],
-    ['empty sk', enc({ pk: 'LINK#abc', sk: '' })],
-    ['over-long pk', enc({ pk: 'p'.repeat(201), sk: 'LINK' })],
-    ['over-long sk', enc({ pk: 'LINK#abc', sk: 's'.repeat(101) })],
-    ['non-string pk', enc({ pk: 1, sk: 'LINK' })],
-    ['missing sk', enc({ pk: 'LINK#abc' })],
-    ['extra key', enc({ pk: 'LINK#abc', sk: 'LINK', x: 1 })],
-  ])('rejects %s', (_name, text) => {
-    expect(decodeCursor(text)).toBeUndefined()
-  })
-
-  it('typechecks keys', () => {
-    const key: TableKey = linkKey('abc')
-    expect(encodeCursor(key)).toMatch(/^[A-Za-z0-9_-]+$/)
   })
 })
 

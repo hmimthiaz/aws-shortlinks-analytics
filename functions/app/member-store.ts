@@ -4,7 +4,6 @@ import {
   GetCommand,
   PutCommand,
   QueryCommand,
-  ScanCommand,
   UpdateCommand,
   type TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb'
@@ -23,7 +22,7 @@ import type { Profile } from '../../src/shared/profile.js'
 import { nameSearchOf, searchText } from '../../src/shared/search.js'
 import type { DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
-import { PAGE_ITEMS, type TableKey } from './link-store.js'
+import { PAGE_ITEMS } from './link-store.js'
 import { andFilters, countQuery, queryBatch, searchFilter } from './list-query.js'
 
 export const MEMBER_VIAS = ['invite', 'request', 'admin', 'migration'] as const
@@ -98,7 +97,10 @@ export interface MemberStore {
   getBlock(kind: BlockKind, value: string): Promise<BlockItem | undefined>
   putBlock(block: BlockItem): Promise<boolean>
   deleteBlock(kind: BlockKind, value: string): Promise<boolean>
-  listBlocks(startKey?: TableKey): Promise<{ blocks: BlockItem[]; nextKey?: TableKey }>
+  listBlocks(
+    options: { kind?: BlockKind; q?: string },
+    startKey?: IndexPageKey,
+  ): Promise<{ blocks: BlockItem[]; nextKey?: IndexPageKey }>
   // Keeps the profile from the latest sign-in; an older one or a missing member is ignored.
   updateProfile(googleSub: string, profile: Profile, authTime: number): Promise<void>
   profiles(subs: string[]): Promise<Map<string, PersonProfile>>
@@ -468,17 +470,30 @@ export function dynamoMemberStore(tableName: string, send: DocSend): MemberStore
       }, false)
     },
 
-    async listBlocks(startKey) {
-      const out = await send(
-        new ScanCommand({
+    async listBlocks(options, startKey) {
+      const kind = options.kind
+        ? {
+            expression: 'begins_with(pk, :kindPrefix)',
+            values: { ':kindPrefix': `BLOCK#${options.kind.toUpperCase()}#` },
+          }
+        : undefined
+      const { items, nextKey } = await queryBatch(
+        send,
+        {
           TableName: tableName,
-          FilterExpression: 'begins_with(pk, :b)',
-          ExpressionAttributeValues: { ':b': 'BLOCK#' },
-          ...(startKey ? { ExclusiveStartKey: startKey } : {}),
-        }),
+          IndexName: INDEX_NAME,
+          KeyConditionExpression: 'gsi1pk = :pk',
+          ExpressionAttributeValues: { ':pk': blocksIndexKey('', '').gsi1pk },
+          ScanIndexForward: false,
+        },
+        andFilters(kind, searchFilter(options.q)),
+        MEMBER_KEY_NAMES,
+        startKey && { ...startKey },
       )
-      const nextKey = out.LastEvaluatedKey as TableKey | undefined
-      return { blocks: (out.Items ?? []).map(toBlock), ...(nextKey ? { nextKey } : {}) }
+      return {
+        blocks: items.map(toBlock),
+        ...(nextKey ? { nextKey: nextKey as unknown as IndexPageKey } : {}),
+      }
     },
 
     async updateProfile(googleSub, profile, authTime) {

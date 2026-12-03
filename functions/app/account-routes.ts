@@ -5,14 +5,18 @@ import { normaliseEmail } from '../../src/shared/email.js'
 import { errorName } from '../../src/shared/error-name.js'
 import type { Profile } from '../../src/shared/profile.js'
 import { DAY_MS } from '../../src/shared/time.js'
-import { inviteIndexKey, memberIndexKey, memberKey } from '../../src/shared/table-keys.js'
+import {
+  blocksIndexKey,
+  inviteIndexKey,
+  memberIndexKey,
+  memberKey,
+} from '../../src/shared/table-keys.js'
 import type { ApiDeps, ApiRequest, Routes } from './api.js'
 import type { DocSend } from './dynamo.js'
 import { errorResult, json, type Result } from './http.js'
 import { decodeIndexCursor, encodeIndexCursor, type IndexPageKey } from './index-cursor.js'
 import { inviteView } from './invite-routes.js'
 import type { InviteStore } from './invite-store.js'
-import { decodeCursor, encodeCursor, type TableKey } from './link-store.js'
 import { qParam } from './list-query.js'
 import {
   blockDelete,
@@ -440,12 +444,23 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
   }
 
   async function listBlocks(query: ApiRequest['query']): Promise<Result> {
-    let startKey: TableKey | undefined
+    let startKey: IndexPageKey | undefined
     if (query.cursor) {
-      startKey = decodeCursor(query.cursor)
-      if (!startKey) return invalidRequest()
+      startKey = decodeIndexCursor(query.cursor)
+      if (!startKey || startKey.gsi1pk !== blocksIndexKey('', '').gsi1pk) return invalidRequest()
     }
-    const page = await members.listBlocks(startKey)
+    const options: { kind?: BlockKind; q?: string } = {}
+    if (query.kind !== undefined) {
+      const kind = z.enum(['sub', 'email']).safeParse(query.kind)
+      if (!kind.success) return invalidRequest()
+      options.kind = kind.data
+    }
+    if (query.q !== undefined) {
+      const q = qParam.safeParse(query.q)
+      if (!q.success) return invalidRequest()
+      options.q = q.data
+    }
+    const page = await members.listBlocks(options, startKey)
     const subs = page.blocks.flatMap((b) => (b.kind === 'sub' && b.googleSub ? [b.googleSub] : []))
     const people = subs.length > 0 ? await members.profiles(subs) : new Map<string, Profile>()
     return json(200, {
@@ -457,7 +472,7 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
           ...(person?.picture === undefined ? {} : { picture: person.picture }),
         }
       }),
-      nextCursor: page.nextKey ? encodeCursor(page.nextKey) : null,
+      nextCursor: page.nextKey ? encodeIndexCursor(page.nextKey) : null,
     })
   }
 

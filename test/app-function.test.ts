@@ -166,7 +166,6 @@ describe('AppFunction', () => {
         'dynamodb:GetItem',
         'dynamodb:PutItem',
         'dynamodb:UpdateItem',
-        'dynamodb:Scan',
         'dynamodb:Query',
         'dynamodb:DeleteItem',
         'dynamodb:ConditionCheckItem',

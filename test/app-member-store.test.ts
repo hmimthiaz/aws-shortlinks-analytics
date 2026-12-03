@@ -4,7 +4,6 @@ import {
   GetCommand,
   PutCommand,
   QueryCommand,
-  ScanCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
@@ -329,24 +328,46 @@ describe('member store', () => {
     expect(send.mock.calls[0]![0].input).toMatchObject({ ConsistentRead: true })
   })
 
-  it('lists blocks with a filtered scan', async () => {
+  it('lists blocks newest first through the BLOCKS index', async () => {
     const { send, store } = setup()
-    const last = { pk: 'BLOCK#EMAIL#a', sk: 'BLOCK' }
-    send.mockResolvedValueOnce({
-      Items: [{ ...last, emailNorm: 'a', createdAt: now }],
-      LastEvaluatedKey: last,
+    const row = (n: number) => ({
+      pk: `BLOCK#EMAIL#${n}`,
+      sk: 'BLOCK',
+      gsi1pk: 'BLOCKS',
+      gsi1sk: `x#BLOCK#EMAIL#${n}`,
+      search: String(n),
+      emailNorm: String(n),
+      createdAt: now,
     })
-    const page = await store.listBlocks()
-    expect(page).toEqual({
-      blocks: [{ kind: 'email', emailNorm: 'a', createdAt: now }],
-      nextKey: last,
-    })
+    send.mockResolvedValueOnce({ Items: Array.from({ length: 26 }, (_, n) => row(n)) })
+    const page = await store.listBlocks({})
+    expect(page.blocks).toHaveLength(25)
+    expect(page.blocks[0]).toEqual({ kind: 'email', emailNorm: '0', createdAt: now })
+    const { pk, sk, gsi1pk, gsi1sk } = row(24)
+    expect(page.nextKey).toEqual({ pk, sk, gsi1pk, gsi1sk })
     const command = send.mock.calls[0]![0]
-    expect(command).toBeInstanceOf(ScanCommand)
+    expect(command).toBeInstanceOf(QueryCommand)
     expect(command.input).toEqual({
       TableName: 'data',
-      FilterExpression: 'begins_with(pk, :b)',
-      ExpressionAttributeValues: { ':b': 'BLOCK#' },
+      IndexName: 'gsi1',
+      KeyConditionExpression: 'gsi1pk = :pk',
+      ExpressionAttributeValues: { ':pk': 'BLOCKS' },
+      ScanIndexForward: false,
+      Limit: 100,
+    })
+  })
+
+  it.each([
+    ['sub', 'BLOCK#SUB#'],
+    ['email', 'BLOCK#EMAIL#'],
+  ] as const)('filters blocks by kind %s and search', async (kind, prefix) => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Items: [] })
+    await store.listBlocks({ kind, q: 'spam' })
+    expect(send.mock.calls[0]![0].input).toMatchObject({
+      FilterExpression: '(begins_with(pk, :kindPrefix)) AND (contains(#search, :q))',
+      ExpressionAttributeNames: { '#search': 'search' },
+      ExpressionAttributeValues: { ':pk': 'BLOCKS', ':kindPrefix': prefix, ':q': 'spam' },
     })
   })
 
