@@ -48,6 +48,36 @@ describe('loadConfig', () => {
     expect(() => load({ passUtmTags: 1 })).toThrow('passUtmTags')
   })
 
+  describe('recaptcha', () => {
+    const block = {
+      projectId: 'my-project-123',
+      siteKey: '6LdAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    }
+
+    it('is undefined when unset or null', () => {
+      expect(load({}).recaptcha).toBeUndefined()
+      expect(load({ recaptcha: null }).recaptcha).toBeUndefined()
+    })
+
+    it('parses a valid block and applies defaults', () => {
+      expect(load({ recaptcha: block }).recaptcha).toEqual({
+        ...block,
+        minScore: 0.5,
+        publishForm: true,
+        wafRule: true,
+      })
+    })
+
+    it.each<[string, Record<string, unknown>]>([
+      ['recaptcha.publishForm', { publishForm: 'yes' }],
+      ['recaptcha.minScore', { minScore: 0.95 }],
+      ['recaptcha.projectId', { projectId: 'Bad_Project' }],
+      ['recaptcha', { extra: true }],
+    ])('rejects %s', (name, bad) => {
+      expect(() => load({ recaptcha: { ...block, ...bad } })).toThrow(name)
+    })
+  })
+
   it('refuses a domain that starts with www, since www redirects to the bare domain', () => {
     expect(() => load({ domain: 'www.example.com' })).toThrow('domain: must be the bare domain')
   })
@@ -189,6 +219,10 @@ describe('loadConfig', () => {
       blocklistCacheSeconds: 60,
       requestDigestHourLocal: 9,
       cleanupHourLocal: 3,
+      contactMessageDays: 90,
+      contactMessagesPerDay: 50,
+      contactAssessmentsPerDay: 200,
+      contactRateLimitPer5Min: 10,
       linkChecksPerDay: 3000,
       recheckChecksPerDay: 1000,
       linkChecksPerMemberPerDay: 150,
@@ -227,6 +261,10 @@ describe('loadConfig', () => {
     ['blocklistCacheSeconds', 0, 300],
     ['requestDigestHourLocal', 0, 23],
     ['cleanupHourLocal', 0, 23],
+    ['contactMessageDays', 7, 365],
+    ['contactMessagesPerDay', 1, 1000],
+    ['contactAssessmentsPerDay', 1, 10000],
+    ['contactRateLimitPer5Min', 10, 2_000_000_000],
   ])('bounds limits.%s to %i..%i', (key, min, max) => {
     expect(() => load(withLimits({ [key]: min - 1 }))).toThrow(`limits.${key}`)
     expect(() => load(withLimits({ [key]: max + 1 }))).toThrow(`limits.${key}`)
@@ -269,6 +307,10 @@ describe('loadConfig', () => {
     [
       { linkChecksPerMemberPerDay: 5 },
       'limits.linkChecksPerMemberPerDay: linkChecksPerMemberPerDay must be at least maxRedirectHops + 1',
+    ],
+    [
+      { contactAssessmentsPerDay: 10, contactMessagesPerDay: 50 },
+      'limits.contactAssessmentsPerDay: contactAssessmentsPerDay must be at least contactMessagesPerDay',
     ],
     [
       { checkLockSeconds: 14 },

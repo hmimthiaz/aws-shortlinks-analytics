@@ -92,6 +92,9 @@ cp config/deploy.example.json config/deploy.json
 | `emailsEnabled` | Optional, default `false`. The app sends no email (invites, "You're in", the request digest, admin alerts) until `true`. Alarm emails (through the SNS topic subscribed to `alertEmail`) and budget emails are sent either way. Turn it on only after mail is verified. |
 | `redirectWww` | Optional, default `true`. `www.<domain>` answers every request with a permanent redirect (301) to `https://<domain>`, keeping the path and query string. The deploy adds `www` to the certificate and the distribution and creates its DNS records. `false` leaves `www` without a DNS record. Before the first deploy with it on, check that `www.<domain>` has no record yet: `aws route53 list-resource-record-sets --profile <profile> --hosted-zone-id <hostedZoneId> --query "ResourceRecordSets[?Name=='www.<domain>.']"` must print `[]`; delete any old record first, or the deploy fails and rolls back. `domain` itself must be the bare domain, never `www.…`. |
 | `passUtmTags` | Optional, default `true`. Passes a short link's `utm_*` tags on to the destination (see "UTM tags"). |
+| `recaptcha` | Optional. `{ projectId, siteKey, minScore, publishForm, wafRule }` of a reCAPTCHA Enterprise score-based key for `<domain>`; `minScore` 0.1–0.9, default 0.5. Unset (`null`): the contact form is off and `/contact` shows `contactEmail`. The API key is the secret `shortlinks-<slug>/recaptcha` (see "Contact form"). |
+| `recaptcha.publishForm` | Default `true`. `false` turns the API on but keeps the site on the email-only `/contact` page; used to stage a release (API first, then the form). |
+| `recaptcha.wafRule` | Default `true`. `false` skips the `contact-rate-limit-per-ip` WAF rule (for a CloudFront flat-rate plan with no rule left; the daily caps still apply). |
 | `limits.linksPerUserPerDay` | Links each user can create per day. |
 | `limits.redirectReservedConcurrency` | `null` (default) or at least 1: reserved concurrency of the redirect Lambda. Leave all three reserved values `null` until your account's Lambda concurrency limit is raised (new accounts often start at 10; request 1,000 in Service Quotas). The three together must be at most 900 so AWS keeps 100 unreserved. |
 | `limits.monthlyBudgetUsd` | Monthly budget for the alert. |
@@ -127,6 +130,10 @@ cp config/deploy.example.json config/deploy.json
 | `limits.blocklistCacheSeconds` | How long the blocklist is cached in memory. Default 60, 0–300. |
 | `limits.requestDigestHourLocal` | Hour (in `timeZone`) of the daily join-request email to the admin. Default 9, 0–23. |
 | `limits.cleanupHourLocal` | Hour (in `timeZone`) of the daily cleanup and purge job. Default 3, 0–23. |
+| `limits.contactMessageDays` | Days a contact message stays in the admin inbox. Default 90, 7–365. Backups keep deleted items up to 35 days more. |
+| `limits.contactMessagesPerDay` | Site-wide contact messages accepted per day (days in `timeZone`). Default 50, 1–1,000. |
+| `limits.contactAssessmentsPerDay` | Site-wide reCAPTCHA assessments per day, bad tokens included; caps Google calls and cost. Default 200, 1–10,000, at least `contactMessagesPerDay`. |
+| `limits.contactRateLimitPer5Min` | App WAF limit on `/api/contact`: requests per IP per 5 minutes. Default 10 (WAF's minimum). |
 | `limits.appReservedConcurrency` | `null` (default) or at least 1: reserved concurrency of the app Lambda; see `redirectReservedConcurrency`. |
 | `limits.fetcherReservedConcurrency` | `null` (default) or at least 1: reserved concurrency of the link-checker Lambda; see `redirectReservedConcurrency`. |
 
