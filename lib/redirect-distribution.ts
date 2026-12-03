@@ -82,6 +82,18 @@ export class RedirectDistribution extends Construct {
             function: referrerFunction,
             eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,
           },
+          ...(config.passUtmTags
+            ? [
+                {
+                  function: new cloudfront.Function(this, 'UtmPassthrough', {
+                    functionName: names.utmFunction,
+                    runtime: cloudfront.FunctionRuntime.JS_2_0,
+                    code: functionCode('utm-passthrough.js'),
+                  }),
+                  eventType: cloudfront.FunctionEventType.VIEWER_RESPONSE,
+                },
+              ]
+            : []),
         ],
       },
       additionalBehaviors: {

@@ -75,10 +75,40 @@ describe('RedirectDistribution', () => {
     expect(behavior.CachePolicyId).toBe(CACHING_OPTIMIZED)
     expect(behavior.OriginRequestPolicyId).toBe(ALL_VIEWER_EXCEPT_HOST_HEADER)
     expect(behavior.ResponseHeadersPolicyId).toBe(SECURITY_HEADERS)
-    expect(behavior.FunctionAssociations).toHaveLength(1)
+    expect(behavior.FunctionAssociations.map((f) => f.EventType)).toEqual([
+      'viewer-request',
+      'viewer-response',
+    ])
     expect(JSON.stringify(behavior.FunctionAssociations[0]?.FunctionARN)).toContain(
       functionLogicalId('shortlinks-example-com-referrer-host'),
     )
+    expect(JSON.stringify(behavior.FunctionAssociations[1]?.FunctionARN)).toContain(
+      functionLogicalId('shortlinks-example-com-utm-tags'),
+    )
+  })
+
+  it('adds no UTM function when passing tags is off', () => {
+    const off = buildApp(
+      { ...loadConfig('test/fixtures/deploy.json'), passUtmTags: false },
+      testApp(),
+    )
+    const offTemplate = Template.fromStack(off.main)
+    const dist = Object.values(
+      offTemplate.findResources('AWS::CloudFront::Distribution') as Record<
+        string,
+        { Properties: { DistributionConfig: DistributionConfig } }
+      >,
+    )[0]
+    expect(
+      dist?.Properties.DistributionConfig.DefaultCacheBehavior.FunctionAssociations,
+    ).toHaveLength(1)
+    expect(
+      Object.keys(
+        offTemplate.findResources('AWS::CloudFront::Function', {
+          Properties: { Name: 'shortlinks-example-com-utm-tags' },
+        }),
+      ),
+    ).toHaveLength(0)
   })
 
   it('has exactly one extra behavior for the site with the site-index function', () => {

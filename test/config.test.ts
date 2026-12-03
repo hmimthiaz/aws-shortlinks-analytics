@@ -42,6 +42,12 @@ describe('loadConfig', () => {
     expect(config.mailSubdomain).toBe('mail')
   })
 
+  it('passes UTM tags by default and accepts only a boolean switch', () => {
+    expect(load({}).passUtmTags).toBe(true)
+    expect(load({ passUtmTags: false }).passUtmTags).toBe(false)
+    expect(() => load({ passUtmTags: 1 })).toThrow('passUtmTags')
+  })
+
   it('redirects www by default and accepts only a boolean switch', () => {
     expect(load({}).redirectWww).toBe(true)
     expect(load({ redirectWww: false }).redirectWww).toBe(false)

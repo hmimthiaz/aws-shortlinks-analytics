@@ -91,6 +91,7 @@ cp config/deploy.example.json config/deploy.json
 | `invitesEnabled` | Optional, default `false`. Members can invite only when `true`. Turn it on last, after mail is verified (see "Before inviting anyone"). |
 | `emailsEnabled` | Optional, default `false`. The app sends no email (invites, "You're in", the request digest, admin alerts) until `true`. Alarm emails (through the SNS topic subscribed to `alertEmail`) and budget emails are sent either way. Turn it on only after mail is verified. |
 | `redirectWww` | Optional, default `true`. `www.<domain>` answers every request with a permanent redirect (301) to `https://<domain>`, keeping the path and query string. The deploy adds `www` to the certificate and the distribution and creates its DNS records. `false` leaves `www` without a DNS record. |
+| `passUtmTags` | Optional, default `true`. Passes a short link's `utm_*` tags on to the destination (see "UTM tags"). |
 | `limits.linksPerUserPerDay` | Links each user can create per day. |
 | `limits.redirectReservedConcurrency` | `null` (default) or at least 1: reserved concurrency of the redirect Lambda. Leave all three reserved values `null` until your account's Lambda concurrency limit is raised (new accounts often start at 10; request 1,000 in Service Quotas). The three together must be at most 900 so AWS keeps 100 unreserved. |
 | `limits.monthlyBudgetUsd` | Monthly budget for the alert. |
@@ -180,6 +181,10 @@ With `googleAnalyticsId` set, every public page loads `site/assets/consent.js`, 
 
 After the first deploy, open CloudFront in the console, select the distribution for your domain, and subscribe it to the **Pro** plan ($15/month, no overage charges). Without it the stack still works on pay-as-you-go pricing (CloudFront requests, WAF and the referrer function are then billed per use). The stack uses only AWS-managed cache, origin request and response headers policies because the Pro plan does not allow custom ones; keep it that way.
 
+### UTM tags
+
+With `passUtmTags` (top-level, default `true`), a visitor who opens `https://<domain>/<code>?utm_source=newsletter` lands on the destination with `utm_source=newsletter` added. Only `utm_source`, `utm_medium`, `utm_campaign`, `utm_term` and `utm_content` pass, each at most 100 characters of letters, digits, spaces and `. _ ~ : -`; anything else after the `?` is dropped. A tag the destination already sets keeps the destination's value. Destinations signed with `X-Amz-Signature`, `X-Goog-Signature`, `Signature` or `sig` get nothing added, since that would break the signature. The tags are added by a CloudFront Function after the cache lookup, so cached redirects never carry one visitor's tags to another, and the query string is never logged or counted. Link checks follow the stored destination without visitor tags: the tags cannot change the destination's host, but a destination that redirects differently depending on a UTM value is not checked for each value. `false` removes the function.
+
 ### Check redirects
 
 Create a link with the custom code `smoke1` to `https://example.org` in the app (codes are never reused; use a new one each time).
@@ -189,6 +194,7 @@ curl -sI https://example.com/smoke1     # HTTP/2 302, location: https://example.
 curl -sI https://example.com/SMOKE1     # same: codes are case-insensitive
 curl -sI https://example.com/nope123    # HTTP/2 404
 curl -sI https://example.com/           # HTTP/2 200 (landing page)
+curl -sI 'https://example.com/smoke1?utm_source=news&x=1'  # HTTP/2 302, location: https://example.org/?utm_source=news
 curl -sI 'https://www.example.com/smoke1?a=b%20c&a=d'  # HTTP/2 301, location: https://example.com/smoke1?a=b%20c&a=d
 ```
 

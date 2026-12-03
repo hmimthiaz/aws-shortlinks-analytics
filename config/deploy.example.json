@@ -19,6 +19,7 @@
   "invitesEnabled": false,
   "emailsEnabled": false,
   "redirectWww": true,
+  "passUtmTags": true,
   "limits": {
     "linksPerUserPerDay": 20,
     "redirectReservedConcurrency": null,

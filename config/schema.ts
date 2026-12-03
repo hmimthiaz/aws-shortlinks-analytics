@@ -158,6 +158,7 @@ export const deployConfigSchema = z.strictObject({
   invitesEnabled: z.boolean().default(false),
   emailsEnabled: z.boolean().default(false),
   redirectWww: z.boolean().default(true),
+  passUtmTags: z.boolean().default(true),
   limits: limitsSchema,
 })
 

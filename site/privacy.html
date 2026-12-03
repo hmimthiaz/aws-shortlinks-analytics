@@ -88,7 +88,10 @@
         and these pages, the raw logs keep the time, the path, the response status, the country, the
         referring site's domain (never the full referring address) and the browser's user agent. Raw
         logs are deleted after 13 months. Daily click totals per short link are kept while the link
-        exists.
+        exists. The query string (anything after the <code>?</code>) is never logged; UTM tags in it
+        (<code>utm_source</code>, <code>utm_medium</code>, <code>utm_campaign</code>,
+        <code>utm_term</code>, <code>utm_content</code>) may be passed on to the link's destination
+        and are not stored.
       </p>
       <p>
         To investigate an attack, we may turn on firewall logging for a short time. Those firewall
