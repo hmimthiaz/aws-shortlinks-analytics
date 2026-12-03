@@ -10,11 +10,17 @@ import { z } from 'zod'
 import { linkKey, type LinkItem, type LinkStatus } from '../../src/shared/link-item.js'
 import { generateCode, RESERVED_CODES } from '../../src/shared/link-code.js'
 import { deriveStatus, FLAG_NAMES, flagsOf, type LinkFlags } from '../../src/shared/link-state.js'
-import { allLinksIndexKey, INDEX_NAME, linkIndexKey } from '../../src/shared/table-keys.js'
+import {
+  ALL_LINKS_INDEX,
+  allLinksIndexKey,
+  INDEX_NAME,
+  linkIndexKey,
+} from '../../src/shared/table-keys.js'
 import { searchText } from '../../src/shared/search.js'
 import { DAY_MS } from '../../src/shared/time.js'
 import type { DocSend } from './dynamo.js'
-import type { IndexPageKey } from './index-cursor.js'
+import type { AllLinksPageKey, IndexPageKey } from './index-cursor.js'
+import { andFilters, queryBatch, searchFilter, type Filter } from './list-query.js'
 
 export const PAGE_ITEMS = 100
 const PAGE_BYTES = 1_000_000
@@ -71,6 +77,44 @@ interface CreateInput {
   now: string
 }
 
+export const LINK_FILTERS = ['active', 'paused', 'hold', 'admin', 'removed'] as const
+export type LinkFilter = (typeof LINK_FILTERS)[number]
+
+export interface LinkListOptions {
+  status?: LinkFilter
+  q?: string
+  deleted?: boolean
+}
+
+const OWNER_KEY_NAMES = ['pk', 'sk', 'gsi1pk', 'gsi1sk'] as const
+const ALL_KEY_NAMES = ['pk', 'sk', 'gsi2pk', 'gsi2sk'] as const
+
+const STATUS_EXPRESSIONS: Record<LinkFilter, string> = {
+  active: '#s = :active',
+  paused:
+    '#s = :disabled AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(adminDisabled) AND attribute_not_exists(deletedAt)',
+  hold: 'attribute_exists(safetyDisabled) AND attribute_not_exists(deletedAt)',
+  admin:
+    'attribute_exists(adminDisabled) AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(deletedAt)',
+  removed:
+    '#s = :removed AND attribute_not_exists(deletedAt) AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(adminDisabled)',
+}
+
+const STATUS_VALUES: Partial<Record<LinkFilter, Record<string, string>>> = {
+  active: { ':active': 'active' },
+  paused: { ':disabled': 'disabled' },
+  removed: { ':removed': 'removed' },
+}
+
+function statusFilter(status: LinkFilter | undefined): Filter | undefined {
+  if (status === undefined) return undefined
+  const values = STATUS_VALUES[status]
+  return {
+    expression: STATUS_EXPRESSIONS[status],
+    ...(values ? { names: { '#s': 'status' }, values } : {}),
+  }
+}
+
 export interface LinkStore {
   create(input: CreateInput): Promise<CreateResult>
   get(code: string): Promise<LinkView | undefined>
@@ -79,6 +123,15 @@ export interface LinkStore {
     ownerId: string,
     startKey?: IndexPageKey,
   ): Promise<{ links: LinkView[]; nextKey?: IndexPageKey }>
+  ownerLinks(
+    ownerId: string,
+    options: LinkListOptions,
+    startKey?: IndexPageKey,
+  ): Promise<{ links: LinkView[]; nextKey?: IndexPageKey }>
+  allLinks(
+    options: Omit<LinkListOptions, 'deleted'>,
+    startKey?: AllLinksPageKey,
+  ): Promise<{ links: LinkView[]; nextKey?: AllLinksPageKey }>
   update(
     code: string,
     patch: LinkPatch,
@@ -378,6 +431,49 @@ export function dynamoLinkStore(
       )
       const nextKey = out.LastEvaluatedKey as IndexPageKey | undefined
       return { links: (out.Items ?? []).map(toView), ...(nextKey ? { nextKey } : {}) }
+    },
+
+    async ownerLinks(ownerId, options, startKey) {
+      const deleted = options.deleted
+        ? 'attribute_exists(deletedAt)'
+        : 'attribute_not_exists(deletedAt)'
+      const { items, nextKey } = await queryBatch(
+        send,
+        {
+          TableName: tableName,
+          IndexName: INDEX_NAME,
+          KeyConditionExpression: 'gsi1pk = :pk',
+          ExpressionAttributeValues: { ':pk': linkIndexKey(ownerId, '', '').gsi1pk },
+          ScanIndexForward: false,
+        },
+        andFilters({ expression: deleted }, statusFilter(options.status), searchFilter(options.q)),
+        OWNER_KEY_NAMES,
+        startKey && { ...startKey },
+      )
+      return {
+        links: items.map(toView),
+        ...(nextKey ? { nextKey: nextKey as unknown as IndexPageKey } : {}),
+      }
+    },
+
+    async allLinks(options, startKey) {
+      const { items, nextKey } = await queryBatch(
+        send,
+        {
+          TableName: tableName,
+          IndexName: ALL_LINKS_INDEX,
+          KeyConditionExpression: 'gsi2pk = :pk',
+          ExpressionAttributeValues: { ':pk': allLinksIndexKey('', '').gsi2pk },
+          ScanIndexForward: false,
+        },
+        andFilters(statusFilter(options.status), searchFilter(options.q)),
+        ALL_KEY_NAMES,
+        startKey && { ...startKey },
+      )
+      return {
+        links: items.map(toView),
+        ...(nextKey ? { nextKey: nextKey as unknown as AllLinksPageKey } : {}),
+      }
     },
 
     async update(code, patch, owners, now, guard) {

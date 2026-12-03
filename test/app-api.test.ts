@@ -59,6 +59,8 @@ function setup() {
     get: vi.fn().mockResolvedValue({ ...view('abc'), ownerId: claims.googleSub }),
     list: vi.fn(),
     listByOwner: vi.fn(),
+    ownerLinks: vi.fn(),
+    allLinks: vi.fn(),
     update: vi.fn(),
     clearSafety: vi.fn(),
     softDelete: vi.fn(),

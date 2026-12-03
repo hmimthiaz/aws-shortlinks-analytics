@@ -600,6 +600,148 @@ describe('listByOwner', () => {
   })
 })
 
+function queryInput(send: ReturnType<typeof setup>['send']) {
+  return (send.mock.calls[0]![0] as QueryCommand).input
+}
+
+const HOLD = 'attribute_exists(safetyDisabled) AND attribute_not_exists(deletedAt)'
+
+describe('ownerLinks', () => {
+  it('queries the owner index newest first and hides deleted links by default', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValue({})
+    expect(await store.ownerLinks('g1', {})).toEqual({ links: [] })
+    const command = send.mock.calls[0]![0]
+    expect(command).toBeInstanceOf(QueryCommand)
+    expect(command.input).toMatchObject({
+      TableName: 'links',
+      IndexName: 'gsi1',
+      KeyConditionExpression: 'gsi1pk = :pk',
+      ExpressionAttributeValues: { ':pk': 'OWNER#g1' },
+      ScanIndexForward: false,
+      Limit: 100,
+      FilterExpression: '(attribute_not_exists(deletedAt))',
+    })
+    expect(command.input).not.toHaveProperty('ExclusiveStartKey')
+  })
+
+  it('lists only deleted links when deleted is true', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValue({})
+    await store.ownerLinks('g1', { deleted: true })
+    expect(queryInput(send).FilterExpression).toBe('(attribute_exists(deletedAt))')
+  })
+
+  it('joins the deleted, status and search clauses', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValue({})
+    await store.ownerLinks('g1', { status: 'hold', q: 'abc', deleted: false })
+    const input = queryInput(send)
+    expect(input.FilterExpression).toBe(
+      `(attribute_not_exists(deletedAt)) AND (${HOLD}) AND (contains(#search, :q))`,
+    )
+    expect(input.ExpressionAttributeNames).toEqual({ '#search': 'search' })
+    expect(input.ExpressionAttributeValues).toEqual({ ':pk': 'OWNER#g1', ':q': 'abc' })
+  })
+
+  it('passes the start key and returns the owner index next key', async () => {
+    const { send, store } = setup()
+    const startKey = { ...linkKey('abc'), gsi1pk: 'OWNER#g1', gsi1sk: `${NOW}#abc` }
+    const last = { ...linkKey('def'), gsi1pk: 'OWNER#g1', gsi1sk: `${NOW}#def` }
+    send.mockResolvedValue({ Items: [item('def')], LastEvaluatedKey: last })
+    send.mockResolvedValueOnce({
+      Items: Array.from({ length: 25 }, (_, i) => ({
+        ...item(`c${i}`),
+        gsi1pk: 'OWNER#g1',
+        gsi1sk: `${NOW}#c${i}`,
+      })),
+      LastEvaluatedKey: last,
+    })
+    const page = await store.ownerLinks('g1', {}, startKey)
+    expect(queryInput(send).ExclusiveStartKey).toEqual(startKey)
+    expect(page.links).toHaveLength(25)
+    expect(page.nextKey).toEqual(last)
+  })
+})
+
+describe('allLinks', () => {
+  it('queries the All links index newest first with no filter', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValue({})
+    expect(await store.allLinks({})).toEqual({ links: [] })
+    const command = send.mock.calls[0]![0]
+    expect(command).toBeInstanceOf(QueryCommand)
+    expect(command.input).toEqual({
+      TableName: 'links',
+      IndexName: 'gsi2',
+      KeyConditionExpression: 'gsi2pk = :pk',
+      ExpressionAttributeValues: { ':pk': 'LINK' },
+      ScanIndexForward: false,
+      Limit: 100,
+    })
+  })
+
+  it.each([
+    ['active', '#s = :active', { '#s': 'status' }, { ':active': 'active' }],
+    [
+      'paused',
+      '#s = :disabled AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(adminDisabled) AND attribute_not_exists(deletedAt)',
+      { '#s': 'status' },
+      { ':disabled': 'disabled' },
+    ],
+    ['hold', HOLD, undefined, {}],
+    [
+      'admin',
+      'attribute_exists(adminDisabled) AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(deletedAt)',
+      undefined,
+      {},
+    ],
+    [
+      'removed',
+      '#s = :removed AND attribute_not_exists(deletedAt) AND attribute_not_exists(safetyDisabled) AND attribute_not_exists(adminDisabled)',
+      { '#s': 'status' },
+      { ':removed': 'removed' },
+    ],
+  ] as const)('filters status %s', async (status, expression, names, values) => {
+    const { send, store } = setup()
+    send.mockResolvedValue({})
+    await store.allLinks({ status })
+    const input = queryInput(send)
+    expect(input.FilterExpression).toBe(`(${expression})`)
+    expect(input.ExpressionAttributeValues).toEqual({ ':pk': 'LINK', ...values })
+    if (names) expect(input.ExpressionAttributeNames).toEqual(names)
+    else expect(input.ExpressionAttributeNames ?? {}).not.toHaveProperty('#s')
+  })
+
+  it('strips key attributes and returns the All links next key', async () => {
+    const { send, store } = setup()
+    const rows = Array.from({ length: 26 }, (_, i) => ({
+      ...item(`c${i}`),
+      gsi1pk: 'OWNER#g1',
+      gsi1sk: `${NOW}#c${i}`,
+      gsi2pk: 'LINK',
+      gsi2sk: `${NOW}#c${i}`,
+      search: `c${i} https://x.test/`,
+      purging: true,
+    }))
+    send.mockResolvedValue({ Items: rows })
+    const page = await store.allLinks({ q: 'x.test' })
+    expect(page.links).toHaveLength(25)
+    expect(page.links[0]).toEqual({
+      code: 'c0',
+      destination: 'https://x.test/',
+      status: 'active',
+      createdAt: NOW,
+    })
+    expect(page.nextKey).toEqual({
+      ...linkKey('c24'),
+      gsi2pk: 'LINK',
+      gsi2sk: `${NOW}#c24`,
+    })
+    expect(queryInput(send).FilterExpression).toBe('(contains(#search, :q))')
+  })
+})
+
 describe('clearSafety', () => {
   const webrisk: SafetyHold = { source: 'webrisk', threats: ['MALWARE'], at: NOW, notice: 'n' }
 
