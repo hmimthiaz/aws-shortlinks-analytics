@@ -208,8 +208,8 @@ describe('runRecheck nightly', () => {
     const saved = t.stateUpdates().at(-1)
     expect(saved).toMatchObject({
       Key: { pk: 'JOB#recheck', sk: 'STATE' },
-      UpdateExpression: 'SET #cursor = :c, startedOn = :d, processed = :p',
-      ExpressionAttributeNames: { '#cursor': 'cursor' },
+      UpdateExpression: 'SET #cursor = :c, startedOn = :d, #processed = :p',
+      ExpressionAttributeNames: { '#cursor': 'cursor', '#processed': 'processed' },
       ExpressionAttributeValues: { ':c': encode(PAGE_KEY), ':d': TODAY, ':p': 2 },
     })
   })
@@ -243,7 +243,8 @@ describe('runRecheck nightly', () => {
     await runRecheck(t.deps, 'nightly')
     expect(t.inputs(ScanCommand)[0]?.ExclusiveStartKey).toEqual(RESUME_KEY)
     expect(t.stateUpdates().at(-1)).toMatchObject({
-      UpdateExpression: 'SET startedOn = :d, processed = :p REMOVE #cursor',
+      UpdateExpression: 'SET startedOn = :d, #processed = :p REMOVE #cursor',
+      ExpressionAttributeNames: { '#cursor': 'cursor', '#processed': 'processed' },
       ExpressionAttributeValues: { ':d': TODAY, ':p': 1 },
     })
   })

@@ -3,6 +3,7 @@ import {
   chainEntry,
   chainKey,
   hostKey,
+  linkUrlKeys,
   matchesAddress,
   matchesDomain,
   urlKey,
@@ -82,6 +83,19 @@ describe('chainKey', () => {
   it('round-trips through chainEntry', () => {
     const u = 'https://www.example.com/a/b/?q=1'
     expect(chainKey(chainEntry(u) ?? '')).toEqual(urlKey(u))
+  })
+})
+
+describe('linkUrlKeys', () => {
+  it('keys the destination and every redirect hop, skipping invalid ones', () => {
+    expect(linkUrlKeys('https://www.a.test/x/', ['b.test/y', 'not a host/'])).toEqual([
+      { host: 'www.a.test', bareHost: 'a.test', path: '/x' },
+      { host: 'b.test', bareHost: 'b.test', path: '/y' },
+    ])
+  })
+
+  it('handles a link without a destination or chain', () => {
+    expect(linkUrlKeys(undefined)).toEqual([])
   })
 })
 

@@ -1,6 +1,6 @@
 import type { SafetyHold } from '../shared/link-state.js'
 import type { BlocklistMatcher } from './blocklist.js'
-import type { FetchUrl } from './invoke-fetcher.js'
+import { FetcherUnavailableError, type FetchUrl } from './invoke-fetcher.js'
 import type { CheckQuota, Pool, Reservation } from './quota.js'
 import { chainEntry, urlKey, type UrlKey } from './url-key.js'
 import type { WebRisk } from './web-risk.js'
@@ -97,6 +97,10 @@ export function createLinkChecker(deps: CheckerDeps): LinkChecker {
       return await runChecks(url, () => {
         lookups += 1
       })
+    } catch (error) {
+      if (error instanceof FetcherUnavailableError)
+        return { ok: false, reason: 'check_unavailable' }
+      throw error
     } finally {
       if (reservation !== undefined) await quota.refund(reservation, reserved - lookups)
       if (lease !== undefined) await quota.releaseLease(lease.googleSub, lease.token)

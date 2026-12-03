@@ -6,6 +6,13 @@ export type InvokeSend = (
   command: InvokeCommand,
 ) => Promise<{ StatusCode?: number; FunctionError?: string; Payload?: Uint8Array }>
 
+export class FetcherUnavailableError extends Error {
+  constructor() {
+    super('Fetcher unavailable')
+    this.name = 'FetcherUnavailableError'
+  }
+}
+
 export function fetcherClientConfig(checkBudgetMs: number): LambdaClientConfig {
   return { maxAttempts: 1, requestHandler: { requestTimeout: checkBudgetMs } }
 }
@@ -25,7 +32,6 @@ export function lambdaFetcher(
   }
 
   return async (input) => {
-    const unreachable: FetcherOutput = { outcome: 'unreachable', addresses: [input.url] }
     let functionError: string | undefined
     try {
       const out = await sender()(
@@ -42,7 +48,7 @@ export function lambdaFetcher(
       return fetcherOutputSchema.parse(JSON.parse(new TextDecoder().decode(out.Payload)))
     } catch {
       console.error('Fetcher failed', { functionError })
-      return unreachable
+      throw new FetcherUnavailableError()
     }
   }
 }

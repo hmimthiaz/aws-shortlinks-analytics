@@ -7,7 +7,7 @@ import {
   type BlocklistStore,
 } from '../../src/check/blocklist.js'
 import { safetyHold } from '../../src/check/check-link.js'
-import { chainKey, urlKey, type UrlKey } from '../../src/check/url-key.js'
+import { linkUrlKeys, type UrlKey } from '../../src/check/url-key.js'
 import { linkKey } from '../../src/shared/link-item.js'
 import { deriveStatus } from '../../src/shared/link-state.js'
 import type { DocSend } from '../app/dynamo.js'
@@ -60,11 +60,7 @@ function decodeCursor(cursor: string | undefined): StartKey {
 
 function linkKeys(item: Item): UrlKey[] {
   const chain = Array.isArray(item.redirectChain) ? (item.redirectChain as string[]) : []
-  const keys = [
-    typeof item.destination === 'string' ? urlKey(item.destination) : undefined,
-    ...chain.map(chainKey),
-  ]
-  return keys.filter((key): key is UrlKey => key !== undefined)
+  return linkUrlKeys(typeof item.destination === 'string' ? item.destination : undefined, chain)
 }
 
 async function scanPage(

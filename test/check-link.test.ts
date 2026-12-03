@@ -8,7 +8,7 @@ import {
   type Refusal,
 } from '../src/check/check-link.js'
 import type { FetcherOutput } from '../src/check/fetcher-contract.js'
-import type { FetchUrl } from '../src/check/invoke-fetcher.js'
+import { FetcherUnavailableError, type FetchUrl } from '../src/check/invoke-fetcher.js'
 import type { CheckQuota, Reservation, ReserveResult } from '../src/check/quota.js'
 import type { UrlKey } from '../src/check/url-key.js'
 import type { WebRiskResult } from '../src/check/web-risk.js'
@@ -160,6 +160,24 @@ describe('createLinkChecker', () => {
     )
     expect(await s.check(member)).toEqual({ ok: false, reason: 'check_unavailable' })
     expect(s.refund).toHaveBeenCalledWith(RESERVATION, 4)
+  })
+
+  it('answers check_unavailable when the fetcher cannot be invoked, refunding and releasing', async () => {
+    const s = setup({ outcome: 'reached', addresses: [] })
+    s.fetch.mockRejectedValueOnce(new FetcherUnavailableError())
+    expect(await s.check(member)).toEqual({ ok: false, reason: 'check_unavailable' })
+    expect(s.match).not.toHaveBeenCalled()
+    expect(s.lookup).not.toHaveBeenCalled()
+    expect(s.refund).toHaveBeenCalledWith(RESERVATION, 6)
+    expect(s.releaseLease).toHaveBeenCalledWith(MEMBER, 'token-1')
+  })
+
+  it('rethrows other errors after refunding and releasing', async () => {
+    const s = setup({ outcome: 'reached', addresses: [] })
+    s.fetch.mockRejectedValueOnce(new Error('boom'))
+    await expect(s.check(member)).rejects.toThrow('boom')
+    expect(s.refund).toHaveBeenCalledWith(RESERVATION, 6)
+    expect(s.releaseLease).toHaveBeenCalledWith(MEMBER, 'token-1')
   })
 
   it('refuses with the union of Web Risk threats', async () => {

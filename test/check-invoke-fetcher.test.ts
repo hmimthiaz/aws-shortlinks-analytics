@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FetcherInput } from '../src/check/fetcher-contract.js'
-import { fetcherClientConfig, lambdaFetcher, type InvokeSend } from '../src/check/invoke-fetcher.js'
+import {
+  fetcherClientConfig,
+  FetcherUnavailableError,
+  lambdaFetcher,
+  type InvokeSend,
+} from '../src/check/invoke-fetcher.js'
 
 const INPUT: FetcherInput = {
   url: 'https://secret.test/path?token=abc',
@@ -9,7 +14,6 @@ const INPUT: FetcherInput = {
   fetchTimeoutMs: 2000,
   budgetMs: 7000,
 }
-const UNREACHABLE = { outcome: 'unreachable', addresses: [INPUT.url] }
 
 function encode(text: string): Uint8Array {
   return new TextEncoder().encode(text)
@@ -54,20 +58,25 @@ describe('lambdaFetcher', () => {
     ],
   ]
 
-  it.each(failures)('falls back to unreachable on %s without logging the URL', async (_, reply) => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const send = vi.fn<InvokeSend>(reply)
-    expect(await lambdaFetcher('f', 8000, send)(INPUT)).toEqual(UNREACHABLE)
-    expect(error).toHaveBeenCalledTimes(1)
-    expect(JSON.stringify(error.mock.calls)).not.toContain('secret.test')
-  })
+  it.each(failures)(
+    'throws FetcherUnavailableError on %s without logging the URL',
+    async (_, reply) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const send = vi.fn<InvokeSend>(reply)
+      await expect(lambdaFetcher('f', 8000, send)(INPUT)).rejects.toBeInstanceOf(
+        FetcherUnavailableError,
+      )
+      expect(error).toHaveBeenCalledTimes(1)
+      expect(JSON.stringify(error.mock.calls)).not.toContain('secret.test')
+    },
+  )
 
   it('logs the function error name', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const send = vi
       .fn<InvokeSend>()
       .mockResolvedValue({ StatusCode: 200, FunctionError: 'Unhandled', Payload: encode('{}') })
-    await lambdaFetcher('f', 8000, send)(INPUT)
+    await expect(lambdaFetcher('f', 8000, send)(INPUT)).rejects.toThrow(FetcherUnavailableError)
     expect(error).toHaveBeenCalledWith('Fetcher failed', { functionError: 'Unhandled' })
   })
 })

@@ -133,12 +133,12 @@ async function saveNightly(
   cursor: StartKey,
 ): Promise<void> {
   const values = { ':d': today, ':p': processed }
-  const names = { '#cursor': 'cursor' }
+  const names = { '#cursor': 'cursor', '#processed': 'processed' }
   if (cursor) {
     await updateState(
       deps,
       'recheck',
-      'SET #cursor = :c, startedOn = :d, processed = :p',
+      'SET #cursor = :c, startedOn = :d, #processed = :p',
       { ...values, ':c': encodeCursor(cursor) },
       names,
     )
@@ -146,7 +146,7 @@ async function saveNightly(
     await updateState(
       deps,
       'recheck',
-      'SET startedOn = :d, processed = :p REMOVE #cursor',
+      'SET startedOn = :d, #processed = :p REMOVE #cursor',
       values,
       names,
     )

@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import type { BlocklistStore } from '../../src/check/blocklist.js'
+import { firstMatch, type BlocklistStore } from '../../src/check/blocklist.js'
 import { checkError, type CheckResult, type LinkChecker } from '../../src/check/check-link.js'
+import { linkUrlKeys } from '../../src/check/url-key.js'
 import type { InviteEmailCap } from '../../src/mail/invite-email-cap.js'
 import type { LoadAddressKey } from '../../src/shared/address-key.js'
 import { DestinationError, parseDestination } from '../../src/shared/destination.js'
@@ -70,6 +71,9 @@ export interface ApiRequest {
 
 // Answers undefined when the path is not one of the group's.
 export type Routes = (req: ApiRequest) => Promise<Result | undefined>
+
+const BLOCKLIST_MATCH_MESSAGE =
+  'This link matches a blocklist entry. Remove or re-enable it from the blocklist entry.'
 
 const CODE_MESSAGE =
   'Use 3-50 lowercase letters or digits, single - or _ between them, not a reserved word.'
@@ -262,6 +266,10 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
     if (link.safetyDisabled === undefined) return errorResult(409, 'no_safety_hold')
     if (link.safetyDisabled.source === 'blocklist') {
       return errorResult(409, 'blocklist_hold', 'Remove or re-enable it from the blocklist entry.')
+    }
+    const keys = linkUrlKeys(link.destination, link.redirectChain)
+    if (firstMatch(await deps.blocklist.list(), keys) !== undefined) {
+      return errorResult(409, 'blocklist_hold', BLOCKLIST_MATCH_MESSAGE)
     }
     const result = await links.clearSafety(code, link, nowIso())
     if (result.ok) return json(200, { link: present(result.link) })

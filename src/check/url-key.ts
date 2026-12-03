@@ -66,6 +66,12 @@ export function chainKey(entry: string): UrlKey | undefined {
   return urlKey('http://' + entry)
 }
 
+// Keys for a stored link: its destination and every address in its redirect chain.
+export function linkUrlKeys(destination: string | undefined, chain: string[] = []): UrlKey[] {
+  const keys = [destination === undefined ? undefined : urlKey(destination), ...chain.map(chainKey)]
+  return keys.filter((key): key is UrlKey => key !== undefined)
+}
+
 export function matchesDomain(value: string, key: UrlKey): boolean {
   if (isIP(value) !== 0) return key.host === value
   return key.host === value || key.host.endsWith('.' + value)

@@ -2,6 +2,7 @@ import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import { GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../config/load.js'
+import type { BlocklistEntry, BlocklistStore } from '../src/check/blocklist.js'
 import type { Actor } from '../functions/app/actor.js'
 import { createApi } from '../functions/app/api.js'
 import type { DocOutput, DocSend } from '../functions/app/dynamo.js'
@@ -62,7 +63,7 @@ type Input = Record<string, unknown> & {
   ExpressionAttributeValues?: Record<string, unknown>
 }
 
-function harness(stored: Record<string, Record<string, unknown>>) {
+function harness(stored: Record<string, Record<string, unknown>>, entries: BlocklistEntry[] = []) {
   const items = new Map<string, Record<string, unknown>>(
     Object.entries(stored).map(([code, extra]) => [
       code,
@@ -115,7 +116,7 @@ function harness(stored: Record<string, Record<string, unknown>>) {
     }),
     readDays,
     checkLink,
-    blocklist: {} as never,
+    blocklist: { list: vi.fn().mockResolvedValue(entries) } as unknown as BlocklistStore,
     startJob: vi.fn(),
     requests: { get: vi.fn() } as unknown as RequestStore,
     invites: {} as InviteStore,
@@ -341,6 +342,72 @@ describe('admin flags', () => {
     })
     expect(second!.ExpressionAttributeValues).toMatchObject({ ':status': 'disabled' })
     expect(h.checkLink).not.toHaveBeenCalled()
+  })
+
+  it('refuses to clear a hold while the destination or a redirect hop matches an active blocklist entry', async () => {
+    const entry = (value: string, state: BlocklistEntry['state']): BlocklistEntry => ({
+      entryId: value,
+      kind: 'domain',
+      value,
+      type: 'malware',
+      reason: 'r',
+      addedBy: 'ops@example.com',
+      createdAt: NOW,
+      state,
+    })
+    const h = harness(
+      {
+        dest: { ownerId: A, status: 'disabled', safetyDisabled: WEBRISK },
+        hop: {
+          ownerId: A,
+          status: 'disabled',
+          safetyDisabled: { source: 'admin-check', reason: 'web_risk', at: NOW, notice: 'n' },
+          destination: 'https://clean.test/',
+          redirectChain: ['clean.test/', 'evil.test/landing'],
+        },
+      },
+      [entry('example.org', 'active'), entry('evil.test', 'active')],
+    )
+    const clear = { clearSafety: true }
+    const refusal = {
+      status: 409,
+      body: {
+        error: 'blocklist_hold',
+        message:
+          'This link matches a blocklist entry. Remove or re-enable it from the blocklist entry.',
+      },
+    }
+    expect(await h.call(ADMIN_SUB, 'PATCH', '/api/links/dest', clear)).toEqual(refusal)
+    expect(await h.call(ADMIN_SUB, 'PATCH', '/api/links/hop', clear)).toEqual(refusal)
+    expect(h.linkWrites()).toEqual([])
+  })
+
+  it('clears a hold when only removed or preview entries match', async () => {
+    const h = harness({ abc: { ownerId: A, status: 'disabled', safetyDisabled: WEBRISK } }, [
+      {
+        entryId: 'e1',
+        kind: 'domain',
+        value: 'example.org',
+        type: 'malware',
+        reason: 'r',
+        addedBy: 'ops@example.com',
+        createdAt: NOW,
+        state: 'removed',
+      },
+      {
+        entryId: 'e2',
+        kind: 'address',
+        value: 'example.org',
+        type: 'malware',
+        reason: 'r',
+        addedBy: 'ops@example.com',
+        createdAt: NOW,
+        state: 'preview',
+      },
+    ])
+    const res = await h.call(ADMIN_SUB, 'PATCH', '/api/links/abc', { clearSafety: true })
+    expect(res.status).toBe(200)
+    expect(h.inputs('link')).toHaveLength(1)
   })
 
   it('refuses to clear a missing or blocklist hold, and refuses a member', async () => {
