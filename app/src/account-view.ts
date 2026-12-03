@@ -52,13 +52,13 @@ export function renderAccount(root: HTMLElement, ctx: ViewContext): Promise<void
     'button',
     { type: 'button', class: 'btn btn-error btn-sm btn-outline' },
     icon('trash-2'),
-    'Delete account',
+    'Delete my account',
   )
   remove.addEventListener('click', () => {
     confirmDialog({
       title: 'Delete your account?',
       body: `All your links stop working right away and open invites are closed. Sign in within ${days} days to restore it.`,
-      confirmLabel: 'Delete account',
+      confirmLabel: 'Delete my account',
       danger: true,
       typeToConfirm: 'delete',
       onConfirm: async () => {

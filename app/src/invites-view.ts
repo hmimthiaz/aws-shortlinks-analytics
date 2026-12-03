@@ -5,7 +5,7 @@ import { inviteBadge } from './ui/badges.js'
 import { busy } from './ui/busy.js'
 import { applyServerError, field, formAlert } from './ui/field.js'
 import { icon } from './ui/icons.js'
-import { noteLine, pageHeader, statTiles } from './ui/page.js'
+import { pageHeader, statTiles } from './ui/page.js'
 import { emptyState, row } from './ui/rows.js'
 import { emailError } from './ui/rules.js'
 import { toast } from './ui/toast.js'
@@ -232,7 +232,24 @@ export async function renderInvites(root: HTMLElement, ctx: ViewContext): Promis
               'Invites you send appear here with their status.',
             ),
           )
-        : h('div', { class: CARD }, list),
+        : h(
+            'div',
+            { class: CARD },
+            list,
+            h(
+              'div',
+              {
+                class:
+                  'border-t border-base-300 px-4 py-3 flex items-center justify-between text-xs text-base-content/60',
+              },
+              h(
+                'span',
+                { class: 'flex items-center gap-1' },
+                icon('info'),
+                `Invites can’t be cancelled; they expire after ${inviteExpiryDays} days.`,
+              ),
+            ),
+          ),
       more,
     )
   }
@@ -250,11 +267,6 @@ export async function renderInvites(root: HTMLElement, ctx: ViewContext): Promis
     formSlot,
     h('h2', { class: 'font-semibold mb-3' }, 'Sent invites'),
     listSlot,
-    h(
-      'div',
-      { class: 'mt-4' },
-      noteLine(`Invites can’t be cancelled; they expire after ${inviteExpiryDays} days.`),
-    ),
   )
   await load(true)
 }

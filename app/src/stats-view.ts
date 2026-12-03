@@ -31,7 +31,7 @@ export function joinTimes(times: string[]): string {
   return `${times.slice(0, -1).join(', ')} and ${times[times.length - 1]}`
 }
 
-export function timesADay(runTimes: string[]): string {
+function timesADay(runTimes: string[]): string {
   return `${runTimes.length} ${runTimes.length === 1 ? 'time' : 'times'} a day`
 }
 
@@ -81,7 +81,7 @@ export function howCounted(runTimes: string[], timeZone: string): [string, strin
   ]
 }
 
-export function todayIn(now: Date, timeZone: string): string {
+function todayIn(now: Date, timeZone: string): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone,
     year: 'numeric',
@@ -106,10 +106,19 @@ export function queryRange(hash: string): { from: string; to: string } {
   return { from: params.get('from') ?? '', to: params.get('to') ?? '' }
 }
 
+const REGIONS = new Intl.DisplayNames(['en'], { type: 'region' })
+
+function countryName(code: string): string {
+  if (!/^[A-Z]{2}$/.test(code)) return code
+  return REGIONS.of(code) ?? code
+}
+
 export function keyLabel(key: string, kind: 'countries' | 'referrers' | 'devices'): string {
   if (key === 'other') return 'Other'
-  if (kind === 'referrers' && key === '') return 'Direct / unknown'
-  return key
+  if (kind === 'referrers') return key === '' || key === '-' ? 'Direct / unknown' : key
+  if (key === '' || key === '-') return 'Unknown'
+  if (kind === 'countries') return countryName(key.toUpperCase())
+  return key.charAt(0).toUpperCase() + key.slice(1)
 }
 
 export function botShare(clicks: number, bots: number): number {
@@ -141,10 +150,6 @@ function barCard(
   const max = Math.max(1, ...rows.map(([, n]) => n))
   const list = h('ul', { class: 'space-y-2' })
   for (const [key, n] of rows) {
-    const bar = h('div', { class: 'h-1.5 rounded-full bg-base-200 overflow-hidden' })
-    const fill = h('div', { class: 'h-full bg-primary rounded-full' })
-    fill.style.width = `${(n / max) * 100}%`
-    bar.append(fill)
     list.append(
       h(
         'li',
@@ -155,7 +160,11 @@ function barCard(
           h('span', { class: 'truncate' }, keyLabel(key, kind)),
           h('span', { class: 'tabular-nums text-base-content/60' }, n.toLocaleString('en-GB')),
         ),
-        bar,
+        h('progress', {
+          class: 'progress progress-primary h-1.5',
+          value: String(n),
+          max: String(max),
+        }),
       ),
     )
   }
@@ -346,7 +355,7 @@ export async function renderStats(root: HTMLElement, ctx: ViewContext): Promise<
   })
   const line = h(
     'p',
-    { class: 'text-base-content/60 text-xs sm:text-sm mb-4' },
+    { class: 'text-base-content/60 text-xs sm:text-sm -mt-2 sm:-mt-4 mb-4' },
     `${updateLine(body.runTimes, body.updatedAt, timeZone)} · `,
     link,
   )
@@ -380,19 +389,19 @@ export async function renderStats(root: HTMLElement, ctx: ViewContext): Promise<
           label: 'Human clicks',
           value: body.totals.clicks.toLocaleString('en-GB'),
           desc: rangeText,
-          icon: 'users',
+          icon: 'mouse-pointer-click',
         },
         {
           label: 'Bot hits',
           value: body.totals.bots.toLocaleString('en-GB'),
           desc: `${botShare(body.totals.clicks, body.totals.bots)}% of traffic, not counted as clicks`,
-          icon: 'zap',
+          icon: 'bot',
         },
         {
           label: 'Best day',
           value: best ? best.clicks.toLocaleString('en-GB') : '0',
           desc: best ? dayLabel(best.date) : '',
-          icon: 'activity',
+          icon: 'trending-up',
         },
       ],
       'grid grid-cols-3 gap-2 sm:gap-4 mb-6',
@@ -401,9 +410,9 @@ export async function renderStats(root: HTMLElement, ctx: ViewContext): Promise<
     h(
       'div',
       { class: 'grid md:grid-cols-3 gap-6' },
-      barCard('Countries', 'globe', body.totals.countries, 'countries'),
-      barCard('Referrers', 'arrow-right', body.totals.referrers, 'referrers'),
-      barCard('Devices', 'monitor', body.totals.devices, 'devices'),
+      barCard('Countries', 'earth', body.totals.countries, 'countries'),
+      barCard('Referrers', 'external-link', body.totals.referrers, 'referrers'),
+      barCard('Devices', 'smartphone', body.totals.devices, 'devices'),
     ),
     details,
   )

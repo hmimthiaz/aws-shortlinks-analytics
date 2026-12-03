@@ -68,6 +68,12 @@ describe('helpers', () => {
     expect(keyLabel('other', 'countries')).toBe('Other')
     expect(keyLabel('', 'referrers')).toBe('Direct / unknown')
     expect(keyLabel('x.com', 'referrers')).toBe('x.com')
+    expect(keyLabel('-', 'referrers')).toBe('Direct / unknown')
+    expect(keyLabel('AE', 'countries')).toBe('United Arab Emirates')
+    expect(keyLabel('ae', 'countries')).toBe('United Arab Emirates')
+    expect(keyLabel('XYZ', 'countries')).toBe('XYZ')
+    expect(keyLabel('-', 'countries')).toBe('Unknown')
+    expect(keyLabel('mobile', 'devices')).toBe('Mobile')
   })
   it('computes bot share, best day and bar heights', () => {
     expect(botShare(0, 0)).toBe(0)

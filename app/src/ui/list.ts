@@ -318,8 +318,8 @@ export function mountList<T>(root: HTMLElement, options: ListOptions<T>): void {
 
   const children: Node[] = []
   if (options.tabs) children.push(tabBar(options.tabs, tabBadges))
-  children.push(toolbar)
   if (options.note) children.push(options.note)
+  children.push(toolbar)
   children.push(body)
   root.replaceChildren(...children)
   syncClear()

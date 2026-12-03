@@ -178,11 +178,20 @@ function tabBar(base: string, tab: 'links' | 'invites', a: Activity): HTMLElemen
   )
 }
 
+function weekCount(n: number, unusual: boolean): Node | string {
+  return unusual ? h('b', { class: 'text-warning' }, String(n)) : String(n)
+}
+
 function activityTiles(a: Activity, linksPerDay: number): HTMLElement {
   const nearLimit = a.linksToday >= NEAR_LIMIT * linksPerDay
+  const unusual = unusualActivity(a, linksPerDay)
   return statTiles(
     [
-      { label: 'Links', value: String(a.links), desc: `${a.links7d} in the last 7 days` },
+      {
+        label: 'Links',
+        value: String(a.links),
+        desc: h('span', {}, weekCount(a.links7d, unusual), ' in the last 7 days'),
+      },
       {
         label: 'Created today',
         value: `${a.linksToday} / ${linksPerDay}`,
@@ -192,7 +201,13 @@ function activityTiles(a: Activity, linksPerDay: number): HTMLElement {
       {
         label: 'Invites sent',
         value: String(a.invitesSent),
-        desc: `${a.invitesAccepted} joined · ${a.invites7d} in 7 days · ${a.invitesWaiting} waiting`,
+        desc: h(
+          'span',
+          {},
+          `${a.invitesAccepted} joined · `,
+          weekCount(a.invites7d, unusual),
+          ` in 7 days · ${a.invitesWaiting} waiting`,
+        ),
       },
       {
         label: 'Flagged links',

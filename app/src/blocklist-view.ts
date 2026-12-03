@@ -47,10 +47,10 @@ const TYPES: [string, string][] = [
 
 const TYPE_ICON: Record<string, IconName> = {
   shortener: 'link-2',
-  phishing: 'triangle-alert',
-  malware: 'shield-alert',
-  spam: 'mail',
-  other: 'hash',
+  phishing: 'fish',
+  malware: 'bug',
+  spam: 'mail-warning',
+  other: 'circle-help',
 }
 
 const TABS: Record<Tab, { label: string; state: EntryState; href: string; note: string }> = {

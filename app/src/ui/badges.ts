@@ -72,10 +72,10 @@ const ENTRY: Record<string, Look> = {
 
 const CATEGORY: Record<string, IconName> = {
   shortener: 'link-2',
-  phishing: 'triangle-alert',
-  malware: 'shield-alert',
-  spam: 'mail',
-  other: 'hash',
+  phishing: 'fish',
+  malware: 'bug',
+  spam: 'mail-warning',
+  other: 'circle-help',
 }
 
 const GHOST = 'badge badge-sm gap-1 badge-ghost'

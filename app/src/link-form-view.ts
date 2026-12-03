@@ -368,7 +368,7 @@ function timeline(chain: string[], held: boolean): HTMLElement {
       const item = h('li', {})
       if (i > 0) item.append(h('hr', {}))
       item.append(
-        h('div', { class: tone }, icon(last ? 'circle-check' : 'chevrons-down')),
+        h('div', { class: tone }, icon(last ? 'circle-check' : 'circle-dot')),
         h('div', { class: 'timeline-end mono text-xs break-all py-1' }, url),
       )
       if (!last) item.append(h('hr', {}))
@@ -438,6 +438,7 @@ function drawStats(target: HTMLElement, stats: StatsBody): void {
     bar.style.height = `${(day.clicks / max) * 100}%`
     bars.append(bar)
   }
+  target.setAttribute('class', 'flex flex-col gap-3')
   target.replaceChildren(
     h(
       'div',
