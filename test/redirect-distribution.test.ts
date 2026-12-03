@@ -188,6 +188,20 @@ describe('RedirectDistribution', () => {
     })
   })
 
+  it('uploads png, ico and svg brand files with their own content types', () => {
+    for (const [ext, contentType] of [
+      ['png', 'image/png'],
+      ['ico', 'image/x-icon'],
+      ['svg', 'image/svg+xml'],
+    ] as const) {
+      template.hasResourceProperties('Custom::CDKBucketDeployment', {
+        DestinationBucketKeyPrefix: 'site/',
+        Include: [`assets/fonts/*.${ext}`, `assets/brand/*.${ext}`, `assets/custom/*.${ext}`],
+        SystemMetadata: { 'content-type': contentType },
+      })
+    }
+  })
+
   it('uploads the Inter woff2 and the OFL licence with their own content types', () => {
     template.hasResourceProperties('Custom::CDKBucketDeployment', {
       DestinationBucketKeyPrefix: 'site/',

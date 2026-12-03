@@ -26,6 +26,7 @@
     "migrate:phase6": "tsx scripts/migrate-phase6.ts",
     "backfill:member-addr": "tsx scripts/backfill-member-addr.ts",
     "backfill:search": "tsx scripts/backfill-search.ts",
+    "icons": "tsx scripts/render-icons.ts",
     "gate": "pnpm typecheck && pnpm lint && pnpm knip && pnpm test && pnpm synth"
   },
   "dependencies": {

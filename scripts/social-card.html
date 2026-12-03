@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Default share card</title>
+    <style>
+      @font-face {
+        font-family: 'Inter';
+        font-weight: 100 900;
+        src: url('../site/assets/fonts/inter-latin.woff2') format('woff2');
+      }
+      html,
+      body {
+        margin: 0;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+      }
+      .card {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+        background-color: #ffffff;
+        background-image:
+          radial-gradient(
+            ellipse 700px 380px at 50% 112%,
+            rgba(255, 140, 66, 0.22),
+            transparent 70%
+          ),
+          linear-gradient(rgba(10, 10, 10, 0.05) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(10, 10, 10, 0.05) 1px, transparent 1px);
+        background-size:
+          auto,
+          40px 40px,
+          40px 40px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 40px;
+        font-family: 'Inter', sans-serif;
+      }
+      .mark {
+        width: 120px;
+        height: 120px;
+        display: block;
+      }
+      h1 {
+        margin: 0;
+        font-size: 84px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        color: #0a0a0a;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <svg class="mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+        <rect width="32" height="32" rx="8" fill="#0a0a0a" />
+        <g
+          transform="translate(8 8) scale(0.6666666666666666)"
+          stroke="#ffffff"
+          stroke-width="2"
+          fill="none"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M9 17H7A5 5 0 0 1 7 7h2" />
+          <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
+          <line x1="8" x2="16" y1="12" y2="12" />
+        </g>
+      </svg>
+      <h1>Short links, by invitation</h1>
+    </div>
+  </body>
+</html>
