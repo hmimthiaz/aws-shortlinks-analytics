@@ -1,5 +1,11 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
-import { GetCommand, PutCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb'
+import {
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  TransactWriteCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
 import type { DocSend } from '../functions/app/dynamo.js'
 import { dynamoRequestStore, type RequestItem } from '../functions/app/request-store.js'
@@ -193,5 +199,47 @@ describe('request store', () => {
     await store.transact(store.approveItems(request, request.createdAt, NOW))
     const command = send.mock.calls[0]![0] as TransactWriteCommand
     expect(command.input.TransactItems).toHaveLength(4)
+  })
+})
+
+describe('request profile', () => {
+  it("copies the request's name and picture onto the new member", () => {
+    const { store } = setup()
+    const items = store.approveItems(
+      {
+        ...request,
+        name: 'Ann Lee',
+        picture: 'https://lh3.googleusercontent.com/a',
+        profileAt: 1700,
+      },
+      request.createdAt,
+      NOW,
+    )
+    expect(items[1]!.Put?.Item).toMatchObject({
+      name: 'Ann Lee',
+      picture: 'https://lh3.googleusercontent.com/a',
+      profileAt: 1700,
+    })
+  })
+
+  it('keeps the profile from the latest sign-in on a request', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({})
+    await store.updateProfile('111', { name: 'Ann Lee' }, 1700)
+    const command = send.mock.calls[0]![0] as UpdateCommand
+    expect(command).toBeInstanceOf(UpdateCommand)
+    expect(command.input).toMatchObject({
+      Key: { pk: 'REQUEST#111', sk: 'REQUEST' },
+      ConditionExpression:
+        'attribute_exists(pk) AND (attribute_not_exists(profileAt) OR profileAt < :t)',
+    })
+  })
+
+  it('ignores a sign-in with no request', async () => {
+    const { send, store } = setup()
+    send.mockRejectedValueOnce(
+      new ConditionalCheckFailedException({ message: 'no', $metadata: {} }),
+    )
+    await expect(store.updateProfile('111', {}, 1)).resolves.toBeUndefined()
   })
 })

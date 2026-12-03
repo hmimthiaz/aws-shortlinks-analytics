@@ -373,6 +373,8 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       adminEmailMatches(claims, deps.admin.email) && claims.googleSub !== deps.admin.googleSub
     return json(200, {
       email: claims.email,
+      ...(claims.name === undefined ? {} : { name: claims.name }),
+      ...(claims.picture === undefined ? {} : { picture: claims.picture }),
       googleSub: actor.googleSub,
       state: actor.state,
       isAdmin: actor.isAdmin,

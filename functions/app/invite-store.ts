@@ -49,7 +49,10 @@ export type SendResult =
   | { ok: false; reason: 'no_slot' | 'address_refused' | 'blocked' | 'inviter_not_allowed' }
 type CancelResult = { ok: true } | { ok: false; reason: 'not_found' | 'not_open' }
 type AcceptResult = { ok: true } | { ok: false; reason: 'invite_invalid' | 'already_member' }
-type AcceptMember = Pick<MemberItem, 'googleSub' | 'email' | 'emailNorm'>
+type AcceptMember = Pick<
+  MemberItem,
+  'googleSub' | 'email' | 'emailNorm' | 'name' | 'picture' | 'profileAt'
+>
 interface SendInput {
   inviterSub: string
   isAdmin: boolean

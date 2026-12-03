@@ -1,5 +1,12 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
-import { GetCommand, PutCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb'
+import {
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  TransactWriteCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb'
+import type { Profile } from '../../src/shared/profile.js'
 import {
   addrKey,
   blockByEmailKey,
@@ -12,7 +19,7 @@ import {
 import type { DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
 import { PAGE_ITEMS } from './link-store.js'
-import { memberPut, type MemberItem, type TransactItem } from './member-store.js'
+import { memberPut, profileUpdate, type MemberItem, type TransactItem } from './member-store.js'
 
 export interface RequestItem {
   googleSub: string
@@ -25,6 +32,10 @@ export interface RequestItem {
   // Epoch milliseconds.
   expiresAt: number
   ttl: number
+  name?: string
+  picture?: string
+  // Seconds: the sign-in the name and picture came from.
+  profileAt?: number
 }
 
 export interface AddrItem {
@@ -55,6 +66,8 @@ export interface RequestStore {
     now: number,
   ): TransactItem[]
   transact(items: TransactItem[]): Promise<void>
+  // Keeps the profile from the latest sign-in; an older one or a missing request is ignored.
+  updateProfile(googleSub: string, profile: Profile, authTime: number): Promise<void>
 }
 
 const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk']
@@ -140,6 +153,9 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
         status: 'active',
         joinedAt: new Date(now).toISOString(),
         via: 'request',
+        ...(request.name === undefined ? {} : { name: request.name }),
+        ...(request.picture === undefined ? {} : { picture: request.picture }),
+        ...(request.profileAt === undefined ? {} : { profileAt: request.profileAt }),
       }
       return [
         {
@@ -220,6 +236,19 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
 
     async transact(items) {
       await send(new TransactWriteCommand({ TransactItems: items }))
+    },
+
+    async updateProfile(googleSub, profile, authTime) {
+      try {
+        await send(
+          new UpdateCommand({
+            TableName: tableName,
+            ...profileUpdate(requestKey(googleSub), profile, authTime),
+          }),
+        )
+      } catch (error) {
+        if (!(error instanceof ConditionalCheckFailedException)) throw error
+      }
     },
   }
 }

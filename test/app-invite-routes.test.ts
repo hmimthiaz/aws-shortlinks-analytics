@@ -320,6 +320,27 @@ describe('invite accept', () => {
     return ctx
   }
 
+  it("gives the new member the sign-in's name and picture", async () => {
+    const { invites, call } = withInvite({ email: 'testuser@gmail.com' })
+    const actor = accepting({
+      email: 'testuser@gmail.com',
+      emailVerified: true,
+      hd: null,
+      name: 'Ann Lee',
+      picture: 'https://lh3.googleusercontent.com/a',
+      authTime: 1700,
+    })
+    await acceptCall(call, actor)
+    expect(invites.accept.mock.calls[0]![1]).toEqual({
+      googleSub: '777',
+      email: 'testuser@gmail.com',
+      emailNorm: 'testuser@gmail.com',
+      name: 'Ann Lee',
+      picture: 'https://lh3.googleusercontent.com/a',
+      profileAt: 1700,
+    })
+  })
+
   it('accepts a Gmail invite and passes the inviter check for a member inviter', async () => {
     const { invites, call } = withInvite({ email: 'testuser@gmail.com' })
     const actor = accepting({ email: 'Test.User+x@googlemail.com', emailVerified: true, hd: null })

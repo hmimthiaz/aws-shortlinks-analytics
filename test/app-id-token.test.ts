@@ -47,13 +47,29 @@ afterEach(() => {
 
 describe('createIdTokenVerifier', () => {
   it('returns the claims of a valid token', async () => {
-    await expect(verify(sign({}))).resolves.toEqual({
+    const authTime = Math.floor(Date.now() / 1000) - 60
+    await expect(verify(sign({ auth_time: authTime }))).resolves.toEqual({
       sub: 'sub-1',
       email: 'Ops@Example.com',
       emailVerified: true,
       googleSub: '1234567890',
       hd: null,
+      authTime,
     })
+  })
+
+  it('reads the Google name and picture, cleaned', async () => {
+    const claims = await verify(
+      sign({ name: ' Ann\u202E Lee ', picture: 'https://lh3.googleusercontent.com/a/x' }),
+    )
+    expect(claims?.name).toBe('Ann Lee')
+    expect(claims?.picture).toBe('https://lh3.googleusercontent.com/a/x')
+  })
+
+  it('leaves out a name or picture that does not pass the checks', async () => {
+    const claims = await verify(sign({ name: '  ', picture: 'https://evil.example/x.png' }))
+    expect(claims).not.toHaveProperty('name')
+    expect(claims).not.toHaveProperty('picture')
   })
 
   it.each([

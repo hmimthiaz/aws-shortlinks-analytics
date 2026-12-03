@@ -28,16 +28,19 @@
       <p>
         Anyone with a Google account can sign in with Google through Amazon Cognito, but
         {{SITE_NAME}} is invite only: you become a member by accepting an invite from a member or
-        when your request to join is approved. For every sign-in we keep the email address and
-        Google account ID from that sign-in. A sign-in that has no membership, open invite or
-        request is deleted after {{STRANGER_CLEANUP_DAYS}}. The sign-in pages use cookies that are
-        strictly necessary to keep you signed in.
+        when your request to join is approved. For every sign-in we keep the email address, Google
+        account ID, Google name and the address of the Google profile picture from that sign-in; the
+        picture itself is never copied: your browser loads it from Google when a page shows it. A
+        sign-in that has no membership, open invite or request is deleted after
+        {{STRANGER_CLEANUP_DAYS}}. The sign-in pages use cookies that are strictly necessary to keep
+        you signed in.
       </p>
       <h2>Members</h2>
       <p>
-        For each member we keep the email address, the Google account ID, when and how they joined,
-        who invited them, the invites they sent and the links they create. The operator can see who
-        invited whom.
+        For each member we keep the email address, the Google account ID, the Google name and
+        profile picture address from their latest sign-in, when and how they joined, who invited
+        them, the invites they sent and the links they create. The operator can see who invited
+        whom.
       </p>
       <h2>Invites</h2>
       <p>
@@ -51,10 +54,10 @@
       </p>
       <h2>Requests to join</h2>
       <p>
-        A request keeps your email address, Google account ID and the reason you give. A request
-        that is not decided is deleted after {{PENDING_REQUEST_DAYS}}. A rejected request is kept
-        for {{REJECTION_COOLDOWN_DAYS}}; during that time you cannot ask again, and only the
-        operator can invite you.
+        A request keeps your email address, Google account ID, Google name, profile picture address
+        and the reason you give. A request that is not decided is deleted after
+        {{PENDING_REQUEST_DAYS}}. A rejected request is kept for {{REJECTION_COOLDOWN_DAYS}}; during
+        that time you cannot ask again, and only the operator can invite you.
       </p>
       <h2>Link checks</h2>
       <p>

@@ -26,6 +26,7 @@ import { dynamoLinkStore } from './link-store.js'
 import { dynamoMemberQuota } from './member-quota.js'
 import { dynamoInviteStore } from './invite-store.js'
 import { dynamoMemberStore } from './member-store.js'
+import { createProfileRefresher } from './profile-refresh.js'
 import { dynamoRequestStore } from './request-store.js'
 import { createTokenClient, type OAuthConfig } from './oauth.js'
 import { dynamoReadDays } from './stats-reader.js'
@@ -184,7 +185,12 @@ function liveDeps(): AppDeps {
         now,
       }).blockAtSignIn,
     }),
-    auth: createAuthRoutes({ oauth, tokens: createTokenClient(oauth), verifyIdToken }),
+    auth: createAuthRoutes({
+      oauth,
+      tokens: createTokenClient(oauth),
+      verifyIdToken,
+      refreshProfile: createProfileRefresher({ members, requests }),
+    }),
     api: createApi({
       links: dynamoLinkStore(requireEnv('TABLE_NAME'), send, settings.limits),
       quota: dynamoMemberQuota({
