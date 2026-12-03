@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { NEUTRAL_SITE } from '../config/site-load.js'
@@ -78,5 +78,21 @@ describe('site.css', () => {
   it('ships the Inter woff2 with the wOF2 signature', () => {
     const font = readFileSync(join(SITE_DIR, 'assets/fonts/inter-latin.woff2'))
     expect(font.subarray(0, 4).toString('latin1')).toBe('wOF2')
+  })
+
+  it('compiles every class used in an icon token (Tailwind skips {{…}})', () => {
+    const sources = ['site', 'lib/site'].flatMap((dir) =>
+      readdirSync(dir, { recursive: true, encoding: 'utf8' })
+        .filter((f) => /\.(html|ts)$/.test(f))
+        .map((f) => readFileSync(join(dir, f), 'utf8')),
+    )
+    const classes = sources.flatMap((text) =>
+      [...text.matchAll(/\{\{ICON:[a-z0-9-]+\|([^}]+)\}\}/g)].flatMap(
+        (m) => m[1]?.split(/\s+/) ?? [],
+      ),
+    )
+    for (const cls of new Set(classes)) {
+      expect(css, cls).toContain(`.${cls.replace(/[.:/[\]]/g, '\\$&')}`)
+    }
   })
 })
