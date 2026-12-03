@@ -75,7 +75,7 @@ describe('AppStack', () => {
     }
   })
 
-  it('lets the stats write role only check and stamp links', () => {
+  it('lets the stats write role only update links and read and write day totals', () => {
     const template = synth()
     const tables = template.findResources('AWS::DynamoDB::Table') as Record<
       string,
@@ -106,13 +106,14 @@ describe('AppStack', () => {
     const linkStatements = statements.filter((st) => JSON.stringify(st).includes(linkId))
     expect(linkStatements.length).toBeGreaterThan(0)
     for (const st of linkStatements) {
-      expect(actionsOf(st)).toEqual(new Set(['dynamodb:ConditionCheckItem', 'dynamodb:UpdateItem']))
+      expect(actionsOf(st)).toEqual(new Set(['dynamodb:UpdateItem']))
     }
     expect(
       statements.some(
         (st) =>
           JSON.stringify(st).includes(statsId) &&
-          JSON.stringify([...actionsOf(st)]) === JSON.stringify(['dynamodb:PutItem']),
+          JSON.stringify([...actionsOf(st)].sort()) ===
+            JSON.stringify(['dynamodb:GetItem', 'dynamodb:PutItem']),
       ),
     ).toBe(true)
   })
