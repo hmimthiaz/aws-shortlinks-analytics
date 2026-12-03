@@ -10,7 +10,7 @@ export function gitLogArgs(file: string): string[] {
   return ['log', '-1', '--format=%cs', '--', `site/${file}`, 'lib/site', 'site/site.css']
 }
 
-export function gitDate(file: string): string | undefined {
+function gitDate(file: string): string | undefined {
   try {
     const out = execFileSync('git', gitLogArgs(file), { encoding: 'utf8', cwd: REPO_ROOT }).trim()
     return out === '' ? undefined : out
