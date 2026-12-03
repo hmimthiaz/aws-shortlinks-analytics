@@ -1,5 +1,6 @@
 import * as cdk from 'aws-cdk-lib'
 import { Template } from 'aws-cdk-lib/assertions'
+import * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import { StatsFunctions } from '../lib/stats-functions.js'
@@ -22,7 +23,11 @@ describe('StatsFunctions', () => {
     })
     const config = loadConfig('test/fixtures/deploy.json')
     const store = new StatsStore(stack, 'Stats', { config })
-    new StatsFunctions(stack, 'Functions', { config, store })
+    new StatsFunctions(stack, 'Functions', {
+      config,
+      store,
+      linkTable: dynamodb.Table.fromTableName(stack, 'Links', 'shortlinks-example-com-data'),
+    })
     template = Template.fromStack(stack)
     const tables = template.findResources('AWS::DynamoDB::Table', {
       Properties: { TableName: 'shortlinks-example-com-stats' },
@@ -82,7 +87,10 @@ describe('StatsFunctions', () => {
   it('configures the write function', () => {
     const { props } = fn(WRITE)
     expect(props).toMatchObject({ MemorySize: 512, Timeout: 300 })
-    expect((props.Environment as Json).Variables).toEqual({ TABLE_NAME: { Ref: tableId } })
+    expect((props.Environment as Json).Variables).toEqual({
+      TABLE_NAME: { Ref: tableId },
+      LINK_TABLE_NAME: 'shortlinks-example-com-data',
+    })
   })
 
   it('creates one-month log groups', () => {
@@ -106,15 +114,30 @@ describe('StatsFunctions', () => {
   it('grants the write function only the pinned permissions', () => {
     const pairs = rolePolicyPairs(fn(WRITE).id)
     expect(new Set(pairs.map((p) => p.action))).toEqual(
-      new Set(['dynamodb:BatchWriteItem', 'athena:GetQueryResults', 's3:GetObject']),
+      new Set([
+        'dynamodb:PutItem',
+        'dynamodb:ConditionCheckItem',
+        'dynamodb:UpdateItem',
+        'athena:GetQueryResults',
+        's3:GetObject',
+      ]),
     )
     expect(pairs.some((p) => p.resource === '*')).toBe(false)
 
-    const ddb = pairs.filter((p) => p.action === 'dynamodb:BatchWriteItem').map((p) => p.resource)
-    expect(ddb).toContainEqual({ 'Fn::GetAtt': [tableId, 'Arn'] })
-    for (const resource of ddb) {
+    const put = pairs.filter((p) => p.action === 'dynamodb:PutItem').map((p) => p.resource)
+    expect(put).toContainEqual({ 'Fn::GetAtt': [tableId, 'Arn'] })
+    for (const resource of put) {
       if (JSON.stringify(resource) === JSON.stringify({ Ref: 'AWS::NoValue' })) continue
       expect(JSON.stringify(resource)).toContain(tableId)
+    }
+
+    for (const action of ['dynamodb:ConditionCheckItem', 'dynamodb:UpdateItem']) {
+      const resources = pairs.filter((p) => p.action === action).map((p) => p.resource)
+      expect(resources.length).toBeGreaterThan(0)
+      expect(
+        resources.some((r) => JSON.stringify(r).includes('table/shortlinks-example-com-data')),
+      ).toBe(true)
+      for (const resource of resources) expect(JSON.stringify(resource)).not.toContain(tableId)
     }
 
     const athena = pairs.filter((p) => p.action === 'athena:GetQueryResults')

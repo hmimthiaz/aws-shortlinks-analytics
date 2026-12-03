@@ -5,6 +5,7 @@
   "domain": "example.com",
   "hostedZoneId": "ZEXAMPLE0000000000000",
   "adminEmail": "ops@example.com",
+  "adminGoogleSub": "1234567890",
   "contactEmail": "contact@example.com",
   "operatorName": "Example Operator",
   "timeZone": "Asia/Dubai",

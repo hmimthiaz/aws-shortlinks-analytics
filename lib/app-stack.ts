@@ -10,13 +10,17 @@ import type { Construct } from 'constructs'
 import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { AccessLogStore } from './access-log-store.js'
 import { AccessLogStream } from './access-log-stream.js'
+import { FetcherFunction } from './fetcher-function.js'
+import { MailIdentity } from './mail-identity.js'
 import { siteNames } from './naming.js'
+import { RecheckJob } from './recheck-job.js'
 import { RedirectDistribution } from './redirect-distribution.js'
 import { RedirectFunction } from './redirect-function.js'
 import { SiteBucket } from './site-bucket.js'
 import { StatsFunctions } from './stats-functions.js'
 import { StatsPipeline } from './stats-pipeline.js'
 import { StatsStore } from './stats-store.js'
+import { INDEX_NAME } from '../src/shared/table-keys.js'
 
 const THROTTLES_THRESHOLD = 10
 
@@ -37,6 +41,9 @@ export class AppStack extends cdk.Stack {
   readonly statsStore: StatsStore
   readonly statsFunctions: StatsFunctions
   readonly stats: StatsPipeline
+  readonly fetcher: FetcherFunction
+  readonly recheck: RecheckJob
+  readonly mail: MailIdentity
 
   constructor(scope: Construct, id: string, props: AppStackProps) {
     super(scope, id, { ...props, crossRegionReferences: true })
@@ -48,7 +55,14 @@ export class AppStack extends cdk.Stack {
       sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+      timeToLiveAttribute: 'ttl',
       removalPolicy: cdk.RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
+    })
+    this.table.addGlobalSecondaryIndex({
+      indexName: INDEX_NAME,
+      partitionKey: { name: 'gsi1pk', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'gsi1sk', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.ALL,
     })
 
     this.site = new SiteBucket(this, 'Site')
@@ -88,6 +102,7 @@ export class AppStack extends cdk.Stack {
     this.statsFunctions = new StatsFunctions(this, 'StatsFunctions', {
       config,
       store: this.statsStore,
+      linkTable: this.table,
     })
     this.stats = new StatsPipeline(this, 'Stats', {
       config,
@@ -96,6 +111,14 @@ export class AppStack extends cdk.Stack {
       accessLogs: this.accessLogs,
       alerts: this.alerts,
     })
+    this.fetcher = new FetcherFunction(this, 'Fetcher', { config })
+    this.recheck = new RecheckJob(this, 'Recheck', {
+      config,
+      table: this.table,
+      fetcher: this.fetcher.fn,
+      alerts: this.alerts,
+    })
+    this.mail = new MailIdentity(this, 'Mail', { config, alerts: this.alerts })
     new cdk.CfnOutput(this, 'DistributionDomainName', {
       value: this.cdn.distribution.distributionDomainName,
     })

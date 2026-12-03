@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { deployConfigSchema, type DeployConfig } from './schema.js'
 
-export const DEFAULT_CONFIG_PATH = 'config/deploy.json'
+const DEFAULT_CONFIG_PATH = 'config/deploy.json'
 
 export function configPath(env: NodeJS.ProcessEnv = process.env): string {
   return resolve(env.SHORTLINKS_CONFIG ?? DEFAULT_CONFIG_PATH)

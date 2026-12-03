@@ -4,25 +4,34 @@ import { fileURLToPath } from 'node:url'
 import * as cdk from 'aws-cdk-lib'
 import * as s3 from 'aws-cdk-lib/aws-s3'
 import { Construct } from 'constructs'
+import type { DeployConfig } from '../config/schema.js'
+import { days } from '../src/mail/templates.js'
 
 export const SITE_DIR = fileURLToPath(new URL('../site', import.meta.url))
 
-export const TEXT_EXTENSIONS: ReadonlySet<string> = new Set([
-  '.html',
-  '.css',
-  '.svg',
-  '.txt',
-  '.js',
-])
+const TEXT_EXTENSIONS: ReadonlySet<string> = new Set(['.html', '.css', '.svg', '.txt', '.js'])
 
 const PARTIALS_DIR = 'partials'
 const ANALYTICS_POLICY_PARTIAL = 'partials/analytics-policy.html'
+
+export type SiteLimits = Pick<
+  DeployConfig['limits'],
+  | 'inviteExpiryDays'
+  | 'inviteMemoryDays'
+  | 'pendingRequestDays'
+  | 'rejectionCooldownDays'
+  | 'strangerCleanupDays'
+  | 'deletedLinkRecoveryDays'
+  | 'deletedAccountRecoveryDays'
+>
 
 export interface SiteValues {
   domain: string
   contactEmail: string
   operatorName: string
   googleAnalyticsId?: string
+  mailDomain: string
+  limits: SiteLimits
 }
 
 function escapeHtml(value: string): string {
@@ -53,7 +62,7 @@ function readSiteFiles(dir: string): Map<string, string> {
 
 export function renderSite(dir: string, values: SiteValues): Map<string, string> {
   const files = readSiteFiles(dir)
-  const { domain, googleAnalyticsId: gaId } = values
+  const { domain, googleAnalyticsId: gaId, limits } = values
   const dot = domain.lastIndexOf('.')
   const label = dot === -1 ? domain : domain.slice(0, dot)
   const tld = dot === -1 ? '' : domain.slice(dot)
@@ -64,6 +73,20 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
       .replaceAll('{{SITE_TLD}}', escapeHtml(tld))
       .replaceAll('{{CONTACT_EMAIL}}', escapeHtml(values.contactEmail))
       .replaceAll('{{OPERATOR_NAME}}', escapeHtml(values.operatorName))
+      .replaceAll('{{MAIL_DOMAIN}}', escapeHtml(values.mailDomain))
+      .replaceAll('{{INVITE_EXPIRY_DAYS}}', escapeHtml(days(limits.inviteExpiryDays)))
+      .replaceAll('{{INVITE_MEMORY_DAYS}}', escapeHtml(days(limits.inviteMemoryDays)))
+      .replaceAll('{{PENDING_REQUEST_DAYS}}', escapeHtml(days(limits.pendingRequestDays)))
+      .replaceAll('{{REJECTION_COOLDOWN_DAYS}}', escapeHtml(days(limits.rejectionCooldownDays)))
+      .replaceAll('{{STRANGER_CLEANUP_DAYS}}', escapeHtml(days(limits.strangerCleanupDays)))
+      .replaceAll(
+        '{{DELETED_LINK_RECOVERY_DAYS}}',
+        escapeHtml(days(limits.deletedLinkRecoveryDays)),
+      )
+      .replaceAll(
+        '{{DELETED_ACCOUNT_RECOVERY_DAYS}}',
+        escapeHtml(days(limits.deletedAccountRecoveryDays)),
+      )
 
   let analytics = ''
   let cookieSettings = ''

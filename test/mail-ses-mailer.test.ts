@@ -1,0 +1,77 @@
+import { SendEmailCommand } from '@aws-sdk/client-sesv2'
+import { describe, expect, it, vi } from 'vitest'
+import { sesMailer } from '../src/mail/ses-mailer.js'
+import { MailDisabledError } from '../src/shared/mailer.js'
+
+const options = {
+  mailFrom: 'no-reply@mail.example.com',
+  configurationSetName: 'shortlinks-example-com-mail',
+  emailsEnabled: true,
+}
+
+describe('sesMailer', () => {
+  it('sends one command with the exact input', async () => {
+    const send = vi.fn().mockResolvedValue({})
+    await sesMailer(options, send).send({
+      to: 'a@example.org',
+      subject: 'Hi',
+      text: 'Body',
+      tags: { kind: 'invite', inviter: '123' },
+    })
+    expect(send).toHaveBeenCalledTimes(1)
+    const command = send.mock.calls[0]![0] as SendEmailCommand
+    expect(command).toBeInstanceOf(SendEmailCommand)
+    expect(command.input).toEqual({
+      FromEmailAddress: 'no-reply@mail.example.com',
+      Destination: { ToAddresses: ['a@example.org'] },
+      Content: {
+        Simple: {
+          Subject: { Data: 'Hi', Charset: 'UTF-8' },
+          Body: { Text: { Data: 'Body', Charset: 'UTF-8' } },
+        },
+      },
+      ConfigurationSetName: 'shortlinks-example-com-mail',
+      EmailTags: [
+        { Name: 'kind', Value: 'invite' },
+        { Name: 'inviter', Value: '123' },
+      ],
+    })
+  })
+
+  it('sends empty EmailTags without tags', async () => {
+    const send = vi.fn().mockResolvedValue({})
+    await sesMailer(options, send).send({ to: 'a@example.org', subject: 'Hi', text: 'Body' })
+    expect((send.mock.calls[0]![0] as SendEmailCommand).input.EmailTags).toEqual([])
+  })
+
+  it('rejects when emails are disabled', async () => {
+    const send = vi.fn()
+    await expect(
+      sesMailer({ ...options, emailsEnabled: false }, send).send({
+        to: 'a@example.org',
+        subject: 'Hi',
+        text: 'Body',
+      }),
+    ).rejects.toBeInstanceOf(MailDisabledError)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['header injection subject', { to: 'a@example.org', subject: 'a\r\nBcc: x@y', text: 'b' }],
+    ['bad address', { to: 'nope', subject: 'Hi', text: 'b' }],
+    ['long subject', { to: 'a@example.org', subject: 'x'.repeat(201), text: 'b' }],
+    ['bad tag value', { to: 'a@example.org', subject: 'Hi', text: 'b', tags: { kind: 'a@b' } }],
+    ['bad tag name', { to: 'a@example.org', subject: 'Hi', text: 'b', tags: { 'a b': 'x' } }],
+  ])('rejects %s', async (_name, message) => {
+    const send = vi.fn()
+    await expect(sesMailer(options, send).send(message)).rejects.toThrow('Invalid mail message')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('propagates SDK errors', async () => {
+    const send = vi.fn().mockRejectedValue(new Error('boom'))
+    await expect(
+      sesMailer(options, send).send({ to: 'a@example.org', subject: 'Hi', text: 'b' }),
+    ).rejects.toThrow('boom')
+  })
+})

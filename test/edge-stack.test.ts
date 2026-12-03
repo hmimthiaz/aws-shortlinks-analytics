@@ -12,15 +12,23 @@ const stack = new EdgeStack(testApp(), 'Edge', {
 const template = Template.fromStack(stack)
 
 describe('EdgeStack', () => {
-  it('creates one DNS-validated certificate', () => {
+  it('creates the DNS-validated certificates', () => {
     template.resourceCountIs('AWS::CertificateManager::Certificate', 3)
-    for (const DomainName of ['example.com', 'admin.example.com', 'auth.example.com']) {
+    for (const DomainName of ['example.com', 'app.example.com', 'auth.example.com']) {
       template.hasResourceProperties('AWS::CertificateManager::Certificate', {
         DomainName,
         ValidationMethod: 'DNS',
         DomainValidationOptions: [{ HostedZoneId: 'ZEXAMPLE0000000000000' }],
       })
     }
+    template.resourceCountIs('AWS::CertificateManager::Certificate', 3)
+    const certs = template.findResources('AWS::CertificateManager::Certificate') as Record<
+      string,
+      { Properties: { DomainName: string } }
+    >
+    expect(Object.values(certs).map((c) => c.Properties.DomainName)).not.toContain(
+      'admin.example.com',
+    )
   })
 
   it('creates one CloudFront web ACL with a per-IP rate limit', () => {
@@ -43,7 +51,7 @@ describe('EdgeStack', () => {
     })
   })
 
-  it('creates an admin web ACL with a per-IP rate limit and no scope-down', () => {
+  it('creates the app web ACL with a per-IP rate limit and no scope-down', () => {
     template.hasResourceProperties('AWS::WAFv2::WebACL', {
       Name: 'shortlinks-example-com-admin-acl',
       Scope: 'CLOUDFRONT',
@@ -65,6 +73,21 @@ describe('EdgeStack', () => {
     expect(JSON.stringify(acls.AdminAcl)).not.toContain('ScopeDownStatement')
   })
 
+  it('takes the app rate limit from config', () => {
+    const custom = new EdgeStack(testApp(), 'CustomEdge', {
+      config: { ...config, limits: { ...config.limits, appWafRateLimitPer5Min: 500 } },
+      env: { account: '111111111111', region: 'us-east-1' },
+    })
+    Template.fromStack(custom).hasResourceProperties('AWS::WAFv2::WebACL', {
+      Name: 'shortlinks-example-com-admin-acl',
+      Rules: [
+        Match.objectLike({
+          Statement: { RateBasedStatement: Match.objectLike({ Limit: 500 }) },
+        }),
+      ],
+    })
+  })
+
   it('uses no WAF rule groups', () => {
     const groups = template.findResources('AWS::WAFv2::RuleGroup') as Record<string, unknown>
     expect(Object.keys(groups)).toHaveLength(0)
@@ -77,13 +100,36 @@ describe('EdgeStack', () => {
 
   it('keeps certificate logical ids stable', () => {
     const certs = Object.keys(template.findResources('AWS::CertificateManager::Certificate'))
-    for (const prefix of ['Certificate', 'AdminCertificate', 'AuthCertificate']) {
+    expect(certs.filter((id) => id.startsWith('AdminCertificate'))).toHaveLength(0)
+    for (const prefix of ['Certificate', 'AppCertificate', 'AuthCertificate']) {
       expect(
         certs.filter(
-          (id) => id.startsWith(prefix) && (prefix !== 'Certificate' || !/^(Admin|Auth)/.test(id)),
+          (id) =>
+            id.startsWith(prefix) && (prefix !== 'Certificate' || !/^(Admin|App|Auth)/.test(id)),
         ),
       ).toHaveLength(1)
     }
+  })
+
+  it('pins certificate domains whatever the app subdomain', () => {
+    const custom = new EdgeStack(testApp(), 'Edge', {
+      config: { ...config, subdomains: { app: 'manage', auth: 'auth' } },
+      env: { account: '111111111111', region: 'us-east-1' },
+    })
+    const certs = Template.fromStack(custom).findResources(
+      'AWS::CertificateManager::Certificate',
+    ) as Record<string, { Properties: { DomainName: string } }>
+    const domains = Object.fromEntries(
+      Object.entries(certs).map(([id, cert]) => [
+        id.replace(/[0-9A-F]{8}$/, ''),
+        cert.Properties.DomainName,
+      ]),
+    )
+    expect(domains).toEqual({
+      Certificate: 'example.com',
+      AppCertificate: 'manage.example.com',
+      AuthCertificate: 'auth.example.com',
+    })
   })
 
   it('emails the admin through an edge alerts topic', () => {

@@ -1,13 +1,24 @@
+import {
+  ConditionalCheckFailedException,
+  TransactionCanceledException,
+} from '@aws-sdk/client-dynamodb'
+import { TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
 import type { DayTotals } from '../src/shared/day-totals.js'
 import {
+  LIVE_LINK_CONDITION,
   UnprocessedItemsError,
   createWriteTotals,
-  matchUnprocessed,
+  dynamoStampClicked,
+  dynamoWriteCode,
   readRows,
   writeAll,
   type GetPage,
   type ResultPage,
+  type Send,
+  type StampClicked,
+  type WriteCode,
+  type WriteOutcome,
 } from '../functions/stats/write-totals.js'
 
 const header = ['code', 'dim', 'key', 'n']
@@ -37,6 +48,16 @@ function item(code: string, date = '2026-12-01'): DayTotals {
   }
 }
 
+function canceled(codes: string[]): TransactionCanceledException {
+  return new TransactionCanceledException({
+    message: 'Transaction cancelled',
+    $metadata: {},
+    CancellationReasons: codes.map((Code) => ({ Code })),
+  })
+}
+
+const noSleep = () => Promise.resolve()
+
 describe('readRows', () => {
   it('pages through results and skips the header once', async () => {
     const getPage = pagesGetPage(page1, page2)
@@ -53,36 +74,54 @@ describe('readRows', () => {
 })
 
 describe('createWriteTotals', () => {
-  it('folds and writes one item per code', async () => {
-    const writeBatch = vi.fn(() => Promise.resolve([] as DayTotals[]))
+  function deps(writeCode: WriteCode, pages: ResultPage[]) {
+    const stampClicked = vi.fn<StampClicked>(() => Promise.resolve())
+    const write = vi.fn(writeCode)
     const run = createWriteTotals({
-      getPage: pagesGetPage(page1, page2),
-      writeBatch,
+      getPage: pagesGetPage(...pages),
+      writeCode: write,
+      stampClicked,
       now: () => 1796163300000,
-      sleep: () => Promise.resolve(),
+      sleep: noSleep,
     })
+    return { run, write, stampClicked }
+  }
+
+  it('writes one item per code and stamps clicked codes', async () => {
+    const { run, write, stampClicked } = deps(() => Promise.resolve('written'), [page1, page2])
     const result = await run({ date: '2026-12-01', queryExecutionId: id })
-    expect(result).toEqual({ date: '2026-12-01', codes: 2 })
-    const items = (writeBatch.mock.calls[0] as unknown as [DayTotals[]])[0]
+    expect(result).toEqual({ date: '2026-12-01', codes: 2, written: 2, skipped: 0 })
+    const items = write.mock.calls.map((c) => c[0])
     expect(items).toHaveLength(2)
     const abc = items.find((i) => i.pk === 'LINK#abc')
     expect(abc?.updatedAt).toBe('2026-12-01T22:15:00.000Z')
     expect(abc?.sk).toBe('DAY#2026-12-01')
+    expect(stampClicked.mock.calls).toEqual([['abc', '2026-12-01']])
+  })
+
+  it('does not stamp a skipped code', async () => {
+    const { run, stampClicked } = deps(
+      (i) => Promise.resolve(i.pk === 'LINK#abc' ? 'skipped' : 'written'),
+      [page1, page2],
+    )
+    const result = await run({ date: '2026-12-01', queryExecutionId: id })
+    expect(result).toEqual({ date: '2026-12-01', codes: 2, written: 1, skipped: 1 })
+    expect(stampClicked).not.toHaveBeenCalled()
   })
 
   it('writes nothing for a header-only result', async () => {
-    const writeBatch = vi.fn(() => Promise.resolve([] as DayTotals[]))
-    const run = createWriteTotals({
-      getPage: pagesGetPage({ rows: [header] }),
-      writeBatch,
-      now: () => 0,
-      sleep: () => Promise.resolve(),
-    })
+    const { run, write, stampClicked } = deps(
+      () => Promise.resolve('written'),
+      [{ rows: [header] }],
+    )
     expect(await run({ date: '2026-12-01', queryExecutionId: id })).toEqual({
       date: '2026-12-01',
       codes: 0,
+      written: 0,
+      skipped: 0,
     })
-    expect(writeBatch).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
+    expect(stampClicked).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -92,68 +131,119 @@ describe('createWriteTotals', () => {
   ])('rejects invalid input %j', async (input) => {
     const run = createWriteTotals({
       getPage: vi.fn(),
-      writeBatch: vi.fn(),
+      writeCode: vi.fn(),
+      stampClicked: vi.fn(),
       now: () => 0,
-      sleep: () => Promise.resolve(),
+      sleep: noSleep,
     })
     await expect(run(input)).rejects.toThrow('Invalid write input')
   })
 })
 
 describe('writeAll', () => {
-  it('chunks into batches of 25', async () => {
-    const items = Array.from({ length: 60 }, (_, i) => item(`c${i}`))
-    const writeBatch = vi.fn(() => Promise.resolve([] as DayTotals[]))
-    await writeAll(items, writeBatch, () => Promise.resolve())
-    expect(writeBatch.mock.calls.map((c) => (c as unknown as [DayTotals[]])[0].length)).toEqual([
-      25, 25, 10,
-    ])
+  it('returns only the written items, in order', async () => {
+    const [a, b, c] = [item('a'), item('b'), item('c')]
+    const writeCode = vi.fn<WriteCode>((i) => Promise.resolve(i === b ? 'skipped' : 'written'))
+    expect(await writeAll([a, b, c], writeCode, noSleep)).toEqual([a, c])
+    expect(writeCode.mock.calls.map((call) => call[0])).toEqual([a, b, c])
   })
 
-  it('retries only unprocessed items', async () => {
-    const items = [item('a'), item('b'), item('c')]
-    const writeBatch = vi
-      .fn<(i: DayTotals[]) => Promise<DayTotals[]>>()
-      .mockResolvedValueOnce([items[0]!, items[2]!])
-      .mockResolvedValueOnce([])
-    const sleep = vi.fn(() => Promise.resolve())
-    await writeAll(items, writeBatch, sleep)
-    expect(writeBatch).toHaveBeenCalledTimes(2)
-    expect(writeBatch.mock.calls[1]![0]).toEqual([items[0], items[2]])
-    expect(sleep.mock.calls).toEqual([[100]])
+  it('retries a conflicting code with backoff', async () => {
+    const a = item('a')
+    const writeCode = vi
+      .fn<WriteCode>()
+      .mockResolvedValueOnce('conflict')
+      .mockResolvedValueOnce('conflict')
+      .mockResolvedValueOnce('written')
+    const sleep = vi.fn(noSleep)
+    expect(await writeAll([a], writeCode, sleep)).toEqual([a])
+    expect(writeCode).toHaveBeenCalledTimes(3)
+    expect(sleep.mock.calls).toEqual([[100], [200]])
   })
 
-  it('throws UnprocessedItemsError after 5 attempts', async () => {
-    const items = [item('a')]
-    const writeBatch = vi.fn((i: DayTotals[]) => Promise.resolve(i))
-    const sleep = vi.fn(() => Promise.resolve())
-    const err = await writeAll(items, writeBatch, sleep).catch((e: unknown) => e)
+  it('throws UnprocessedItemsError after 5 conflicting attempts', async () => {
+    const writeCode = vi.fn<WriteCode>(() => Promise.resolve('conflict' as WriteOutcome))
+    const sleep = vi.fn(noSleep)
+    const err = await writeAll([item('a')], writeCode, sleep).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(UnprocessedItemsError)
     expect((err as Error).name).toBe('UnprocessedItemsError')
-    expect(writeBatch).toHaveBeenCalledTimes(5)
+    expect((err as Error).message).toBe('Write conflicts remain for a')
+    expect(writeCode).toHaveBeenCalledTimes(5)
     expect(sleep.mock.calls).toEqual([[100], [200], [400], [800]])
   })
 })
 
-describe('matchUnprocessed', () => {
-  const items = [item('abc'), item('xyz')]
+describe('dynamoWriteCode', () => {
+  it('checks the link and puts the totals in one transaction', async () => {
+    const send = vi.fn<Send>(() => Promise.resolve({}))
+    expect(await dynamoWriteCode('stats', 'data', send)(item('abc'))).toBe('written')
+    expect(send).toHaveBeenCalledTimes(1)
+    const command = send.mock.calls[0]![0]
+    expect(command).toBeInstanceOf(TransactWriteCommand)
+    expect(command.input).toEqual({
+      TransactItems: [
+        {
+          ConditionCheck: {
+            TableName: 'data',
+            Key: { pk: 'LINK#abc', sk: 'LINK' },
+            ConditionExpression: LIVE_LINK_CONDITION,
+            ExpressionAttributeNames: { '#s': 'status' },
+            ExpressionAttributeValues: { ':removed': 'removed' },
+          },
+        },
+        { Put: { TableName: 'stats', Item: item('abc') } },
+      ],
+    })
+  })
 
-  it('returns the original item', () => {
-    const out = matchUnprocessed(items, [
-      { PutRequest: { Item: { pk: 'LINK#xyz', sk: 'DAY#2026-12-01', clicks: 0 } } },
-    ])
-    expect(out[0]).toBe(items[1])
+  it('pins the live-link condition', () => {
+    expect(LIVE_LINK_CONDITION).toBe(
+      'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(deletedAt) AND attribute_not_exists(purging)',
+    )
   })
 
   it.each([
-    [{ PutRequest: { Item: { pk: 'LINK#nope', sk: 'DAY#2026-12-01' } } }],
-    [{}],
-    [{ PutRequest: { Item: { pk: 7, sk: 'DAY#2026-12-01' } } }],
-  ])('throws on unknown entry %j', (entry) => {
-    expect(() => matchUnprocessed(items, [entry])).toThrow('Unknown unprocessed item')
+    [['ConditionalCheckFailed', 'None'], 'skipped'],
+    [['None', 'TransactionConflict'], 'conflict'],
+  ])('maps cancellation reasons %j to %s', async (codes, outcome) => {
+    const send = vi.fn<Send>(() => Promise.reject(canceled(codes)))
+    expect(await dynamoWriteCode('stats', 'data', send)(item('abc'))).toBe(outcome)
   })
 
-  it('returns [] for no unprocessed', () => {
-    expect(matchUnprocessed(items, [])).toEqual([])
+  it.each([canceled(['None', 'ValidationError']), new Error('boom')])(
+    'rejects on %s',
+    async (error) => {
+      const send = vi.fn<Send>(() => Promise.reject(error))
+      await expect(dynamoWriteCode('stats', 'data', send)(item('abc'))).rejects.toBe(error)
+    },
+  )
+})
+
+describe('dynamoStampClicked', () => {
+  it('moves lastClickedOn forward on a live link', async () => {
+    const send = vi.fn<Send>(() => Promise.resolve({}))
+    await dynamoStampClicked('data', send)('abc', '2026-12-01')
+    const command = send.mock.calls[0]![0]
+    expect(command).toBeInstanceOf(UpdateCommand)
+    expect(command.input).toEqual({
+      TableName: 'data',
+      Key: { pk: 'LINK#abc', sk: 'LINK' },
+      UpdateExpression: 'SET lastClickedOn = :day',
+      ConditionExpression: `${LIVE_LINK_CONDITION} AND (attribute_not_exists(lastClickedOn) OR lastClickedOn < :day)`,
+      ExpressionAttributeNames: { '#s': 'status' },
+      ExpressionAttributeValues: { ':removed': 'removed', ':day': '2026-12-01' },
+    })
+  })
+
+  it('ignores a failed condition', async () => {
+    const error = new ConditionalCheckFailedException({ message: 'no', $metadata: {} })
+    const send = vi.fn<Send>(() => Promise.reject(error))
+    await expect(dynamoStampClicked('data', send)('abc', '2026-12-01')).resolves.toBeUndefined()
+  })
+
+  it('rejects other errors', async () => {
+    const error = new Error('boom')
+    const send = vi.fn<Send>(() => Promise.reject(error))
+    await expect(dynamoStampClicked('data', send)('abc', '2026-12-01')).rejects.toBe(error)
   })
 })

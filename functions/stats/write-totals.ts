@@ -1,7 +1,12 @@
 import { GetQueryResultsCommand, AthenaClient } from '@aws-sdk/client-athena'
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
-import { BatchWriteCommand, DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb'
+import {
+  ConditionalCheckFailedException,
+  DynamoDBClient,
+  TransactionCanceledException,
+} from '@aws-sdk/client-dynamodb'
+import { DynamoDBDocumentClient, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import type { DayTotals } from '../../src/shared/day-totals.js'
+import { linkKey } from '../../src/shared/table-keys.js'
 import { isCalendarDate } from './day-window.js'
 import { foldDay, parseCountRow, type CountRow } from './fold.js'
 
@@ -10,30 +15,17 @@ export interface ResultPage {
   nextToken?: string
 }
 export type GetPage = (queryExecutionId: string, nextToken?: string) => Promise<ResultPage>
-export type WriteBatch = (items: DayTotals[]) => Promise<DayTotals[]>
+export type WriteOutcome = 'written' | 'skipped' | 'conflict'
+export type WriteCode = (item: DayTotals) => Promise<WriteOutcome>
+export type StampClicked = (code: string, date: string) => Promise<void>
+export type Send = (command: TransactWriteCommand | UpdateCommand) => Promise<unknown>
 
-export const RESULT_HEADER: readonly string[] = ['code', 'dim', 'key', 'n']
-export const BATCH_SIZE = 25
+const RESULT_HEADER: readonly string[] = ['code', 'dim', 'key', 'n']
 export const MAX_WRITE_ATTEMPTS = 5
-
-export interface UnprocessedPut {
-  PutRequest?: { Item?: Record<string, unknown> | undefined }
-}
-
-export function matchUnprocessed(
-  items: DayTotals[],
-  unprocessed: readonly UnprocessedPut[],
-): DayTotals[] {
-  const byKey = new Map(items.map((item) => [`${item.pk}|${item.sk}`, item]))
-  return unprocessed.map((request) => {
-    const pk: unknown = request.PutRequest?.Item?.pk
-    const sk: unknown = request.PutRequest?.Item?.sk
-    const original =
-      typeof pk === 'string' && typeof sk === 'string' ? byKey.get(`${pk}|${sk}`) : undefined
-    if (!original) throw new Error('Unknown unprocessed item')
-    return original
-  })
-}
+export const LIVE_LINK_CONDITION =
+  'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(deletedAt) AND attribute_not_exists(purging)'
+const LIVE_LINK_NAMES = { '#s': 'status' }
+const LIVE_LINK_VALUES = { ':removed': 'removed' }
 
 export class UnprocessedItemsError extends Error {
   override readonly name = 'UnprocessedItemsError'
@@ -42,13 +34,20 @@ export class UnprocessedItemsError extends Error {
 export interface WriteResult {
   date: string
   codes: number
+  written: number
+  skipped: number
 }
 
 export interface WriteDeps {
   getPage: GetPage
-  writeBatch: WriteBatch
+  writeCode: WriteCode
+  stampClicked: StampClicked
   now: () => number
   sleep: (ms: number) => Promise<void>
+}
+
+function codeOf(item: DayTotals): string {
+  return item.pk.slice('LINK#'.length)
 }
 
 export async function readRows(getPage: GetPage, queryExecutionId: string): Promise<CountRow[]> {
@@ -74,18 +73,22 @@ export async function readRows(getPage: GetPage, queryExecutionId: string): Prom
 
 export async function writeAll(
   items: DayTotals[],
-  writeBatch: WriteBatch,
+  writeCode: WriteCode,
   sleep: WriteDeps['sleep'],
-): Promise<void> {
-  for (let i = 0; i < items.length; i += BATCH_SIZE) {
-    let pending = items.slice(i, i + BATCH_SIZE)
+): Promise<DayTotals[]> {
+  const written: DayTotals[] = []
+  for (const item of items) {
     for (let attempt = 1; ; attempt++) {
-      pending = await writeBatch(pending)
-      if (pending.length === 0) break
-      if (attempt >= MAX_WRITE_ATTEMPTS) throw new UnprocessedItemsError('Unprocessed items remain')
+      const outcome = await writeCode(item)
+      if (outcome === 'written') written.push(item)
+      if (outcome !== 'conflict') break
+      if (attempt >= MAX_WRITE_ATTEMPTS) {
+        throw new UnprocessedItemsError(`Write conflicts remain for ${codeOf(item)}`)
+      }
       await sleep(100 * 2 ** (attempt - 1))
     }
   }
+  return written
 }
 
 function parseInput(input: unknown): { date: string; queryExecutionId: string } {
@@ -108,8 +111,16 @@ export function createWriteTotals(deps: WriteDeps): (input: unknown) => Promise<
     const { date, queryExecutionId } = parseInput(input)
     const rows = await readRows(deps.getPage, queryExecutionId)
     const items = foldDay(rows, date, new Date(deps.now()).toISOString())
-    await writeAll(items, deps.writeBatch, deps.sleep)
-    return { date, codes: items.length }
+    const written = await writeAll(items, deps.writeCode, deps.sleep)
+    for (const item of written) {
+      if (item.clicks > 0) await deps.stampClicked(codeOf(item), date)
+    }
+    return {
+      date,
+      codes: items.length,
+      written: written.length,
+      skipped: items.length - written.length,
+    }
   }
 }
 
@@ -132,15 +143,54 @@ function athenaGetPage(): GetPage {
   }
 }
 
-function dynamoWriteBatch(tableName: string): WriteBatch {
-  const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}))
-  return async (items) => {
-    const out = await doc.send(
-      new BatchWriteCommand({
-        RequestItems: { [tableName]: items.map((Item) => ({ PutRequest: { Item } })) },
-      }),
-    )
-    return matchUnprocessed(items, out.UnprocessedItems?.[tableName] ?? [])
+export function dynamoWriteCode(statsTable: string, linkTable: string, send: Send): WriteCode {
+  return async (item) => {
+    try {
+      await send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              ConditionCheck: {
+                TableName: linkTable,
+                Key: linkKey(codeOf(item)),
+                ConditionExpression: LIVE_LINK_CONDITION,
+                ExpressionAttributeNames: LIVE_LINK_NAMES,
+                ExpressionAttributeValues: LIVE_LINK_VALUES,
+              },
+            },
+            { Put: { TableName: statsTable, Item: item } },
+          ],
+        }),
+      )
+      return 'written'
+    } catch (error) {
+      if (error instanceof TransactionCanceledException) {
+        const reasons = error.CancellationReasons ?? []
+        if (reasons[0]?.Code === 'ConditionalCheckFailed') return 'skipped'
+        if (reasons.some((reason) => reason.Code === 'TransactionConflict')) return 'conflict'
+      }
+      throw error
+    }
+  }
+}
+
+export function dynamoStampClicked(linkTable: string, send: Send): StampClicked {
+  return async (code, date) => {
+    try {
+      await send(
+        new UpdateCommand({
+          TableName: linkTable,
+          Key: linkKey(code),
+          UpdateExpression: 'SET lastClickedOn = :day',
+          ConditionExpression: `${LIVE_LINK_CONDITION} AND (attribute_not_exists(lastClickedOn) OR lastClickedOn < :day)`,
+          ExpressionAttributeNames: { '#s': 'status' },
+          ExpressionAttributeValues: { ':removed': 'removed', ':day': date },
+        }),
+      )
+    } catch (error) {
+      if (error instanceof ConditionalCheckFailedException) return
+      throw error
+    }
   }
 }
 
@@ -153,11 +203,17 @@ function requireEnv(name: string): string {
 let liveHandler: ((input: unknown) => Promise<WriteResult>) | undefined
 
 export const handler = (event: unknown): Promise<WriteResult> => {
-  liveHandler ??= createWriteTotals({
-    getPage: athenaGetPage(),
-    writeBatch: dynamoWriteBatch(requireEnv('TABLE_NAME')),
-    now: () => Date.now(),
-    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  })
+  if (!liveHandler) {
+    const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}))
+    const send: Send = (command) => doc.send(command as TransactWriteCommand)
+    const linkTable = requireEnv('LINK_TABLE_NAME')
+    liveHandler = createWriteTotals({
+      getPage: athenaGetPage(),
+      writeCode: dynamoWriteCode(requireEnv('TABLE_NAME'), linkTable, send),
+      stampClicked: dynamoStampClicked(linkTable, send),
+      now: () => Date.now(),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    })
+  }
   return liveHandler(event)
 }

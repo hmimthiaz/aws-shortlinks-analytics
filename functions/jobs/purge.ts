@@ -1,0 +1,250 @@
+import { setTimeout } from 'node:timers/promises'
+import {
+  AdminDeleteUserCommand,
+  UserNotFoundException,
+} from '@aws-sdk/client-cognito-identity-provider'
+import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
+import {
+  BatchWriteCommand,
+  DeleteCommand,
+  GetCommand,
+  QueryCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb'
+import type { Limits } from '../../config/schema.js'
+import {
+  INDEX_NAME,
+  linkKey,
+  memberKey,
+  memberPartition,
+  requestKey,
+  type ItemKey,
+} from '../../src/shared/table-keys.js'
+import { DAY_MS } from '../../src/shared/time.js'
+import type { DocSend } from '../app/dynamo.js'
+import { MAX_WRITE_ATTEMPTS } from '../stats/write-totals.js'
+import type { CognitoSend, Purger } from './cleanup.js'
+
+const BATCH_SIZE = 25
+
+const TOMBSTONE_REMOVE = [
+  'destination',
+  'ownerId',
+  'ownerDisabled',
+  'adminDisabled',
+  'safetyDisabled',
+  'deletedAt',
+  'redirectChain',
+  'lastCheckedAt',
+  'lastClickedOn',
+  'destinationEditedAt',
+  'disabledReason',
+  'gsi1pk',
+  'gsi1sk',
+].join(', ')
+
+export interface PurgeDeps {
+  table: string
+  statsTable: string
+  send: DocSend
+  cognitoSend: CognitoSend
+  userPoolId: string
+  settings: { limits: Pick<Limits, 'deletedLinkRecoveryDays' | 'deletedAccountRecoveryDays'> }
+  sleep?: (ms: number) => Promise<void>
+}
+
+type StartKey = Record<string, unknown> | undefined
+type WriteRequest = NonNullable<BatchWriteCommand['input']['RequestItems']>[string][number]
+
+async function conflicts(run: Promise<unknown>): Promise<boolean> {
+  try {
+    await run
+    return false
+  } catch (error) {
+    if (error instanceof ConditionalCheckFailedException) return true
+    throw error
+  }
+}
+
+async function queryAll(
+  deps: PurgeDeps,
+  input: Omit<QueryCommand['input'], 'ExclusiveStartKey'>,
+): Promise<Record<string, unknown>[]> {
+  const items: Record<string, unknown>[] = []
+  let startKey: StartKey
+  do {
+    const page = await deps.send(
+      new QueryCommand({ ...input, ...(startKey ? { ExclusiveStartKey: startKey } : {}) }),
+    )
+    items.push(...(page.Items ?? []))
+    startKey = page.LastEvaluatedKey
+  } while (startKey)
+  return items
+}
+
+async function deleteBatch(deps: PurgeDeps, tableName: string, keys: ItemKey[]): Promise<void> {
+  const sleep = deps.sleep ?? ((ms: number) => setTimeout(ms).then(() => undefined))
+  let requests: WriteRequest[] = keys.map((Key) => ({ DeleteRequest: { Key } }))
+  for (let attempt = 1; ; attempt++) {
+    const out = await deps.send(new BatchWriteCommand({ RequestItems: { [tableName]: requests } }))
+    requests = out.UnprocessedItems?.[tableName] ?? []
+    if (requests.length === 0) return
+    if (attempt >= MAX_WRITE_ATTEMPTS) {
+      throw new Error(`Unprocessed deletes remain in ${tableName}`)
+    }
+    await sleep(100 * 2 ** (attempt - 1))
+  }
+}
+
+async function deleteKeys(deps: PurgeDeps, tableName: string, keys: ItemKey[]): Promise<void> {
+  for (let i = 0; i < keys.length; i += BATCH_SIZE) {
+    await deleteBatch(deps, tableName, keys.slice(i, i + BATCH_SIZE))
+  }
+}
+
+const keyOf = (item: Record<string, unknown>): ItemKey => ({
+  pk: String(item.pk),
+  sk: String(item.sk),
+})
+
+function markPurging(deps: PurgeDeps, code: string, now: number, seenDeletedAt?: string) {
+  const base = {
+    TableName: deps.table,
+    Key: linkKey(code),
+    UpdateExpression: 'SET purging = :true',
+    ExpressionAttributeNames: { '#s': 'status' },
+  }
+  if (seenDeletedAt === undefined) {
+    return new UpdateCommand({
+      ...base,
+      ConditionExpression: 'attribute_exists(pk) AND (#s <> :removed OR attribute_exists(purging))',
+      ExpressionAttributeValues: { ':true': true, ':removed': 'removed' },
+    })
+  }
+  const cutoff = new Date(now - deps.settings.limits.deletedLinkRecoveryDays * DAY_MS)
+  return new UpdateCommand({
+    ...base,
+    ConditionExpression:
+      'attribute_exists(purging) OR (#s <> :removed AND deletedAt = :seen AND deletedAt <= :cutoff)',
+    ExpressionAttributeValues: {
+      ':true': true,
+      ':removed': 'removed',
+      ':seen': seenDeletedAt,
+      ':cutoff': cutoff.toISOString(),
+    },
+  })
+}
+
+export async function purgeLink(
+  deps: PurgeDeps,
+  code: string,
+  now: number,
+  seenDeletedAt?: string,
+): Promise<void> {
+  if (await conflicts(deps.send(markPurging(deps, code, now, seenDeletedAt)))) return
+  await deps.send(
+    new UpdateCommand({
+      TableName: deps.table,
+      Key: linkKey(code),
+      UpdateExpression: `SET #s = :removed, updatedAt = :nowIso REMOVE ${TOMBSTONE_REMOVE}`,
+      ConditionExpression: 'attribute_exists(purging)',
+      ExpressionAttributeNames: { '#s': 'status' },
+      ExpressionAttributeValues: { ':removed': 'removed', ':nowIso': new Date(now).toISOString() },
+    }),
+  )
+  const stats = await queryAll(deps, {
+    TableName: deps.statsTable,
+    KeyConditionExpression: 'pk = :pk',
+    ProjectionExpression: 'pk, sk',
+    ExpressionAttributeValues: { ':pk': linkKey(code).pk },
+  })
+  await deleteKeys(deps, deps.statsTable, stats.map(keyOf))
+  await deps.send(
+    new UpdateCommand({
+      TableName: deps.table,
+      Key: linkKey(code),
+      UpdateExpression: 'REMOVE purging',
+      ConditionExpression: 'attribute_exists(purging)',
+    }),
+  )
+}
+
+async function deleteUsers(deps: PurgeDeps, usernames: string[]): Promise<void> {
+  for (const username of usernames) {
+    try {
+      await deps.cognitoSend(
+        new AdminDeleteUserCommand({ UserPoolId: deps.userPoolId, Username: username }),
+      )
+    } catch (error) {
+      if (!(error instanceof UserNotFoundException)) throw error
+    }
+  }
+}
+
+async function deletePartition(
+  deps: PurgeDeps,
+  googleSub: string,
+  seenDeletedAt: string,
+): Promise<void> {
+  const items = await queryAll(deps, {
+    TableName: deps.table,
+    KeyConditionExpression: 'pk = :pk',
+    ProjectionExpression: 'pk, sk',
+    ExpressionAttributeValues: { ':pk': memberPartition(googleSub) },
+  })
+  const keys = items.map(keyOf)
+  await deleteKeys(
+    deps,
+    deps.table,
+    keys.filter((k) => k.sk !== 'PROFILE'),
+  )
+  if (keys.some((k) => k.sk === 'PROFILE')) {
+    const restored = await conflicts(
+      deps.send(
+        new DeleteCommand({
+          TableName: deps.table,
+          Key: memberKey(googleSub),
+          ConditionExpression: '#s = :deleted AND deletedAt = :seen',
+          ExpressionAttributeNames: { '#s': 'status' },
+          ExpressionAttributeValues: { ':deleted': 'deleted', ':seen': seenDeletedAt },
+        }),
+      ),
+    )
+    if (restored) return
+  }
+  await deps.send(new DeleteCommand({ TableName: deps.table, Key: requestKey(googleSub) }))
+}
+
+export async function purgeAccount(
+  deps: PurgeDeps,
+  googleSub: string,
+  usernames: string[],
+  now: number,
+  seenDeletedAt: string,
+): Promise<void> {
+  const member = await deps.send(
+    new GetCommand({ TableName: deps.table, Key: memberKey(googleSub), ConsistentRead: true }),
+  )
+  if (member.Item) {
+    const due = now - deps.settings.limits.deletedAccountRecoveryDays * DAY_MS
+    if (member.Item.status !== 'deleted' || member.Item.deletedAt !== seenDeletedAt) return
+    if (Date.parse(seenDeletedAt) > due) return
+    const links = await queryAll(deps, {
+      TableName: deps.table,
+      IndexName: INDEX_NAME,
+      KeyConditionExpression: 'gsi1pk = :pk',
+      ExpressionAttributeValues: { ':pk': `OWNER#${googleSub}` },
+    })
+    for (const link of links) await purgeLink(deps, String(link.code), now)
+    await deleteUsers(deps, usernames)
+  }
+  await deletePartition(deps, googleSub, seenDeletedAt)
+}
+
+export function createPurger(deps: PurgeDeps): Purger {
+  return {
+    link: (code, now, seenDeletedAt) => purgeLink(deps, code, now, seenDeletedAt),
+    account: (googleSub, usernames, now, seenDeletedAt) =>
+      purgeAccount(deps, googleSub, usernames, now, seenDeletedAt),
+  }
+}

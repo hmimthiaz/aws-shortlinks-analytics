@@ -4,7 +4,7 @@ import { loadConfig } from '../config/load.js'
 import { buildApp } from '../lib/app.js'
 import { testApp } from './helpers/app.js'
 
-const { app, edge, main, logs, admin } = buildApp(
+const { app, edge, main, logs, appSite } = buildApp(
   loadConfig('test/fixtures/deploy.json'),
   testApp(),
 )
@@ -48,10 +48,10 @@ describe('buildApp', () => {
     })
   })
 
-  it('places the admin stack in the config region and orders it after the app stack', () => {
+  it('places the app site stack in the config region and orders it after the app stack', () => {
     app.synth()
-    expect(admin.stackName).toBe('shortlinks-example-com-admin')
-    expect(admin.region).toBe('eu-west-1')
-    expect(admin.dependencies).toContain(main)
+    expect(appSite.stackName).toBe('shortlinks-example-com-admin')
+    expect(appSite.region).toBe('eu-west-1')
+    expect(appSite.dependencies).toContain(main)
   })
 })

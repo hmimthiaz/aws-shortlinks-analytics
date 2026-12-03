@@ -4,11 +4,14 @@ import { TtlCache } from '../functions/redirect/cache.js'
 import {
   asLinkItem,
   createHandler,
+  ownerState,
   s3GetPage,
   type GetLink,
+  type GetOwner,
   type PageName,
 } from '../functions/redirect/handler.js'
 import type { LinkItem } from '../src/shared/link-item.js'
+import type { OwnerState } from '../src/shared/link-state.js'
 
 type ReadObject = (key: string) => Promise<string>
 
@@ -30,10 +33,21 @@ function link(overrides: Partial<LinkItem> = {}): LinkItem {
 
 const getPage = vi.fn((name: PageName) => Promise.resolve(`page:${name}`))
 
-function setup(item: LinkItem | undefined, now: () => number = () => 0) {
+function setup(
+  item: LinkItem | undefined,
+  now: () => number = () => 0,
+  owner: OwnerState = 'unknown',
+) {
   const getLink = vi.fn<GetLink>(() => Promise.resolve(item))
-  const cache = new TtlCache<LinkItem | null>(60_000, 5000, now)
-  return { getLink, handle: createHandler(getLink, getPage, cache) }
+  const getOwner = vi.fn<GetOwner>(() => Promise.resolve(owner))
+  const linkCache = new TtlCache<LinkItem | null>(60_000, 5000, now)
+  const ownerCache = new TtlCache<OwnerState>(60_000, 5000, now)
+  return {
+    getLink,
+    getOwner,
+    ownerCache,
+    handle: createHandler({ getLink, getOwner, getPage, linkCache, ownerCache }),
+  }
 }
 
 afterEach(() => {
@@ -177,11 +191,13 @@ describe('redirect handler', () => {
   it('returns 503 on lookup failure and does not cache it', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const getLink = vi.fn<GetLink>(() => Promise.reject(new Error('boom')))
-    const handle = createHandler(
+    const handle = createHandler({
       getLink,
+      getOwner: vi.fn<GetOwner>(() => Promise.resolve('unknown')),
       getPage,
-      new TtlCache<LinkItem | null>(60_000, 5000, () => 0),
-    )
+      linkCache: new TtlCache<LinkItem | null>(60_000, 5000, () => 0),
+      ownerCache: new TtlCache<OwnerState>(60_000, 5000, () => 0),
+    })
     const res = await handle(event('GET', '/abc'))
     expect(res.statusCode).toBe(503)
     expect(res.body).toBe('Temporarily unavailable')
@@ -190,6 +206,110 @@ describe('redirect handler', () => {
 
     await handle(event('GET', '/abc'))
     expect(getLink).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['blocked', 'deleted'] as const)(
+    'returns 410 removed when the owner is %s',
+    async (owner) => {
+      const { getOwner, handle } = setup(link({ ownerId: 'g1' }), () => 0, owner)
+      const res = await handle(event('GET', '/abc'))
+      expect(res.statusCode).toBe(410)
+      expect(res.body).toBe('page:link-removed.html')
+      expect(res.headers?.location).toBeUndefined()
+      expect(getOwner).toHaveBeenCalledTimes(1)
+      expect(getOwner).toHaveBeenCalledWith('g1')
+    },
+  )
+
+  it('redirects when the owner is active', async () => {
+    const { getOwner, handle } = setup(link({ ownerId: 'g1' }), () => 0, 'active')
+    const res = await handle(event('GET', '/abc'))
+    expect(res.statusCode).toBe(302)
+    expect(res.headers?.location).toBe('https://example.com/target')
+    expect(res.headers?.['cache-control']).toBe('s-maxage=60, max-age=0, stale-if-error=0')
+    expect(getOwner).toHaveBeenCalledTimes(1)
+    expect(getOwner).toHaveBeenCalledWith('g1')
+  })
+
+  it('returns 410 disabled for an owner-disabled link', async () => {
+    const { handle } = setup(link({ ownerDisabled: true, status: 'disabled' }))
+    const res = await handle(event('GET', '/abc'))
+    expect(res.statusCode).toBe(410)
+    expect(res.body).toBe('page:link-disabled.html')
+  })
+
+  it.each([
+    ['adminDisabled', { adminDisabled: true }],
+    [
+      'safetyDisabled',
+      {
+        safetyDisabled: {
+          source: 'blocklist',
+          entryId: 'e1',
+          at: '2026-12-03T00:00:00.000Z',
+          notice: 'Blocked',
+        },
+      },
+    ],
+    ['deletedAt', { deletedAt: '2026-12-03T00:00:00.000Z' }],
+    ['purging', { purging: true }],
+  ] as const)('returns 410 removed for a link with %s', async (_name, flags) => {
+    const { handle } = setup(link({ status: 'disabled', ...flags }))
+    const res = await handle(event('GET', '/abc'))
+    expect(res.statusCode).toBe(410)
+    expect(res.body).toBe('page:link-removed.html')
+  })
+
+  it('returns 410 removed for a legacy disabled link whose owner is blocked', async () => {
+    const { handle } = setup(link({ status: 'disabled', ownerId: 'g1' }), () => 0, 'blocked')
+    const res = await handle(event('GET', '/abc'))
+    expect(res.statusCode).toBe(410)
+    expect(res.body).toBe('page:link-removed.html')
+  })
+
+  it('skips the owner lookup without an ownerId or for a removed link', async () => {
+    for (const item of [link(), link({ status: 'removed', ownerId: 'g1' })]) {
+      const { getOwner, handle } = setup(item, () => 0, 'blocked')
+      await handle(event('GET', '/abc'))
+      expect(getOwner).not.toHaveBeenCalled()
+    }
+  })
+
+  it('uses the smaller of the link and owner cache TTLs', async () => {
+    let time = 0
+    const { getOwner, ownerCache, handle } = setup(link({ ownerId: 'g1' }), () => time, 'active')
+    ownerCache.set('g1', 'active')
+    time = 30_000
+    const res = await handle(event('GET', '/abc'))
+    expect(res.statusCode).toBe(302)
+    expect(getOwner).not.toHaveBeenCalled()
+    expect(res.headers?.['cache-control']).toBe('s-maxage=30, max-age=0, stale-if-error=0')
+  })
+
+  it('returns 503 when the owner lookup fails and caches only the link', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { getLink, getOwner, handle } = setup(link({ ownerId: 'g1' }))
+    getOwner.mockImplementation(() => Promise.reject(new Error('boom')))
+    const res = await handle(event('GET', '/abc'))
+    expect(res.statusCode).toBe(503)
+    expect(res.body).toBe('Temporarily unavailable')
+    expect(res.headers?.['cache-control']).toBe('no-store')
+    expect(console.error).toHaveBeenCalledWith('Owner lookup failed', {
+      code: 'abc',
+      error: 'Error',
+    })
+
+    await handle(event('GET', '/abc'))
+    expect(getLink).toHaveBeenCalledTimes(1)
+    expect(getOwner).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('ownerState', () => {
+  it('maps member items to owner states', () => {
+    expect(ownerState(undefined)).toBe('unknown')
+    expect(ownerState({ status: 'blocked' })).toBe('blocked')
+    expect(ownerState({ status: 'x' })).toBe('unknown')
   })
 })
 

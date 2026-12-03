@@ -41,13 +41,26 @@ describe('siteNames', () => {
       statsShortSchedule: 'shortlinks-example-com-stats-short',
       statsFailedAlarm: 'shortlinks-example-com-stats-failed',
       statsStalledAlarm: 'shortlinks-example-com-stats-stalled',
-      adminStack: 'shortlinks-example-com-admin',
-      adminFunction: 'shortlinks-example-com-admin-api',
-      adminAcl: 'shortlinks-example-com-admin-acl',
+      fetcherFunction: 'shortlinks-example-com-fetcher',
+      jobsFunction: 'shortlinks-example-com-jobs',
+      recheckFunction: 'shortlinks-example-com-recheck',
+      recheckSchedule: 'shortlinks-example-com-recheck',
+      cleanupSchedule: 'shortlinks-example-com-cleanup',
+      digestSchedule: 'shortlinks-example-com-digest',
+      mailEventsRule: 'shortlinks-example-com-mail-events',
+      appSiteStack: 'shortlinks-example-com-admin',
+      appFunction: 'shortlinks-example-com-admin-api',
+      appAcl: 'shortlinks-example-com-admin-acl',
       userPool: 'shortlinks-example-com-users',
       userPoolClient: 'shortlinks-example-com-admin-web',
       googleOAuthSecret: 'shortlinks-example-com/google-oauth',
+      addressKeySecret: 'shortlinks-example-com/address-key',
+      webRiskSecret: 'shortlinks-example-com/web-risk',
       accessLogGroup: '/aws/vendedlogs/shortlinks-example-com/redirect-access',
+      recheckFailedAlarm: 'shortlinks-example-com-recheck-failed',
+      mailConfigSet: 'shortlinks-example-com-mail',
+      mailBounceAlarm: 'shortlinks-example-com-mail-bounces',
+      mailComplaintAlarm: 'shortlinks-example-com-mail-complaints',
     })
   })
 
@@ -57,6 +70,14 @@ describe('siteNames', () => {
 
   it('accepts the longest domain that fits', () => {
     expect(() => siteNames('a'.repeat(35) + '.com')).not.toThrow()
+  })
+
+  it('does not length-check the re-check alarm', () => {
+    expect(siteNames('a'.repeat(35) + '.com').recheckFailedAlarm).toHaveLength(65)
+  })
+
+  it('does not length-check the mail alarms', () => {
+    expect(siteNames('a'.repeat(35) + '.com').mailComplaintAlarm).toHaveLength(66)
   })
 
   it('keeps every stats name within 64 characters for the longest domain', () => {
@@ -92,43 +113,45 @@ describe('siteNames', () => {
   })
 })
 
-describe('admin names', () => {
-  it('keeps every admin name within 64 characters for the longest domain', () => {
+describe('app site names', () => {
+  it('keeps every app site name within 64 characters for the longest domain', () => {
     const names = siteNames('a'.repeat(35) + '.com')
-    const adminNames = [
-      names.adminStack,
-      names.adminFunction,
-      names.adminAcl,
+    const appNames = [
+      names.appSiteStack,
+      names.appFunction,
+      names.appAcl,
       names.userPool,
       names.userPoolClient,
       names.googleOAuthSecret,
+      names.addressKeySecret,
     ]
-    for (const name of adminNames) {
+    for (const name of appNames) {
       expect(name.length).toBeLessThanOrEqual(64)
     }
-    expect(names.adminStack.length).toBe(56)
+    expect(names.appSiteStack.length).toBe(56)
     expect(names.googleOAuthSecret.length).toBe(63)
+    expect(names.addressKeySecret.length).toBe(62)
   })
 })
 
 describe('siteHosts', () => {
   it('prefixes the domain with the subdomains', () => {
-    expect(siteHosts('example.com', { admin: 'admin', auth: 'auth' })).toEqual({
-      admin: 'admin.example.com',
+    expect(siteHosts('example.com', { app: 'app', auth: 'auth' })).toEqual({
+      app: 'app.example.com',
       auth: 'auth.example.com',
     })
-    expect(siteHosts('example.com', { admin: 'manage', auth: 'login' })).toEqual({
-      admin: 'manage.example.com',
+    expect(siteHosts('example.com', { app: 'manage', auth: 'login' })).toEqual({
+      app: 'manage.example.com',
       auth: 'login.example.com',
     })
   })
 
   it('accepts hostnames of 64 characters and rejects 65', () => {
-    const domain = 'a'.repeat(54) + '.com'
-    const hosts = siteHosts(domain, { admin: 'admin', auth: 'auth' })
-    expect(hosts.admin.length).toBe(64)
-    expect(() => siteHosts('a'.repeat(55) + '.com', { admin: 'admin', auth: 'auth' })).toThrow(
-      `Domain ${'a'.repeat(55)}.com is too long for the admin hostnames (max 64): admin.`,
+    const domain = 'a'.repeat(55) + '.com'
+    const hosts = siteHosts(domain, { app: 'app', auth: 'auth' })
+    expect(hosts.auth.length).toBe(64)
+    expect(() => siteHosts('a'.repeat(56) + '.com', { app: 'app', auth: 'auth' })).toThrow(
+      `Domain ${'a'.repeat(56)}.com is too long for the app hostnames (max 64): auth.`,
     )
   })
 })

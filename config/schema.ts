@@ -14,8 +14,107 @@ const isTimeZone = (tz: string): boolean => {
 
 const label = z
   .string()
-  .regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/, 'must be one lowercase DNS label such as admin')
+  .regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/, 'must be one lowercase DNS label such as app')
   .refine((v) => v !== 'www', 'must not be www')
+
+const ranged = (min: number, max: number, value: number) => z.int().min(min).max(max).default(value)
+
+export const limitsSchema = z
+  .strictObject({
+    linksPerUserPerDay: z.int().min(1).max(1000).default(20),
+    redirectReservedConcurrency: z.int().min(1).nullable().default(null),
+    monthlyBudgetUsd: z.number().positive().default(30),
+    wafRateLimitPer5Min: z.int().min(10).max(2_000_000_000).default(2000),
+    appWafRateLimitPer5Min: z.int().min(10).max(2_000_000_000).default(300),
+    openInvitesPerMember: ranged(0, 50, 5),
+    inviteExpiryDays: ranged(1, 30, 3),
+    inviteMemoryDays: ranged(0, 365, 90),
+    inviteEmailsPerDay: ranged(0, 10000, 500),
+    pendingRequestDays: ranged(1, 90, 14),
+    rejectionCooldownDays: ranged(0, 365, 30),
+    requestReasonMaxChars: ranged(50, 2000, 500),
+    strangerCleanupDays: ranged(1, 30, 7),
+    deletedLinkRecoveryDays: ranged(1, 30, 7),
+    deletedAccountRecoveryDays: ranged(1, 30, 7),
+    editCooldownHours: ranged(0, 168, 24),
+    recheckIntervalDays: ranged(1, 90, 7),
+    recheckLookbackDays: ranged(1, 90, 7),
+    recheckBatchSize: ranged(1, 500, 50),
+    recheckConcurrency: ranged(1, 10, 2),
+    recheckMaxLinksPerNight: ranged(1, 10000, 500),
+    maxRedirectHops: ranged(0, 10, 5),
+    fetchTimeoutMs: ranged(200, 5000, 2000),
+    webRiskTimeoutMs: ranged(200, 5000, 2000),
+    // The fetcher gets checkBudgetMs - 1000, which must stay positive.
+    checkBudgetMs: ranged(2000, 20000, 8000),
+    appFunctionTimeoutSeconds: ranged(5, 29, 15),
+    fetcherFunctionTimeoutSeconds: ranged(2, 29, 10),
+    responseMarginMs: ranged(500, 10000, 2000),
+    blocklistCacheSeconds: ranged(0, 300, 60),
+    requestDigestHourLocal: ranged(0, 23, 9),
+    cleanupHourLocal: ranged(0, 23, 3),
+    linkChecksPerDay: z.int().min(1).default(3000),
+    recheckChecksPerDay: z.int().min(0).default(1000),
+    linkChecksPerMemberPerDay: z.int().min(1).default(150),
+    checkLockSeconds: z.int().min(1).default(30),
+    appReservedConcurrency: z.int().min(1).nullable().default(null),
+    fetcherReservedConcurrency: z.int().min(1).nullable().default(null),
+  })
+  .superRefine((l, ctx) => {
+    const fail = (path: string[], message: string) =>
+      ctx.addIssue({ code: 'custom', path, message })
+    const hops = l.maxRedirectHops + 1
+    if (
+      l.checkBudgetMs + l.webRiskTimeoutMs + l.responseMarginMs >
+      l.appFunctionTimeoutSeconds * 1000
+    )
+      fail(
+        ['checkBudgetMs'],
+        'checkBudgetMs + webRiskTimeoutMs + responseMarginMs must be at most appFunctionTimeoutSeconds * 1000',
+      )
+    if (l.fetchTimeoutMs > l.checkBudgetMs)
+      fail(['fetchTimeoutMs'], 'fetchTimeoutMs must be at most checkBudgetMs')
+    if (l.fetcherFunctionTimeoutSeconds * 1000 < Math.min(l.fetchTimeoutMs * hops, l.checkBudgetMs))
+      fail(
+        ['fetcherFunctionTimeoutSeconds'],
+        'fetcherFunctionTimeoutSeconds * 1000 must be at least the smaller of fetchTimeoutMs * (maxRedirectHops + 1) and checkBudgetMs',
+      )
+    if (l.linkChecksPerDay * 31 > 100_000)
+      fail(
+        ['linkChecksPerDay'],
+        'linkChecksPerDay * 31 must be at most 100000 (the Web Risk free tier)',
+      )
+    if (l.linkChecksPerDay < hops)
+      fail(['linkChecksPerDay'], 'linkChecksPerDay must be at least maxRedirectHops + 1')
+    if (l.recheckChecksPerDay >= l.linkChecksPerDay)
+      fail(['recheckChecksPerDay'], 'recheckChecksPerDay must be less than linkChecksPerDay')
+    if (l.linkChecksPerDay - l.recheckChecksPerDay < hops)
+      fail(
+        ['recheckChecksPerDay'],
+        'linkChecksPerDay - recheckChecksPerDay must be at least maxRedirectHops + 1 (one member check)',
+      )
+    if (l.linkChecksPerMemberPerDay < hops)
+      fail(
+        ['linkChecksPerMemberPerDay'],
+        'linkChecksPerMemberPerDay must be at least maxRedirectHops + 1',
+      )
+    if (l.checkLockSeconds < l.appFunctionTimeoutSeconds)
+      fail(['checkLockSeconds'], 'checkLockSeconds must be at least appFunctionTimeoutSeconds')
+    // 900 assumes the default account limit of 1,000; a lower real limit fails at deploy, loudly.
+    const reserved = [
+      l.appReservedConcurrency,
+      l.fetcherReservedConcurrency,
+      l.redirectReservedConcurrency,
+    ]
+    const set = reserved.filter((v): v is number => v !== null)
+    if (set.length > 0 && set.reduce((a, b) => a + b, 0) > 900)
+      fail(
+        [],
+        'reserved concurrency (app + fetcher + redirect) must add up to at most 900 so AWS keeps 100 unreserved',
+      )
+  })
+
+export type Limits = z.infer<typeof limitsSchema>
 
 export const deployConfigSchema = z.strictObject({
   awsProfile: z.string(),
@@ -49,21 +148,16 @@ export const deployConfigSchema = z.strictObject({
     .string()
     .regex(
       /^\d{1,255}$/,
-      'must be your Google account ID (digits only, shown on the admin page after the first sign-in)',
-    )
-    .nullable()
-    .optional()
-    .transform((v) => v ?? undefined),
+      'must be your Google account ID (digits only, shown in the app after the first sign-in)',
+    ),
   subdomains: z
-    .strictObject({ admin: label.default('admin'), auth: label.default('auth') })
-    .refine((s) => s.admin !== s.auth, { message: 'admin and auth must differ' })
-    .default({ admin: 'admin', auth: 'auth' }),
-  limits: z.strictObject({
-    linksPerUserPerDay: z.int().min(1).max(1000).default(20),
-    redirectReservedConcurrency: z.int().min(1).nullable().default(null),
-    monthlyBudgetUsd: z.number().positive().default(30),
-    wafRateLimitPer5Min: z.int().min(10).max(2_000_000_000).default(2000),
-  }),
+    .strictObject({ app: label.default('app'), auth: label.default('auth') })
+    .refine((s) => s.app !== s.auth, { message: 'app and auth must differ' })
+    .default({ app: 'app', auth: 'auth' }),
+  mailSubdomain: label.default('mail'),
+  invitesEnabled: z.boolean().default(false),
+  emailsEnabled: z.boolean().default(false),
+  limits: limitsSchema,
 })
 
 export type DeployConfig = z.infer<typeof deployConfigSchema>

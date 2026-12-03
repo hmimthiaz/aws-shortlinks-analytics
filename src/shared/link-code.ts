@@ -1,7 +1,7 @@
 import { customAlphabet } from 'nanoid'
 
 export const CODE_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz'
-export const GENERATED_CODE_LENGTH = 7
+const GENERATED_CODE_LENGTH = 7
 export const MIN_CODE_LENGTH = 3
 export const MAX_CODE_LENGTH = 50
 

@@ -32,18 +32,34 @@ export interface SiteNames {
   statsShortSchedule: string
   statsFailedAlarm: string
   statsStalledAlarm: string
-  adminStack: string
-  adminFunction: string
-  adminAcl: string
+  fetcherFunction: string
+  jobsFunction: string
+  recheckFunction: string
+  recheckSchedule: string
+  cleanupSchedule: string
+  digestSchedule: string
+  mailEventsRule: string
+  appSiteStack: string
+  appFunction: string
+  appAcl: string
   userPool: string
   userPoolClient: string
   googleOAuthSecret: string
+  addressKeySecret: string
+  webRiskSecret: string
+  mailConfigSet: string
   accessLogGroup: string
+  recheckFailedAlarm: string
+  mailBounceAlarm: string
+  mailComplaintAlarm: string
 }
 
 export function siteNames(domain: string): SiteNames {
   const prefix = `shortlinks-${siteSlug(domain)}`
-  const names: Omit<SiteNames, 'accessLogGroup'> = {
+  const names: Omit<
+    SiteNames,
+    'accessLogGroup' | 'recheckFailedAlarm' | 'mailBounceAlarm' | 'mailComplaintAlarm'
+  > = {
     prefix,
     edgeStack: `${prefix}-edge`,
     appStack: `${prefix}-app`,
@@ -73,12 +89,22 @@ export function siteNames(domain: string): SiteNames {
     statsShortSchedule: `${prefix}-stats-short`,
     statsFailedAlarm: `${prefix}-stats-failed`,
     statsStalledAlarm: `${prefix}-stats-stalled`,
-    adminStack: `${prefix}-admin`,
-    adminFunction: `${prefix}-admin-api`,
-    adminAcl: `${prefix}-admin-acl`,
+    fetcherFunction: `${prefix}-fetcher`,
+    jobsFunction: `${prefix}-jobs`,
+    recheckFunction: `${prefix}-recheck`,
+    recheckSchedule: `${prefix}-recheck`,
+    cleanupSchedule: `${prefix}-cleanup`,
+    digestSchedule: `${prefix}-digest`,
+    mailEventsRule: `${prefix}-mail-events`,
+    appSiteStack: `${prefix}-admin`,
+    appFunction: `${prefix}-admin-api`,
+    appAcl: `${prefix}-admin-acl`,
     userPool: `${prefix}-users`,
     userPoolClient: `${prefix}-admin-web`,
     googleOAuthSecret: `${prefix}/google-oauth`,
+    addressKeySecret: `${prefix}/address-key`,
+    webRiskSecret: `${prefix}/web-risk`,
+    mailConfigSet: `${prefix}-mail`,
   }
   const tooLong = Object.values(names).filter((n) => n.length > 64)
   if (tooLong.length > 0) {
@@ -86,20 +112,26 @@ export function siteNames(domain: string): SiteNames {
       `Domain ${domain} is too long for AWS resource names (max 64): ${tooLong.join(', ')}`,
     )
   }
-  // Log group names allow 512 characters, so this name is exempt from the 64 check.
-  return { ...names, accessLogGroup: `/aws/vendedlogs/${prefix}/redirect-access` }
+  // Log group names allow 512 characters and alarm names 255, so these are exempt from the 64 check.
+  return {
+    ...names,
+    accessLogGroup: `/aws/vendedlogs/${prefix}/redirect-access`,
+    recheckFailedAlarm: `${prefix}-recheck-failed`,
+    mailBounceAlarm: `${prefix}-mail-bounces`,
+    mailComplaintAlarm: `${prefix}-mail-complaints`,
+  }
 }
 
 export interface SiteHosts {
-  admin: string
+  app: string
   auth: string
 }
 
-export function siteHosts(domain: string, subdomains: { admin: string; auth: string }): SiteHosts {
-  const hosts = { admin: `${subdomains.admin}.${domain}`, auth: `${subdomains.auth}.${domain}` }
+export function siteHosts(domain: string, subdomains: { app: string; auth: string }): SiteHosts {
+  const hosts = { app: `${subdomains.app}.${domain}`, auth: `${subdomains.auth}.${domain}` }
   for (const host of Object.values(hosts)) {
     if (host.length > 64) {
-      throw new Error(`Domain ${domain} is too long for the admin hostnames (max 64): ${host}`)
+      throw new Error(`Domain ${domain} is too long for the app hostnames (max 64): ${host}`)
     }
   }
   return hosts

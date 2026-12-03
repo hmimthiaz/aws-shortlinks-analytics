@@ -1,5 +1,6 @@
-export const HOUR_MS = 3_600_000
-export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+import { HOUR_MS } from '../../src/shared/time.js'
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
 const MINUTE_MS = 60_000
 
@@ -77,11 +78,7 @@ export function dtHour(ms: number): string {
   return new Date(ms).toISOString().slice(0, 13).replace('T', '-')
 }
 
-export function dtRange(
-  startMs: number,
-  endMs: number,
-  nowMs: number,
-): { dtFrom: string; dtTo: string } {
+function dtRange(startMs: number, endMs: number, nowMs: number): { dtFrom: string; dtTo: string } {
   return {
     dtFrom: dtHour(startMs - HOUR_MS),
     dtTo: dtHour(Math.min(endMs + 6 * HOUR_MS, nowMs)),

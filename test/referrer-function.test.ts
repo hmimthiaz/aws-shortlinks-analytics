@@ -36,7 +36,7 @@ describe('referrer-host function', () => {
   })
 
   it('drops userinfo and port', () => {
-    expect(loggedHost('https://user:pw@t.co/abc')).toBe('t.co')
+    expect(loggedHost('https://user:pw@example.com/abc')).toBe('example.com')
     expect(loggedHost('http://example.com:8080/x')).toBe('example.com')
   })
 

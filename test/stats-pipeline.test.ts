@@ -1,5 +1,6 @@
 import * as cdk from 'aws-cdk-lib'
 import { Template } from 'aws-cdk-lib/assertions'
+import * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
 import * as sns from 'aws-cdk-lib/aws-sns'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
@@ -85,7 +86,11 @@ describe('StatsPipeline', () => {
     const config = loadConfig('test/fixtures/deploy.json')
     const accessLogs = new AccessLogStore(stack, 'AccessLogs', { config })
     const store = new StatsStore(stack, 'Stats', { config })
-    const functions = new StatsFunctions(stack, 'Functions', { config, store })
+    const functions = new StatsFunctions(stack, 'Functions', {
+      config,
+      store,
+      linkTable: dynamodb.Table.fromTableName(stack, 'Links', 'shortlinks-example-com-data'),
+    })
     const alerts = new sns.Topic(stack, 'Alerts')
     new StatsPipeline(stack, 'Pipeline', { config, store, functions, accessLogs, alerts })
     template = Template.fromStack(stack)

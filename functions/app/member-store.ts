@@ -1,0 +1,344 @@
+import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
+import {
+  DeleteCommand,
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  ScanCommand,
+  UpdateCommand,
+  type TransactWriteCommand,
+} from '@aws-sdk/lib-dynamodb'
+import {
+  blockByEmailKey,
+  blockBySubKey,
+  INDEX_NAME,
+  memberIndexKey,
+  memberKey,
+  type ItemKey,
+  type MemberStatus,
+} from '../../src/shared/table-keys.js'
+import type { DocSend } from './dynamo.js'
+import type { IndexPageKey } from './index-cursor.js'
+import { PAGE_ITEMS, type TableKey } from './link-store.js'
+
+export interface MemberItem {
+  googleSub: string
+  email: string
+  emailNorm: string
+  status: MemberStatus
+  joinedAt: string
+  via: 'invite' | 'request' | 'admin' | 'migration'
+  invitedBy?: string
+  invitesOff?: 'admin' | 'bounce'
+  extraInvites?: number
+  deletedAt?: string
+  // Absent on accounts deleted before it was recorded; those count as self.
+  deletedBy?: DeletedBy
+  blockedAt?: string
+  // The blocked email that blocked this member at sign-in, when it is not emailNorm.
+  blockedEmailNorm?: string
+}
+export type DeletedBy = 'admin' | 'self'
+export type BlockKind = 'sub' | 'email'
+export interface BlockItem {
+  kind: BlockKind
+  googleSub?: string
+  emailNorm?: string
+  reason?: string
+  createdAt: string
+}
+export type TransactItem = NonNullable<
+  ConstructorParameters<typeof TransactWriteCommand>[0]['TransactItems']
+>[number]
+
+export interface MemberStore {
+  get(googleSub: string): Promise<MemberItem | undefined>
+  setStatus(
+    googleSub: string,
+    from: MemberStatus[],
+    to: MemberStatus,
+    now: string,
+    deletedBy?: DeletedBy,
+  ): Promise<MemberItem | undefined>
+  // Holds only while the account is still the self-deletion the member saw, inside the window.
+  restoreSelfDeleted(
+    googleSub: string,
+    seenDeletedAt: string,
+    cutoff: string,
+    now: string,
+  ): Promise<MemberItem | undefined>
+  setAdminFields(
+    googleSub: string,
+    patch: { invitesOff?: boolean; extraInvites?: number },
+  ): Promise<MemberItem | undefined>
+  listByStatus(
+    status: MemberStatus,
+    startKey?: IndexPageKey,
+  ): Promise<{ members: MemberItem[]; nextKey?: IndexPageKey }>
+  getBlock(kind: BlockKind, value: string): Promise<BlockItem | undefined>
+  putBlock(block: BlockItem): Promise<boolean>
+  deleteBlock(kind: BlockKind, value: string): Promise<boolean>
+  listBlocks(startKey?: TableKey): Promise<{ blocks: BlockItem[]; nextKey?: TableKey }>
+}
+
+const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk']
+
+function toMember(item: Record<string, unknown>): MemberItem {
+  const member = { ...item }
+  for (const name of KEY_ATTRIBUTES) delete member[name]
+  return member as unknown as MemberItem
+}
+
+function toBlock(item: Record<string, unknown>): BlockItem {
+  const block = { ...item }
+  for (const name of KEY_ATTRIBUTES) delete block[name]
+  const kind: BlockKind = String(item.pk).startsWith('BLOCK#SUB#') ? 'sub' : 'email'
+  return { ...block, kind } as unknown as BlockItem
+}
+
+export function blockKey(kind: BlockKind, value: string): ItemKey {
+  return kind === 'sub' ? blockBySubKey(value) : blockByEmailKey(value)
+}
+
+function blockKeyOf(block: BlockItem): ItemKey {
+  const value = block.kind === 'sub' ? block.googleSub : block.emailNorm
+  if (value === undefined) throw new Error(`a ${block.kind} block needs its key value`)
+  return blockKey(block.kind, value)
+}
+
+function blockItem(block: BlockItem): Record<string, unknown> {
+  const fields = stripUndefined(block)
+  delete fields.kind
+  return { ...blockKeyOf(block), ...fields }
+}
+
+function stripUndefined(fields: object): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined))
+}
+
+function statusUpdateInput(
+  googleSub: string,
+  from: MemberStatus[],
+  to: MemberStatus,
+  now: string,
+  deletedBy?: DeletedBy,
+) {
+  let expression = 'SET #s = :to, gsi1pk = :gpk'
+  const values: Record<string, unknown> = {
+    ':to': to,
+    ':gpk': memberIndexKey(to, '', '').gsi1pk,
+  }
+  if (to === 'blocked') {
+    expression += ', blockedAt = :now'
+    values[':now'] = now
+  } else if (to === 'deleted') {
+    expression += ', deletedAt = :now'
+    values[':now'] = now
+    if (deletedBy !== undefined) {
+      expression += ', deletedBy = :by'
+      values[':by'] = deletedBy
+    }
+  } else {
+    expression += ' REMOVE blockedAt, blockedEmailNorm, deletedAt, deletedBy'
+  }
+  from.forEach((status, i) => {
+    values[`:f${i}`] = status
+  })
+  return {
+    Key: memberKey(googleSub),
+    UpdateExpression: expression,
+    ConditionExpression: `#s IN (${from.map((_, i) => `:f${i}`).join(', ')})`,
+    ExpressionAttributeNames: { '#s': 'status' },
+    ExpressionAttributeValues: values,
+  }
+}
+
+export function memberPut(tableName: string, member: MemberItem): TransactItem {
+  return {
+    Put: {
+      TableName: tableName,
+      Item: {
+        ...memberKey(member.googleSub),
+        ...memberIndexKey(member.status, member.joinedAt, member.googleSub),
+        ...stripUndefined(member),
+      },
+      ConditionExpression: 'attribute_not_exists(pk)',
+    },
+  }
+}
+
+export function statusUpdate(
+  tableName: string,
+  googleSub: string,
+  from: MemberStatus[],
+  to: MemberStatus,
+  now: string,
+): TransactItem {
+  return { Update: { TableName: tableName, ...statusUpdateInput(googleSub, from, to, now) } }
+}
+
+export function blockPut(tableName: string, block: BlockItem): TransactItem {
+  return { Put: { TableName: tableName, Item: blockItem(block) } }
+}
+
+export function blockDelete(tableName: string, kind: BlockKind, value: string): TransactItem {
+  return { Delete: { TableName: tableName, Key: blockKey(kind, value) } }
+}
+
+export function dynamoMemberStore(tableName: string, send: DocSend): MemberStore {
+  async function conditional<T>(run: () => Promise<T>, onConflict: T): Promise<T> {
+    try {
+      return await run()
+    } catch (error) {
+      if (error instanceof ConditionalCheckFailedException) return onConflict
+      throw error
+    }
+  }
+
+  return {
+    async get(googleSub) {
+      const out = await send(
+        new GetCommand({ TableName: tableName, Key: memberKey(googleSub), ConsistentRead: true }),
+      )
+      return out.Item ? toMember(out.Item) : undefined
+    },
+
+    async setStatus(googleSub, from, to, now, deletedBy) {
+      return await conditional(async () => {
+        const out = await send(
+          new UpdateCommand({
+            TableName: tableName,
+            ...statusUpdateInput(googleSub, from, to, now, deletedBy),
+            ReturnValues: 'ALL_NEW',
+          }),
+        )
+        return out.Attributes ? toMember(out.Attributes) : undefined
+      }, undefined)
+    },
+
+    async restoreSelfDeleted(googleSub, seenDeletedAt, cutoff, now) {
+      const input = statusUpdateInput(googleSub, ['deleted'], 'active', now)
+      return await conditional(async () => {
+        const out = await send(
+          new UpdateCommand({
+            TableName: tableName,
+            ...input,
+            ConditionExpression: `${input.ConditionExpression} AND deletedAt = :seen AND (attribute_not_exists(deletedBy) OR deletedBy <> :admin) AND deletedAt > :cutoff`,
+            ExpressionAttributeValues: {
+              ...input.ExpressionAttributeValues,
+              ':seen': seenDeletedAt,
+              ':admin': 'admin',
+              ':cutoff': cutoff,
+            },
+            ReturnValues: 'ALL_NEW',
+          }),
+        )
+        return out.Attributes ? toMember(out.Attributes) : undefined
+      }, undefined)
+    },
+
+    async setAdminFields(googleSub, patch) {
+      const sets: string[] = []
+      const removes: string[] = []
+      const values: Record<string, unknown> = {}
+      if (patch.invitesOff === true) {
+        sets.push('invitesOff = :off')
+        values[':off'] = 'admin'
+      } else if (patch.invitesOff === false) {
+        removes.push('invitesOff')
+      }
+      if (patch.extraInvites !== undefined) {
+        sets.push('extraInvites = :extra')
+        values[':extra'] = patch.extraInvites
+      }
+      if (sets.length === 0 && removes.length === 0) {
+        throw new Error('setAdminFields needs at least one field')
+      }
+      const expression = [
+        sets.length > 0 ? `SET ${sets.join(', ')}` : '',
+        removes.length > 0 ? `REMOVE ${removes.join(', ')}` : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
+      return await conditional(async () => {
+        const out = await send(
+          new UpdateCommand({
+            TableName: tableName,
+            Key: memberKey(googleSub),
+            UpdateExpression: expression,
+            ConditionExpression: 'attribute_exists(pk)',
+            ...(Object.keys(values).length > 0 ? { ExpressionAttributeValues: values } : {}),
+            ReturnValues: 'ALL_NEW',
+          }),
+        )
+        return out.Attributes ? toMember(out.Attributes) : undefined
+      }, undefined)
+    },
+
+    async listByStatus(status, startKey) {
+      const out = await send(
+        new QueryCommand({
+          TableName: tableName,
+          IndexName: INDEX_NAME,
+          KeyConditionExpression: 'gsi1pk = :pk',
+          ExpressionAttributeValues: { ':pk': memberIndexKey(status, '', '').gsi1pk },
+          ScanIndexForward: false,
+          Limit: PAGE_ITEMS,
+          ...(startKey ? { ExclusiveStartKey: startKey } : {}),
+        }),
+      )
+      const nextKey = out.LastEvaluatedKey as IndexPageKey | undefined
+      return { members: (out.Items ?? []).map(toMember), ...(nextKey ? { nextKey } : {}) }
+    },
+
+    async getBlock(kind, value) {
+      const out = await send(
+        new GetCommand({
+          TableName: tableName,
+          Key: blockKey(kind, value),
+          ConsistentRead: true,
+        }),
+      )
+      return out.Item ? toBlock(out.Item) : undefined
+    },
+
+    async putBlock(block) {
+      return await conditional(async () => {
+        await send(
+          new PutCommand({
+            TableName: tableName,
+            Item: blockItem(block),
+            ConditionExpression: 'attribute_not_exists(pk)',
+          }),
+        )
+        return true
+      }, false)
+    },
+
+    async deleteBlock(kind, value) {
+      return await conditional(async () => {
+        await send(
+          new DeleteCommand({
+            TableName: tableName,
+            Key: blockKey(kind, value),
+            ConditionExpression: 'attribute_exists(pk)',
+          }),
+        )
+        return true
+      }, false)
+    },
+
+    async listBlocks(startKey) {
+      const out = await send(
+        new ScanCommand({
+          TableName: tableName,
+          FilterExpression: 'begins_with(pk, :b)',
+          ExpressionAttributeValues: { ':b': 'BLOCK#' },
+          ...(startKey ? { ExclusiveStartKey: startKey } : {}),
+        }),
+      )
+      const nextKey = out.LastEvaluatedKey as TableKey | undefined
+      return { blocks: (out.Items ?? []).map(toBlock), ...(nextKey ? { nextKey } : {}) }
+    },
+  }
+}

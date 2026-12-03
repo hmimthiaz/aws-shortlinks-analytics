@@ -1,0 +1,520 @@
+{
+  "Edge": {
+    "AdminAcl": {
+      "Type": "AWS::WAFv2::WebACL",
+      "names": {
+        "Name": "shortlinks-example-com-admin-acl"
+      }
+    },
+    "AuthCertificateC5D33BF2": {
+      "Type": "AWS::CertificateManager::Certificate",
+      "names": {
+        "DomainName": "auth.example.com"
+      }
+    },
+    "Certificate4E7ABB08": {
+      "Type": "AWS::CertificateManager::Certificate",
+      "names": {
+        "DomainName": "example.com"
+      }
+    },
+    "EdgeAlertsF9B2A836": {
+      "Type": "AWS::SNS::Topic",
+      "names": {
+        "TopicName": "shortlinks-example-com-edge-alerts"
+      }
+    },
+    "EdgeAlertsopsexamplecomDAD6C364": {
+      "Type": "AWS::SNS::Subscription",
+      "names": {}
+    },
+    "RedirectAcl": {
+      "Type": "AWS::WAFv2::WebACL",
+      "names": {
+        "Name": "shortlinks-example-com-redirect-acl"
+      }
+    },
+    "WafBlockedAlarmDCED7EEA": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "names": {
+        "AlarmName": "shortlinks-example-com-waf-blocked"
+      }
+    }
+  },
+  "App": {
+    "AccessLogStream5BFD1486": {
+      "Type": "AWS::KinesisFirehose::DeliveryStream",
+      "names": {
+        "DeliveryStreamName": "shortlinks-example-com-access-logs"
+      }
+    },
+    "AccessLogStreamS3DestinationRoleD1D76068": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "AccessLogStreamS3DestinationRoleDefaultPolicyE8B5443E": {
+      "Type": "AWS::IAM::Policy",
+      "names": {}
+    },
+    "AccessLogStreamStreamErrors82A2AA94": {
+      "Type": "AWS::Logs::LogGroup",
+      "names": {}
+    },
+    "AccessLogStreamStreamErrorsS3Destination25B3A8FD": {
+      "Type": "AWS::Logs::LogStream",
+      "names": {
+        "LogGroupName": "<token>"
+      }
+    },
+    "AccessLogsBucketCD784A59": {
+      "Type": "AWS::S3::Bucket",
+      "names": {}
+    },
+    "AccessLogsBucketPolicy3D5B5143": {
+      "Type": "AWS::S3::BucketPolicy",
+      "names": {}
+    },
+    "AccessLogsDatabase9AF9DD65": {
+      "Type": "AWS::Glue::Database",
+      "names": {}
+    },
+    "AccessLogsTableF66EEBBE": {
+      "Type": "AWS::Glue::Table",
+      "names": {}
+    },
+    "Alerts91F83244": {
+      "Type": "AWS::SNS::Topic",
+      "names": {
+        "TopicName": "shortlinks-example-com-alerts"
+      }
+    },
+    "Alertsopsexamplecom487C7FF2": {
+      "Type": "AWS::SNS::Subscription",
+      "names": {}
+    },
+    "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C81C01536": {
+      "Type": "AWS::Lambda::Function",
+      "names": {}
+    },
+    "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756CServiceRole89A01265": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756CServiceRoleDefaultPolicy88902FDF": {
+      "Type": "AWS::IAM::Policy",
+      "names": {}
+    },
+    "CustomS3AutoDeleteObjectsCustomResourceProviderHandler9D90184F": {
+      "Type": "AWS::Lambda::Function",
+      "names": {}
+    },
+    "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "Data666C94C7": {
+      "Type": "AWS::DynamoDB::Table",
+      "names": {
+        "TableName": "shortlinks-example-com-data"
+      }
+    },
+    "MonthlyBudget": {
+      "Type": "AWS::Budgets::Budget",
+      "names": {}
+    },
+    "RedirectCdnApexFED7D949": {
+      "Type": "AWS::Route53::RecordSet",
+      "names": {
+        "Name": "example.com."
+      }
+    },
+    "RedirectCdnApexIpv6BF23058B": {
+      "Type": "AWS::Route53::RecordSet",
+      "names": {
+        "Name": "example.com."
+      }
+    },
+    "RedirectCdnDistribution2D2901CD": {
+      "Type": "AWS::CloudFront::Distribution",
+      "names": {
+        "DistributionConfig.Aliases": ["example.com"]
+      }
+    },
+    "RedirectCdnDistributionOrigin1FunctionUrlOriginAccessControlC25C1C7B": {
+      "Type": "AWS::CloudFront::OriginAccessControl",
+      "names": {}
+    },
+    "RedirectCdnDistributionOrigin1InvokeFromApiForAppRedirectCdnDistributionOrigin172CE8BDCAC2DACC0": {
+      "Type": "AWS::Lambda::Permission",
+      "names": {
+        "FunctionName": "<token>"
+      }
+    },
+    "RedirectCdnDistributionOrigin1InvokeFunctionFromCloudFrontForAppRedirectCdnDistributionOrigin172CE8BDC49152978": {
+      "Type": "AWS::Lambda::Permission",
+      "names": {
+        "FunctionName": "<token>"
+      }
+    },
+    "RedirectCdnDistributionOrigin2S3OriginAccessControlB3619838": {
+      "Type": "AWS::CloudFront::OriginAccessControl",
+      "names": {}
+    },
+    "RedirectCdnReferrerHost5FCDAC44": {
+      "Type": "AWS::CloudFront::Function",
+      "names": {
+        "Name": "shortlinks-example-com-referrer-host"
+      }
+    },
+    "RedirectCdnSiteFilesAwsCliLayer111DEF47": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "RedirectCdnSiteFilesCustomResource590608CC": {
+      "Type": "Custom::CDKBucketDeployment",
+      "names": {}
+    },
+    "RedirectCdnSiteFilesLogs576DE3DC": {
+      "Type": "AWS::Logs::LogGroup",
+      "names": {}
+    },
+    "RedirectCdnSiteIndex53F2ADC2": {
+      "Type": "AWS::CloudFront::Function",
+      "names": {
+        "Name": "shortlinks-example-com-site-index"
+      }
+    },
+    "RedirectFunction4F1A8025": {
+      "Type": "AWS::Lambda::Function",
+      "names": {
+        "FunctionName": "shortlinks-example-com-redirect"
+      }
+    },
+    "RedirectFunctionFunctionUrlCFD5338B": {
+      "Type": "AWS::Lambda::Url",
+      "names": {}
+    },
+    "RedirectFunctionServiceRole3CE71EC3": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "RedirectFunctionServiceRoleDefaultPolicy7B6E5350": {
+      "Type": "AWS::IAM::Policy",
+      "names": {}
+    },
+    "RedirectLogs949E9C05": {
+      "Type": "AWS::Logs::LogGroup",
+      "names": {
+        "LogGroupName": "/aws/lambda/shortlinks-example-com-redirect"
+      }
+    },
+    "SchedulerRoleForTargetb460fa6639D19A": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "SchedulerRoleForTargetb460faDefaultPolicyA2600F4D": {
+      "Type": "AWS::IAM::Policy",
+      "names": {}
+    },
+    "SiteBucket978D4AEB": {
+      "Type": "AWS::S3::Bucket",
+      "names": {}
+    },
+    "SiteBucketAutoDeleteObjectsCustomResource6B1A5EC1": {
+      "Type": "Custom::S3AutoDeleteObjects",
+      "names": {
+        "BucketName": "<token>"
+      }
+    },
+    "SiteBucketPolicy45F6EBA1": {
+      "Type": "AWS::S3::BucketPolicy",
+      "names": {}
+    },
+    "StatsFailedAlarm55B700AB": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "names": {
+        "AlarmName": "shortlinks-example-com-stats-failed"
+      }
+    },
+    "StatsFullSchedule4DDD919A": {
+      "Type": "AWS::Scheduler::Schedule",
+      "names": {
+        "Name": "shortlinks-example-com-stats-full"
+      }
+    },
+    "StatsFunctionsPlan2FD08F22": {
+      "Type": "AWS::Lambda::Function",
+      "names": {
+        "FunctionName": "shortlinks-example-com-stats-plan"
+      }
+    },
+    "StatsFunctionsPlanLogs744C778D": {
+      "Type": "AWS::Logs::LogGroup",
+      "names": {
+        "LogGroupName": "/aws/lambda/shortlinks-example-com-stats-plan"
+      }
+    },
+    "StatsFunctionsPlanServiceRole3A99DB25": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "StatsFunctionsWriteTotals7690C830": {
+      "Type": "AWS::Lambda::Function",
+      "names": {
+        "FunctionName": "shortlinks-example-com-stats-write"
+      }
+    },
+    "StatsFunctionsWriteTotalsLogs4CD3DC30": {
+      "Type": "AWS::Logs::LogGroup",
+      "names": {
+        "LogGroupName": "/aws/lambda/shortlinks-example-com-stats-write"
+      }
+    },
+    "StatsFunctionsWriteTotalsServiceRole81D3AB96": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "StatsFunctionsWriteTotalsServiceRoleDefaultPolicyC777C6A4": {
+      "Type": "AWS::IAM::Policy",
+      "names": {}
+    },
+    "StatsShortSchedule2B425330": {
+      "Type": "AWS::Scheduler::Schedule",
+      "names": {
+        "Name": "shortlinks-example-com-stats-short"
+      }
+    },
+    "StatsStalledAlarm938F548F": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "names": {
+        "AlarmName": "shortlinks-example-com-stats-stalled"
+      }
+    },
+    "StatsStateMachine6B97093B": {
+      "Type": "AWS::StepFunctions::StateMachine",
+      "names": {
+        "StateMachineName": "shortlinks-example-com-stats"
+      }
+    },
+    "StatsStateMachineRoleC87A553A": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "StatsStateMachineRoleDefaultPolicy909CBC02": {
+      "Type": "AWS::IAM::Policy",
+      "names": {}
+    },
+    "StatsStoreResultsAutoDeleteObjectsCustomResource5389A896": {
+      "Type": "Custom::S3AutoDeleteObjects",
+      "names": {
+        "BucketName": "<token>"
+      }
+    },
+    "StatsStoreResultsB4DCB571": {
+      "Type": "AWS::S3::Bucket",
+      "names": {}
+    },
+    "StatsStoreResultsPolicy69A314D3": {
+      "Type": "AWS::S3::BucketPolicy",
+      "names": {}
+    },
+    "StatsStoreTotalsD797E484": {
+      "Type": "AWS::DynamoDB::Table",
+      "names": {
+        "TableName": "shortlinks-example-com-stats"
+      }
+    },
+    "StatsStoreWorkgroupF786B765": {
+      "Type": "AWS::Athena::WorkGroup",
+      "names": {
+        "Name": "shortlinks-example-com-stats"
+      }
+    },
+    "ThrottlesAlarmE43723A6": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "names": {
+        "AlarmName": "shortlinks-example-com-throttles"
+      }
+    }
+  },
+  "Logs": {
+    "AccessLogs8B620ECA": {
+      "Type": "AWS::Logs::LogGroup",
+      "names": {
+        "LogGroupName": "/aws/vendedlogs/shortlinks-example-com/redirect-access"
+      }
+    },
+    "AccessLogsPolicyResourcePolicyA1E3EF94": {
+      "Type": "AWS::Logs::ResourcePolicy",
+      "names": {}
+    },
+    "Delivery": {
+      "Type": "AWS::Logs::Delivery",
+      "names": {}
+    },
+    "DeliveryDestination": {
+      "Type": "AWS::Logs::DeliveryDestination",
+      "names": {
+        "Name": "shortlinks-example-com-log-dst"
+      }
+    },
+    "DeliverySource": {
+      "Type": "AWS::Logs::DeliverySource",
+      "names": {
+        "Name": "shortlinks-example-com-log-src"
+      }
+    },
+    "ToFirehose9F2F5BDF": {
+      "Type": "AWS::Logs::SubscriptionFilter",
+      "names": {
+        "LogGroupName": "<token>"
+      }
+    },
+    "ToFirehoseCloudWatchLogsCanPutRecords72470702": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "ToFirehoseCloudWatchLogsCanPutRecordsDefaultPolicy2923F97E": {
+      "Type": "AWS::IAM::Policy",
+      "names": {}
+    }
+  },
+  "Admin": {
+    "AdminRecord89D45872": {
+      "Type": "AWS::Route53::RecordSet",
+      "names": {
+        "Name": "admin.example.com."
+      }
+    },
+    "AdminRecordIpv6644EAA13": {
+      "Type": "AWS::Route53::RecordSet",
+      "names": {
+        "Name": "admin.example.com."
+      }
+    },
+    "ApiFunction6BF808ED": {
+      "Type": "AWS::Lambda::Function",
+      "names": {
+        "FunctionName": "shortlinks-example-com-admin-api"
+      }
+    },
+    "ApiFunctionFunctionUrlFF5ECAE6": {
+      "Type": "AWS::Lambda::Url",
+      "names": {}
+    },
+    "ApiLogsCD139AD4": {
+      "Type": "AWS::Logs::LogGroup",
+      "names": {
+        "LogGroupName": "/aws/lambda/shortlinks-example-com-admin-api"
+      }
+    },
+    "ApiRoleDE7A08EC": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "ApiRoleDefaultPolicyEAA3579A": {
+      "Type": "AWS::IAM::Policy",
+      "names": {}
+    },
+    "AuthAuthRecordF95740A0": {
+      "Type": "AWS::Route53::RecordSet",
+      "names": {
+        "Name": "auth.example.com."
+      }
+    },
+    "AuthGoogleD0DBBA69": {
+      "Type": "AWS::Cognito::UserPoolIdentityProvider",
+      "names": {}
+    },
+    "AuthUsersAdminWeb40D4FB7B": {
+      "Type": "AWS::Cognito::UserPoolClient",
+      "names": {
+        "ClientName": "shortlinks-example-com-admin-web"
+      }
+    },
+    "AuthUsersAuthDomainE9961BAB": {
+      "Type": "AWS::Cognito::UserPoolDomain",
+      "names": {
+        "Domain": "auth.example.com"
+      }
+    },
+    "AuthUsersE210B9B0": {
+      "Type": "AWS::Cognito::UserPool",
+      "names": {
+        "UserPoolName": "shortlinks-example-com-users"
+      }
+    },
+    "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C81C01536": {
+      "Type": "AWS::Lambda::Function",
+      "names": {}
+    },
+    "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756CServiceRole89A01265": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756CServiceRoleDefaultPolicy88902FDF": {
+      "Type": "AWS::IAM::Policy",
+      "names": {}
+    },
+    "CustomS3AutoDeleteObjectsCustomResourceProviderHandler9D90184F": {
+      "Type": "AWS::Lambda::Function",
+      "names": {}
+    },
+    "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "Distribution830FAC52": {
+      "Type": "AWS::CloudFront::Distribution",
+      "names": {
+        "DistributionConfig.Aliases": ["admin.example.com"]
+      }
+    },
+    "DistributionOrigin1S3OriginAccessControlEB606076": {
+      "Type": "AWS::CloudFront::OriginAccessControl",
+      "names": {}
+    },
+    "DistributionOrigin2FunctionUrlOriginAccessControlAC8EE0B1": {
+      "Type": "AWS::CloudFront::OriginAccessControl",
+      "names": {}
+    },
+    "DistributionOrigin2InvokeFromApiForAdminDistributionOrigin2D33E1B284CD18199": {
+      "Type": "AWS::Lambda::Permission",
+      "names": {
+        "FunctionName": "<token>"
+      }
+    },
+    "DistributionOrigin2InvokeFunctionFromCloudFrontForAdminDistributionOrigin2D33E1B28DCE2B670": {
+      "Type": "AWS::Lambda::Permission",
+      "names": {
+        "FunctionName": "<token>"
+      }
+    },
+    "PageFilesAwsCliLayerA4ACE679": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "PageFilesCustomResource77DB3861": {
+      "Type": "Custom::CDKBucketDeployment",
+      "names": {}
+    },
+    "PageFilesLogs570B40E2": {
+      "Type": "AWS::Logs::LogGroup",
+      "names": {}
+    },
+    "PagesBucket1F9960AC": {
+      "Type": "AWS::S3::Bucket",
+      "names": {}
+    },
+    "PagesBucketAutoDeleteObjectsCustomResource23B24E24": {
+      "Type": "Custom::S3AutoDeleteObjects",
+      "names": {
+        "BucketName": "<token>"
+      }
+    },
+    "PagesBucketPolicyE71365C6": {
+      "Type": "AWS::S3::BucketPolicy",
+      "names": {}
+    }
+  }
+}

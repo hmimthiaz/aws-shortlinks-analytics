@@ -169,12 +169,24 @@ importers:
       '@aws-sdk/client-athena':
         specifier: ^3.1182.0
         version: 3.1182.0
+      '@aws-sdk/client-cognito-identity-provider':
+        specifier: ^3.1182.0
+        version: 3.1183.0
       '@aws-sdk/client-dynamodb':
         specifier: ^3.1182.0
         version: 3.1182.0
+      '@aws-sdk/client-lambda':
+        specifier: ^3.1182.0
+        version: 3.1183.0
       '@aws-sdk/client-s3':
         specifier: ^3.1182.0
         version: 3.1182.0
+      '@aws-sdk/client-secrets-manager':
+        specifier: ^3.1182.0
+        version: 3.1183.0
+      '@aws-sdk/client-sesv2':
+        specifier: ^3.1182.0
+        version: 3.1183.0
       '@aws-sdk/client-sts':
         specifier: ^3.1182.0
         version: 3.1182.0
@@ -193,6 +205,9 @@ importers:
       nanoid:
         specifier: ^6.0.2
         version: 6.0.2
+      tldts:
+        specifier: ^7.6.4
+        version: 7.6.4
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -254,12 +269,28 @@ packages:
     resolution: {integrity: sha512-j1ilotJ3Wot8PBqZVjZSCHHm6iRr/Z286KM7Ge4iS/O/agBtqNHq3bOl2rYgXSlZRz+Y6v6TCkB+r8LN3FsRNQ==}
     engines: {node: '>=20.0.0'}
 
+  '@aws-sdk/client-cognito-identity-provider@3.1183.0':
+    resolution: {integrity: sha512-56BrYiL95KxqfhxIMnEh5zyJGuqA006WOdrxTigQ4CXk7iRaEgADaRA7AEHtSqJ4aTutLvAH8ltPAaW8KVyKYw==}
+    engines: {node: '>=20.0.0'}
+
   '@aws-sdk/client-dynamodb@3.1182.0':
     resolution: {integrity: sha512-N94voJnystPD6TieKL214JuOLIem0hmNeJX9I6Dg4tsj0mSXn6LezXzoXAdnraq8pMEw+VOewVShAiEfOwFCkg==}
     engines: {node: '>=20.0.0'}
 
+  '@aws-sdk/client-lambda@3.1183.0':
+    resolution: {integrity: sha512-CfVDCn3ck9QjT++NRm+u4L3ZUlqlcCTH5tBGmHlhSqkq7w0MoYKllJYSiavrVHRWHN86/N6my0UEF//4h8hEAg==}
+    engines: {node: '>=20.0.0'}
+
   '@aws-sdk/client-s3@3.1182.0':
     resolution: {integrity: sha512-Q7/gY5zuFd3/J7WVlivzVNYP9WHcbKVbsAT4rpoF8H2QAEnVfDoBMKth5i8hXQ/WkVJ9M8Obs1Zt6VaCYbaloQ==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/client-secrets-manager@3.1183.0':
+    resolution: {integrity: sha512-NXbfMQ9IKTWdzvLe2QIO5UiSn8kMy/8ItAu12IiBrrQucw4jQhS3VBGnYqahgfN0YUtFUcZ3cDBK4mXecGAIIA==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/client-sesv2@3.1183.0':
+    resolution: {integrity: sha512-ytUa5HMIlD+vr+k27ZEVx/na4f0SGvWZpiEB9bJQeSqPmC4exL5rsVtgQZUd0hPrpOIB5zgRPmOtsnVvOv+GUQ==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-sts@3.1182.0':
@@ -1261,6 +1292,13 @@ packages:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
     engines: {node: '>=12.0.0'}
 
+  tldts-core@7.6.4:
+    resolution: {integrity: sha512-QywQ9lgQyZMuc3NVlqmuxHOhlwirSdvgD/vDLvX8dZYcYgy1cdri5rY/TXDHcF4J3VBSdJLcJNIJI6zGJ7jE+w==}
+
+  tldts@7.6.4:
+    resolution: {integrity: sha512-wp+ZdvQyov404xynNcjbXoJyeGM28W/aCwMmry/rJ+Y0SsObukJYkWwuxWGbNpIjeqMaEbNUtXPNtPPfI5cTFA==}
+    hasBin: true
+
   ts-api-utils@2.5.0:
     resolution: {integrity: sha512-OJ/ibxhPlqrMM0UiNHJ/0CKQkoKF243/AEmplt3qpRgkW8VG7IfOS41h7V8TjITqdByHzrjcS/2si+y4lIh8NA==}
     engines: {node: '>=18.12'}
@@ -1429,6 +1467,17 @@ snapshots:
       '@smithy/types': 4.20.0
       tslib: 2.9.1
 
+  '@aws-sdk/client-cognito-identity-provider@3.1183.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.2
+      '@aws-sdk/credential-provider-node': 3.972.100
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.41.1
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.20.0
+      tslib: 2.9.1
+
   '@aws-sdk/client-dynamodb@3.1182.0':
     dependencies:
       '@aws-sdk/core': 3.981.2
@@ -1442,12 +1491,46 @@ snapshots:
       '@smithy/types': 4.20.0
       tslib: 2.9.1
 
+  '@aws-sdk/client-lambda@3.1183.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.2
+      '@aws-sdk/credential-provider-node': 3.972.100
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.41.1
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.20.0
+      tslib: 2.9.1
+
   '@aws-sdk/client-s3@3.1182.0':
     dependencies:
       '@aws-sdk/checksums': 3.1002.7
       '@aws-sdk/core': 3.981.2
       '@aws-sdk/credential-provider-node': 3.972.100
       '@aws-sdk/middleware-sdk-s3': 3.972.92
+      '@aws-sdk/signature-v4-multi-region': 3.996.52
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.41.1
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.20.0
+      tslib: 2.9.1
+
+  '@aws-sdk/client-secrets-manager@3.1183.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.2
+      '@aws-sdk/credential-provider-node': 3.972.100
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.41.1
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.20.0
+      tslib: 2.9.1
+
+  '@aws-sdk/client-sesv2@3.1183.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.2
+      '@aws-sdk/credential-provider-node': 3.972.100
       '@aws-sdk/signature-v4-multi-region': 3.996.52
       '@aws-sdk/types': 3.975.1
       '@smithy/core': 3.41.1
@@ -2412,6 +2495,12 @@ snapshots:
     dependencies:
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
+
+  tldts-core@7.6.4: {}
+
+  tldts@7.6.4:
+    dependencies:
+      tldts-core: 7.6.4
 
   ts-api-utils@2.5.0(typescript@6.0.3):
     dependencies:

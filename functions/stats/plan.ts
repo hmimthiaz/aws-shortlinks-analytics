@@ -26,7 +26,7 @@ function invalid(reason: string): Error {
   return new Error(`Invalid stats input: ${reason}`)
 }
 
-export function parsePlanInput(
+function parsePlanInput(
   input: unknown,
   nowMs: number,
   timeZone: string,

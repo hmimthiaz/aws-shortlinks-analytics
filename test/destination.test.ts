@@ -30,10 +30,25 @@ describe('parseDestination', () => {
     )
   })
 
-  it('rejects the short-link domain but accepts its subdomains', () => {
-    expect(() => parseDestination('https://Example.com/abc', DOMAIN)).toThrow(
-      'Destination must not point at example.com (redirect loop).',
+  it('rejects the short-link domain and every subdomain', () => {
+    for (const url of [
+      'https://Example.com/abc',
+      'https://www.example.com/',
+      'https://app.example.com/x',
+      'https://a.b.example.com/',
+      'https://example.com./',
+    ]) {
+      expect(() => parseDestination(url, DOMAIN)).toThrow(
+        'Destination must not point at example.com or its subdomains.',
+      )
+    }
+  })
+
+  it('accepts neighbours and look-alikes of the short-link domain', () => {
+    expect(parseDestination('https://badexample.com/', DOMAIN)).toBe('https://badexample.com/')
+    expect(parseDestination('https://example.com.evil.net/', DOMAIN)).toBe(
+      'https://example.com.evil.net/',
     )
-    expect(parseDestination('https://www.example.com/', DOMAIN)).toBe('https://www.example.com/')
+    expect(parseDestination('https://example.co/', DOMAIN)).toBe('https://example.co/')
   })
 })
