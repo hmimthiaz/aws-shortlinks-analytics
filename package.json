@@ -19,7 +19,7 @@
     "format": "prettier --write .",
     "test": "vitest run --coverage",
     "knip": "knip",
-    "synth": "SHORTLINKS_CONFIG=test/fixtures/deploy.json cdk synth --quiet",
+    "synth": "SHORTLINKS_CONFIG=test/fixtures/deploy.json SHORTLINKS_SITE=test/fixtures/site.json cdk synth --quiet",
     "deploy": "tsx scripts/cdk.ts deploy --all",
     "diff": "tsx scripts/cdk.ts diff",
     "bootstrap": "tsx scripts/cdk.ts bootstrap",

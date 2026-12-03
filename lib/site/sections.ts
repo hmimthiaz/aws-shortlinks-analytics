@@ -1,0 +1,16 @@
+import type { SiteValues } from '../site-bucket.js'
+import type { LinkContext } from './inline.js'
+
+export interface PageContext {
+  file: string
+  values: SiteValues
+  link: LinkContext
+  appUrl: string
+  sourceUrl: string
+  readmeUrl: string
+  indexed: boolean
+}
+
+export type Section = (ctx: PageContext) => string
+
+export const SECTIONS: Readonly<Record<string, Section>> = {}

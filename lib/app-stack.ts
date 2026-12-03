@@ -8,6 +8,7 @@ import * as sns from 'aws-cdk-lib/aws-sns'
 import * as subs from 'aws-cdk-lib/aws-sns-subscriptions'
 import type { Construct } from 'constructs'
 import { alertEmail, type DeployConfig } from '../config/schema.js'
+import type { LoadedSite } from '../config/site-load.js'
 import { AccessLogStore } from './access-log-store.js'
 import { AccessLogStream } from './access-log-stream.js'
 import { FetcherFunction } from './fetcher-function.js'
@@ -28,6 +29,7 @@ export interface AppStackProps extends cdk.StackProps {
   config: DeployConfig
   certificate: acm.ICertificate
   webAclArn: string
+  site?: LoadedSite
 }
 
 export class AppStack extends cdk.Stack {
@@ -83,6 +85,7 @@ export class AppStack extends cdk.Stack {
       siteBucket: this.site.bucket,
       certificate,
       webAclArn,
+      site: props.site,
     })
     this.accessLogs = new AccessLogStore(this, 'AccessLogs', { config })
     this.accessLogStream = new AccessLogStream(this, 'AccessLogStream', {

@@ -4,6 +4,7 @@ import { runInNewContext } from 'node:vm'
 import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
+import { NEUTRAL_SITE, type LoadedSite } from '../config/site-load.js'
 import { buildApp } from '../lib/app.js'
 import { invalidationPaths } from '../src/shared/site-pages.js'
 import { testApp } from './helpers/app.js'
@@ -250,6 +251,40 @@ describe('RedirectDistribution', () => {
     expect(Object.keys(cache)).toHaveLength(0)
     expect(Object.keys(origin)).toHaveLength(0)
     expect(Object.keys(headers)).toHaveLength(0)
+  })
+})
+
+describe('site images', () => {
+  const withImage: LoadedSite = {
+    content: {},
+    images: new Map([
+      [
+        'me.png',
+        {
+          name: 'me.png',
+          bytes: Buffer.from('png'),
+          width: 1,
+          height: 1,
+          contentType: 'image/png',
+        },
+      ],
+    ]),
+  }
+  const pngDeployment = (site: LoadedSite) => {
+    const { main: stack } = buildApp(loadConfig('test/fixtures/deploy.json'), testApp(), site)
+    const found = Template.fromStack(stack).findResources('Custom::CDKBucketDeployment') as Record<
+      string,
+      { Properties: { Prune?: boolean } }
+    >
+    return Object.entries(found).filter(([id]) => id.includes('SiteBinaryPng'))
+  }
+
+  it('keeps the same png deployment with pruning when the last image is removed', () => {
+    const before = pngDeployment(withImage)
+    const after = pngDeployment(NEUTRAL_SITE)
+    expect(before).toHaveLength(1)
+    expect(after.map(([id]) => id)).toEqual(before.map(([id]) => id))
+    for (const [, resource] of [...before, ...after]) expect(resource.Properties.Prune).toBe(true)
   })
 })
 

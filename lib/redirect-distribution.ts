@@ -11,9 +11,10 @@ import type * as s3 from 'aws-cdk-lib/aws-s3'
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment'
 import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
+import { NEUTRAL_SITE, type LoadedSite } from '../config/site-load.js'
 import { invalidationPaths } from '../src/shared/site-pages.js'
 import { siteNames } from './naming.js'
-import { renderSite, SITE_DIR, siteBinaryFiles } from './site-bucket.js'
+import { renderSite, SITE_DIR, siteBinaryFiles, siteValuesFromConfig } from './site-bucket.js'
 import { BINARY_DIRS, deployTypedFiles } from './typed-files.js'
 import {
   acknowledge,
@@ -28,6 +29,7 @@ export interface RedirectDistributionProps {
   siteBucket: s3.IBucket
   certificate: acm.ICertificate
   webAclArn: string
+  site?: LoadedSite
 }
 
 function functionCode(file: string): cloudfront.FunctionCode {
@@ -43,6 +45,11 @@ export class RedirectDistribution extends Construct {
     super(scope, id)
     const { config, functionUrl, siteBucket, certificate, webAclArn } = props
     const names = siteNames(config.domain)
+    const values = siteValuesFromConfig(
+      config,
+      props.site ?? NEUTRAL_SITE,
+      new Date().getFullYear(),
+    )
 
     const referrerFunction = new cloudfront.Function(this, 'ReferrerHost', {
       functionName: names.referrerFunction,
@@ -125,16 +132,9 @@ export class RedirectDistribution extends Construct {
     const siteFiles = new s3deploy.BucketDeployment(this, 'SiteFiles', {
       destinationBucket: siteBucket,
       destinationKeyPrefix: 'site/',
-      sources: [
-        ...renderSite(SITE_DIR, {
-          domain: config.domain,
-          contactEmail: config.contactEmail,
-          operatorName: config.operatorName,
-          googleAnalyticsId: config.googleAnalyticsId,
-          mailDomain: `${config.mailSubdomain}.${config.domain}`,
-          limits: config.limits,
-        }),
-      ].map(([key, body]) => s3deploy.Source.data(key, body)),
+      sources: [...renderSite(SITE_DIR, values)].map(([key, body]) =>
+        s3deploy.Source.data(key, body),
+      ),
       exclude: BINARY_DIRS.map((d) => `${d}*`),
       cacheControl: [s3deploy.CacheControl.fromString('public, max-age=300')],
       distribution: this.distribution,
@@ -146,7 +146,7 @@ export class RedirectDistribution extends Construct {
     const binary = deployTypedFiles(this, 'SiteBinary', {
       bucket: siteBucket,
       prefix: 'site/',
-      files: siteBinaryFiles(SITE_DIR),
+      files: siteBinaryFiles(SITE_DIR, values),
       dirs: BINARY_DIRS,
       cacheControl: 'public, max-age=604800',
       logGroup,

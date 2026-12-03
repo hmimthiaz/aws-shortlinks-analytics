@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { NEUTRAL_SITE } from '../config/site-load.js'
 import { SITE_DIR, renderSite } from '../lib/site-bucket.js'
 
 const limits = {
@@ -11,6 +12,9 @@ const limits = {
   strangerCleanupDays: 7,
   deletedLinkRecoveryDays: 7,
   deletedAccountRecoveryDays: 1,
+  editCooldownHours: 24,
+  recheckIntervalDays: 7,
+  contactMessageDays: 90,
 }
 
 const css = renderSite(SITE_DIR, {
@@ -19,6 +23,12 @@ const css = renderSite(SITE_DIR, {
   operatorName: 'Example Operator',
   mailDomain: 'mail.example.com',
   limits,
+  appHost: 'app.example.com',
+  invitesEnabled: false,
+  emailsEnabled: false,
+  passUtmTags: true,
+  site: NEUTRAL_SITE,
+  year: 2026,
 }).get('assets/site.css')
 
 function channel(value: number): number {

@@ -5,13 +5,27 @@ import * as cdk from 'aws-cdk-lib'
 import * as s3 from 'aws-cdk-lib/aws-s3'
 import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
+import type { LoadedSite } from '../config/site-load.js'
 import { days } from '../src/mail/templates.js'
 import { canonicalPath } from '../src/shared/site-pages.js'
+import { siteHosts } from './naming.js'
 import { acknowledge } from './nag.js'
+import { escapeHtml } from './site/html.js'
+import { fillIcons } from './site/icons.js'
+import { decorateExternalLinks } from './site/inline.js'
+import { SECTIONS, type PageContext } from './site/sections.js'
 import { BINARY_DIRS } from './typed-files.js'
 import { compileTailwindCss } from './tailwind.js'
 
 export const SITE_DIR = fileURLToPath(new URL('../site', import.meta.url))
+
+const packageJson = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+) as { repository: { url: string } }
+
+export const DEFAULT_SOURCE_URL = packageJson.repository.url
+  .replace(/^git\+/, '')
+  .replace(/\.git$/, '')
 
 const TEXT_EXTENSIONS: ReadonlySet<string> = new Set(['.html', '.css', '.svg', '.txt', '.js'])
 
@@ -28,6 +42,9 @@ type SiteLimits = Pick<
   | 'strangerCleanupDays'
   | 'deletedLinkRecoveryDays'
   | 'deletedAccountRecoveryDays'
+  | 'editCooldownHours'
+  | 'recheckIntervalDays'
+  | 'contactMessageDays'
 >
 
 export interface SiteValues {
@@ -37,15 +54,37 @@ export interface SiteValues {
   googleAnalyticsId?: string
   mailDomain: string
   limits: SiteLimits
+  appHost: string
+  invitesEnabled: boolean
+  emailsEnabled: boolean
+  passUtmTags: boolean
+  contactForm?: { siteKey: string }
+  site: LoadedSite
+  year: number
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;')
+export function siteValuesFromConfig(
+  config: DeployConfig,
+  site: LoadedSite,
+  year: number,
+): SiteValues {
+  return {
+    domain: config.domain,
+    contactEmail: config.contactEmail,
+    operatorName: config.operatorName,
+    googleAnalyticsId: config.googleAnalyticsId,
+    mailDomain: `${config.mailSubdomain}.${config.domain}`,
+    limits: config.limits,
+    appHost: siteHosts(config.domain, config.subdomains).app,
+    invitesEnabled: config.invitesEnabled,
+    emailsEnabled: config.emailsEnabled,
+    passUtmTags: config.passUtmTags,
+    ...(config.recaptcha?.publishForm
+      ? { contactForm: { siteKey: config.recaptcha.siteKey } }
+      : {}),
+    site,
+    year,
+  }
 }
 
 function siteKey(dir: string, path: string): string {
@@ -74,7 +113,35 @@ function readSiteFiles(dir: string): Map<string, string> {
   return files
 }
 
-export function siteBinaryFiles(dir: string): Map<string, Buffer> {
+function domainLabel(domain: string): string {
+  const dot = domain.lastIndexOf('.')
+  return dot === -1 ? domain : domain.slice(0, dot)
+}
+
+function webManifest(domain: string): string {
+  const icon = (file: string, size: number) => ({
+    src: `/site/assets/brand/${file}`,
+    sizes: `${size}x${size}`,
+    type: 'image/png',
+  })
+  return JSON.stringify({
+    id: '/',
+    name: domain,
+    short_name: domainLabel(domain),
+    start_url: '/',
+    scope: '/',
+    display: 'browser',
+    theme_color: '#0a0a0a',
+    background_color: '#ffffff',
+    icons: [
+      icon('icon-192.png', 192),
+      icon('icon-512.png', 512),
+      { ...icon('icon-maskable-512.png', 512), purpose: 'maskable' },
+    ],
+  })
+}
+
+export function siteBinaryFiles(dir: string, values: SiteValues): Map<string, Buffer> {
   const files = new Map<string, Buffer>()
   for (const binaryDir of BINARY_DIRS) {
     const root = join(dir, binaryDir)
@@ -85,15 +152,40 @@ export function siteBinaryFiles(dir: string): Map<string, Buffer> {
       files.set(siteKey(dir, path), readFileSync(path))
     }
   }
+  for (const image of values.site.images.values()) {
+    files.set(`assets/custom/${image.name}`, image.bytes)
+  }
+  files.set('assets/brand/site.webmanifest', Buffer.from(webManifest(values.domain)))
   return files
+}
+
+function fillSections(html: string, ctx: PageContext): string {
+  return html.replace(/\{\{SECTION:([^}]+)\}\}/g, (_match, name: string) => {
+    const section = Object.hasOwn(SECTIONS, name) ? SECTIONS[name] : undefined
+    if (!section) throw new Error(`Unknown section ${name} in ${ctx.file}`)
+    return section(ctx)
+  })
+}
+
+function assertFilled(html: string, file: string): string {
+  const leftover = /\{\{[^}]*\}\}|\{\{/.exec(html)
+  if (leftover) throw new Error(`Unfilled placeholder ${leftover[0]} in ${file}`)
+  return html
+}
+
+function isPage(key: string): boolean {
+  return key.endsWith('.html') && !key.includes('/')
 }
 
 export function renderSite(dir: string, values: SiteValues): Map<string, string> {
   const files = readSiteFiles(dir)
   const { domain, googleAnalyticsId: gaId, limits } = values
-  const dot = domain.lastIndexOf('.')
-  const label = dot === -1 ? domain : domain.slice(0, dot)
-  const tld = dot === -1 ? '' : domain.slice(dot)
+  const label = domainLabel(domain)
+  const tld = domain.slice(label.length)
+  const link = { domain, appHost: values.appHost }
+  const appUrl = `https://${values.appHost}/`
+  const sourceUrl = values.site.content.sourceUrl ?? DEFAULT_SOURCE_URL
+  const readmeUrl = `${sourceUrl}/blob/main/README.md`
   const fill = (text: string): string =>
     text
       .replaceAll('{{SITE_NAME}}', escapeHtml(domain))
@@ -115,6 +207,11 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
         '{{DELETED_ACCOUNT_RECOVERY_DAYS}}',
         escapeHtml(days(limits.deletedAccountRecoveryDays)),
       )
+      .replaceAll('{{APP_URL}}', escapeHtml(appUrl))
+      .replaceAll('{{SOURCE_URL}}', escapeHtml(sourceUrl))
+      .replaceAll('{{README_URL}}', escapeHtml(readmeUrl))
+      .replaceAll('{{CONTACT_MESSAGE_DAYS}}', escapeHtml(days(limits.contactMessageDays)))
+      .replaceAll('{{YEAR}}', escapeHtml(String(values.year)))
 
   let analytics = ''
   let cookieSettings = ''
@@ -131,18 +228,29 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
   const rendered = new Map<string, string>()
   for (const [key, body] of files) {
     if (key.startsWith(`${PARTIALS_DIR}/`) || key === SITE_CSS_SOURCE) continue
+    if (!isPage(key)) {
+      rendered.set(key, fill(body))
+      continue
+    }
     const canonical = canonicalPath(key)
-    rendered.set(
-      key,
-      fill(body)
-        .replaceAll(
-          '{{CANONICAL_URL}}',
-          canonical === undefined ? '' : escapeHtml(`https://${domain}${canonical}`),
-        )
-        .replaceAll('{{ANALYTICS}}', analytics)
-        .replaceAll('{{COOKIE_SETTINGS}}', cookieSettings)
-        .replaceAll('{{ANALYTICS_POLICY}}', analyticsPolicy),
-    )
+    const ctx: PageContext = {
+      file: key,
+      values,
+      link,
+      appUrl,
+      sourceUrl,
+      readmeUrl,
+      indexed: canonical !== undefined,
+    }
+    const filled = fill(fillSections(body, ctx))
+      .replaceAll(
+        '{{CANONICAL_URL}}',
+        canonical === undefined ? '' : escapeHtml(`https://${domain}${canonical}`),
+      )
+      .replaceAll('{{ANALYTICS}}', analytics)
+      .replaceAll('{{COOKIE_SETTINGS}}', cookieSettings)
+      .replaceAll('{{ANALYTICS_POLICY}}', analyticsPolicy)
+    rendered.set(key, assertFilled(decorateExternalLinks(fillIcons(filled), link), key))
   }
   const cssSource = join(dir, SITE_CSS_SOURCE)
   if (existsSync(cssSource)) rendered.set('assets/site.css', compileTailwindCss(cssSource))

@@ -1,14 +1,18 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as cdk from 'aws-cdk-lib'
 import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
+import { loadConfig } from '../config/load.js'
+import { NEUTRAL_SITE, type LoadedSite } from '../config/site-load.js'
 import {
+  DEFAULT_SOURCE_URL,
   SITE_DIR,
   SiteBucket,
   renderSite,
   siteBinaryFiles,
+  siteValuesFromConfig,
   type SiteValues,
 } from '../lib/site-bucket.js'
 import { testApp } from './helpers/app.js'
@@ -26,9 +30,41 @@ const values = (domain: string, more: Partial<SiteValues> = {}): SiteValues => (
     strangerCleanupDays: 7,
     deletedLinkRecoveryDays: 7,
     deletedAccountRecoveryDays: 1,
+    editCooldownHours: 24,
+    recheckIntervalDays: 7,
+    contactMessageDays: 90,
   },
+  appHost: 'app.example.com',
+  invitesEnabled: false,
+  emailsEnabled: false,
+  passUtmTags: true,
+  site: NEUTRAL_SITE,
+  year: 2026,
   ...more,
 })
+
+const repositoryUrl = (
+  JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+    repository: { url: string }
+  }
+).repository.url
+const expectedSourceUrl = repositoryUrl.replace(/^git\+/, '').replace(/\.git$/, '')
+
+const imageSite: LoadedSite = {
+  content: {},
+  images: new Map([
+    [
+      'me.png',
+      { name: 'me.png', bytes: Buffer.from('png'), width: 1, height: 1, contentType: 'image/png' },
+    ],
+  ]),
+}
+
+function pageDir(body: string): string {
+  const dir = mkdtempSync(join(tmpdir(), 'site-'))
+  writeFileSync(join(dir, 'page.html'), body)
+  return dir
+}
 
 describe('renderSite', () => {
   const site = renderSite(SITE_DIR, values('example.com'))
@@ -202,8 +238,8 @@ describe('renderSite', () => {
     mkdirSync(join(dir, 'assets/brand'), { recursive: true })
     writeFileSync(join(dir, 'assets/brand/a.png'), 'png')
     expect(renderSite(dir, values('example.com')).has('assets/brand/a.png')).toBe(false)
-    const binary = siteBinaryFiles(dir)
-    expect([...binary.keys()]).toEqual(['assets/brand/a.png'])
+    const binary = siteBinaryFiles(dir, values('example.com'))
+    expect([...binary.keys()]).toEqual(['assets/brand/a.png', 'assets/brand/site.webmanifest'])
     expect(Buffer.isBuffer(binary.get('assets/brand/a.png'))).toBe(true)
   })
 
@@ -258,6 +294,106 @@ describe('renderSite', () => {
       expect(() =>
         renderSite(bare, values('example.com', { googleAnalyticsId: 'G-TEST1234' })),
       ).toThrow('Missing partial')
+    })
+  })
+})
+
+describe('render pipeline', () => {
+  it('throws on an unknown section', () => {
+    expect(() => renderSite(pageDir('{{SECTION:nope}}'), values('example.com'))).toThrow(
+      'Unknown section nope',
+    )
+  })
+
+  it('throws on a leftover placeholder', () => {
+    expect(() => renderSite(pageDir('<p>{{NOPE}}</p>'), values('example.com'))).toThrow(
+      'Unfilled placeholder {{NOPE}}',
+    )
+  })
+
+  it('opens external links in a new tab and fills icons', () => {
+    const page =
+      renderSite(
+        pageDir('<a href="https://github.com/x">GitHub</a> {{ICON:check}}'),
+        values('example.com'),
+      ).get('page.html') ?? ''
+    expect(page).toContain('target="_blank"')
+    expect(page).toContain('<svg')
+    expect(page).not.toContain('{{')
+  })
+
+  it('defaults the source URL to the upstream repository and takes the content file value', () => {
+    expect(DEFAULT_SOURCE_URL).toBe(expectedSourceUrl)
+    const dir = pageDir('{{SOURCE_URL}}|{{README_URL}}|{{APP_URL}}|{{YEAR}}')
+    expect(renderSite(dir, values('example.com')).get('page.html')).toBe(
+      `${expectedSourceUrl}|${expectedSourceUrl}/blob/main/README.md|https://app.example.com/|2026`,
+    )
+    const site: LoadedSite = { ...NEUTRAL_SITE, content: { sourceUrl: 'https://example.org/src' } }
+    expect(renderSite(dir, values('example.com', { site })).get('page.html')).toContain(
+      'https://example.org/src|https://example.org/src/blob/main/README.md',
+    )
+  })
+
+  it('renders the contact message days', () => {
+    const out = renderSite(pageDir('{{CONTACT_MESSAGE_DAYS}}'), values('example.com'))
+    expect(out.get('page.html')).toBe('90 days')
+  })
+})
+
+describe('siteBinaryFiles', () => {
+  const files = siteBinaryFiles(SITE_DIR, values('example.com', { site: imageSite }))
+
+  it('adds content file images under assets/custom', () => {
+    expect(files.get('assets/custom/me.png')?.toString()).toBe('png')
+  })
+
+  it('adds a web manifest with the three icons', () => {
+    const manifest = JSON.parse(files.get('assets/brand/site.webmanifest')?.toString() ?? '') as {
+      name: string
+      short_name: string
+      display: string
+      icons: { src: string; sizes: string; purpose?: string }[]
+    }
+    expect(manifest.name).toBe('example.com')
+    expect(manifest.short_name).toBe('example')
+    expect(manifest.display).toBe('browser')
+    expect(manifest.icons).toHaveLength(3)
+    expect(manifest.icons.map((i) => i.src)).toEqual([
+      '/site/assets/brand/icon-192.png',
+      '/site/assets/brand/icon-512.png',
+      '/site/assets/brand/icon-maskable-512.png',
+    ])
+    expect(manifest.icons[2]?.purpose).toBe('maskable')
+  })
+})
+
+describe('siteValuesFromConfig', () => {
+  const config = loadConfig('test/fixtures/deploy.json')
+  const recaptcha = {
+    projectId: 'example-project',
+    siteKey: 'abcdefghijklmnopqrstuvwxyz',
+    minScore: 0.5,
+    wafRule: true,
+  }
+
+  it('derives hosts and the mail domain from config', () => {
+    const v = siteValuesFromConfig(config, NEUTRAL_SITE, 2026)
+    expect(v.appHost).toBe(`app.${config.domain}`)
+    expect(v.mailDomain).toBe(`${config.mailSubdomain}.${config.domain}`)
+    expect(v.year).toBe(2026)
+  })
+
+  it('omits the contact form without recaptcha or when the form is not published', () => {
+    const bare = { ...config, recaptcha: undefined }
+    expect(siteValuesFromConfig(bare, NEUTRAL_SITE, 2026).contactForm).toBeUndefined()
+    const staged = { ...config, recaptcha: { ...recaptcha, publishForm: false } }
+    expect(siteValuesFromConfig(staged, NEUTRAL_SITE, 2026).contactForm).toBeUndefined()
+  })
+
+  it('sets the contact form site key when the form is published', () => {
+    const live = { ...config, recaptcha: { ...recaptcha, publishForm: true } }
+    expect(siteValuesFromConfig(live, NEUTRAL_SITE, 2026).contactForm).toEqual({
+      siteKey: recaptcha.siteKey,
     })
   })
 })
