@@ -153,9 +153,9 @@ async function purgeLink(
     new UpdateCommand({
       TableName: deps.table,
       Key: linkKey(code),
-      UpdateExpression: `SET #s = :removed, updatedAt = :nowIso, search = :search REMOVE ${TOMBSTONE_REMOVE}`,
+      UpdateExpression: `SET #s = :removed, updatedAt = :nowIso, #search = :search REMOVE ${TOMBSTONE_REMOVE}`,
       ConditionExpression: 'attribute_exists(purging)',
-      ExpressionAttributeNames: { '#s': 'status' },
+      ExpressionAttributeNames: { '#s': 'status', '#search': 'search' },
       ExpressionAttributeValues: {
         ':removed': 'removed',
         ':nowIso': new Date(now).toISOString(),

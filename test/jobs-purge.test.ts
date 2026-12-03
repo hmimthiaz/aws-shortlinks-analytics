@@ -25,7 +25,7 @@ const TABLE = 'shortlinks-example-com-data'
 const STATS = 'shortlinks-example-com-stats'
 const RECOVERY_DAYS = 7
 const TOMBSTONE =
-  'SET #s = :removed, updatedAt = :nowIso, search = :search REMOVE destination, ownerId, ownerDisabled, ' +
+  'SET #s = :removed, updatedAt = :nowIso, #search = :search REMOVE destination, ownerId, ownerDisabled, ' +
   'adminDisabled, safetyDisabled, deletedAt, redirectChain, lastCheckedAt, lastClickedOn, ' +
   'destinationEditedAt, disabledReason, gsi1pk, gsi1sk, clicks'
 

@@ -153,11 +153,14 @@ function destinationFields(
   code: string,
   patch: LinkPatch,
   values: Record<string, unknown>,
+  names: Record<string, string>,
 ): string {
   if (patch.destination === undefined) return ''
+  // search is a DynamoDB reserved word, so it goes through a name placeholder.
+  names['#search'] = 'search'
   values[':destination'] = patch.destination
   values[':search'] = searchText(code, patch.destination)
-  let expression = ', destination = :destination, destinationEditedAt = :now, search = :search'
+  let expression = ', destination = :destination, destinationEditedAt = :now, #search = :search'
   if (patch.redirectChain !== undefined) {
     expression += ', redirectChain = :chain'
     values[':chain'] = patch.redirectChain
@@ -250,7 +253,8 @@ export function dynamoLinkStore(
       ':removed': 'removed',
       ':status': deriveStatus(next),
     }
-    let expression = 'SET updatedAt = :now' + destinationFields(code, patch, values)
+    const names: Record<string, string> = { '#s': 'status' }
+    let expression = 'SET updatedAt = :now' + destinationFields(code, patch, values, names)
     expression += ', #s = :status'
     for (const name of TOGGLE_FLAGS) {
       if (next[name] !== undefined && !stored(name)) {
@@ -281,7 +285,7 @@ export function dynamoLinkStore(
         Key: linkKey(code),
         UpdateExpression: expression,
         ConditionExpression: condition,
-        ExpressionAttributeNames: { '#s': 'status' },
+        ExpressionAttributeNames: names,
         ExpressionAttributeValues: values,
         ReturnValues: 'ALL_NEW',
       },
@@ -381,7 +385,8 @@ export function dynamoLinkStore(
         return setFlag(code, { ...patch, disabled: patch.disabled }, owners, now, guard)
       }
       const values: Record<string, unknown> = { ':now': now, ':removed': 'removed' }
-      const expression = 'SET updatedAt = :now' + destinationFields(code, patch, values)
+      const names: Record<string, string> = { '#s': 'status' }
+      const expression = 'SET updatedAt = :now' + destinationFields(code, patch, values, names)
       let condition = 'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(deletedAt)'
       if (guard) condition += ownerClause(guard.owner, values) + LOCK_CLAUSE
       condition += cooldownClause(patch, guard, values)
@@ -391,7 +396,7 @@ export function dynamoLinkStore(
           Key: linkKey(code),
           UpdateExpression: expression,
           ConditionExpression: condition,
-          ExpressionAttributeNames: { '#s': 'status' },
+          ExpressionAttributeNames: names,
           ExpressionAttributeValues: values,
           ReturnValues: 'ALL_NEW',
         },

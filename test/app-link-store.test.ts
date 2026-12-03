@@ -302,10 +302,10 @@ describe('update', () => {
       TableName: 'links',
       Key: linkKey('abc'),
       UpdateExpression:
-        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, search = :search, ' +
+        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, #search = :search, ' +
         'redirectChain = :chain, lastCheckedAt = :checked',
       ConditionExpression: PLAIN,
-      ExpressionAttributeNames: { '#s': 'status' },
+      ExpressionAttributeNames: { '#s': 'status', '#search': 'search' },
       ReturnValues: 'ALL_NEW',
       ExpressionAttributeValues: {
         ':now': NOW,
@@ -330,9 +330,9 @@ describe('update', () => {
       Key: linkKey('abc'),
       UpdateExpression:
         'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, ' +
-        'search = :search',
+        '#search = :search',
       ConditionExpression: PLAIN,
-      ExpressionAttributeNames: { '#s': 'status' },
+      ExpressionAttributeNames: { '#s': 'status', '#search': 'search' },
       ExpressionAttributeValues: {
         ':now': NOW,
         ':removed': 'removed',
@@ -513,7 +513,7 @@ describe('update', () => {
     })
     expect(input()).toMatchObject({
       UpdateExpression:
-        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, search = :search, ' +
+        'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, #search = :search, ' +
         '#s = :status, ownerDisabled = :true REMOVE disabledReason',
       ConditionExpression:
         `${ALL_ABSENT} AND ownerId = :owner AND (attribute_not_exists(destinationEditedAt) OR ` +
