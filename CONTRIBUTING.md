@@ -1,0 +1,50 @@
+# Contributing
+
+Thanks for helping. This project is a deployable, invite-only URL shortener for AWS; read the
+[README](README.md) for what it does and how a deployment works.
+
+## Reporting bugs and asking for features
+
+- **Bugs and feature requests:** open a [GitHub issue](https://github.com/hmimthiaz/aws-shortlinks-analytics/issues).
+  For a bug, include what you did, what you expected and what happened, plus the version (commit or
+  release) you run.
+- **Security problems:** never in a public issue. Follow [SECURITY.md](SECURITY.md).
+
+Issues and pull requests are in English.
+
+## Proposing a change
+
+1. For anything bigger than a small fix, open an issue first so the approach can be agreed.
+2. Fork the repository and create a branch from `main`.
+3. Make the change, with tests and docs (see below).
+4. Run `pnpm install` and then `pnpm run gate`. It must pass.
+5. Open a pull request against `main` that says what changed and why, and links the issue.
+
+`main` is protected: a pull request can merge only when the required checks pass (`gate` for
+typecheck, lint, tests and CDK synth; Gitleaks; CodeQL) and it is up to date with `main`. Pull
+requests are merged with a merge commit, never squashed or rebased, so history stays intact.
+
+## What a change needs
+
+- **Tests.** New behaviour and every bug fix come with automated tests in `test/` (Vitest). A bug
+  fix adds a test that fails without the fix. `pnpm test` runs the suite.
+- **Code standards.** TypeScript in strict mode, ESLint with type-checked rules and Prettier
+  formatting, all enforced by `pnpm run gate`. Fix warnings; do not disable rules to silence them.
+- **No deployment-specific values in code.** Domain, region, emails and limits come from config
+  (`config/schema.ts`, example in `config/deploy.example.json`). No secrets, account IDs, email
+  addresses or personal data in the repository, tests included: use `example.com`, `.test` and
+  obviously synthetic IDs.
+- **Privacy.** Never log or store visitor IP addresses, member email addresses or Google account
+  IDs. If a change alters what is stored or for how long, update `site/privacy.html` in the same
+  pull request.
+- **Docs.** Update the README when behaviour, configuration or deployment steps change.
+- **Deployed identity.** Renames must not change deployed resources; `test/stack-identity.test.ts`
+  guards this. See [AGENTS.md](AGENTS.md) for the full list of project rules.
+
+Pull requests never deploy anything: CI has no AWS access. Deployers run `pnpm run diff` and
+`pnpm run deploy` in their own accounts.
+
+## License
+
+By contributing, you agree that your contribution is licensed under the project's
+[MIT License](LICENSE).
