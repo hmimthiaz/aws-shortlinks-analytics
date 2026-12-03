@@ -37,3 +37,21 @@ export function renderHero(ctx: PageContext): string {
         <p class="mt-4 text-sm text-base-content/60">${subline}</p>
       </div>`
 }
+
+export function renderClosing(ctx: PageContext): string {
+  const { invitesEnabled, site } = ctx.values
+  const headline = formatInline(
+    site.content.home?.closingHeadline ?? 'Got an invite? Sign in to start.',
+    ctx.link,
+  )
+  const subline = invitesEnabled
+    ? 'No invite yet? Sign in and ask to join; the admin reviews every request.'
+    : 'Joining is currently closed. Members can still sign in.'
+  return `<div class="mx-auto max-w-6xl px-4 pt-24 text-center">
+        <h2 class="text-4xl font-bold tracking-tight text-balance">${headline}</h2>
+        <p class="mt-3 text-base-content/70">${subline}</p>
+        <div class="mt-7 flex justify-center">
+          <a href="{{APP_URL}}" class="btn btn-primary btn-lg">${GOOGLE_G}Sign in with Google</a>
+        </div>
+      </div>`
+}

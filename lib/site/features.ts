@@ -3,7 +3,7 @@ import type { PageContext } from './sections.js'
 const ROW_ONE_ART = 'bento-art md:h-56'
 const ROW_TWO_ART = 'bento-art md:h-60 flex flex-col justify-center'
 
-function recheckCadence(days: number): string {
+export function recheckCadence(days: number): string {
   if (days === 7) return 'weekly'
   if (days === 1) return 'every day'
   return `every ${days} days`

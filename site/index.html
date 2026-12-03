@@ -359,7 +359,48 @@
           </div>
         </div>
       </section>
-      {{SECTION:features}}
+      {{SECTION:features}} {{SECTION:how-to-join}}
+      <section class="mx-auto max-w-6xl px-4 py-20">
+        <div class="relative overflow-hidden rounded-3xl bg-neutral text-neutral-content">
+          <div
+            class="sunset absolute -right-24 -top-24 size-96 rounded-full opacity-30 blur-3xl"
+            aria-hidden="true"
+          ></div>
+          <div class="relative grid items-center gap-10 p-6 sm:p-10 md:grid-cols-2 md:p-14">
+            <div>
+              <span
+                class="badge badge-outline gap-1 border-neutral-content/30 text-neutral-content/80"
+                >{{ICON:scale|size-3}}MIT</span
+              >
+              <h2 class="mt-4 text-3xl font-bold tracking-tight">Run your own on AWS.</h2>
+              <p class="mt-4 text-neutral-content/75">
+                {{SITE_NAME}} is one deployment of an open-source project. Deploy it to your own AWS
+                account and domain with AWS CDK; the README walks you through it. Serverless on
+                CloudFront and Lambda, click logs you can query with Athena, a firewall, alarms and
+                a monthly budget alert built in.
+              </p>
+              <div class="mt-6 flex flex-wrap gap-3">
+                <a
+                  href="{{SOURCE_URL}}"
+                  class="btn border-0 bg-white text-black hover:bg-neutral-200"
+                  >View on GitHub</a
+                >
+                <a href="{{README_URL}}" class="btn btn-ghost text-neutral-content"
+                  >Read the setup guide {{ICON:arrow-right|size-4}}</a
+                >
+              </div>
+            </div>
+            <div
+              class="mockup-code term min-w-0 border border-white/10 bg-white/5 text-xs text-neutral-content shadow-xl backdrop-blur sm:text-sm"
+            >
+              <pre data-prefix="$"><code>git clone {{SOURCE_URL}}</code></pre>
+              <pre data-prefix="$"><code>pnpm install</code></pre>
+              <pre data-prefix="$"><code>pnpm run deploy</code></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+      {{SECTION:faq}} {{SECTION:home-closing}}
     </main>
     {{SECTION:footer}}
   </body>

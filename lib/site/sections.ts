@@ -1,8 +1,10 @@
 import type { SiteValues } from '../site-bucket.js'
 import { renderFooter, renderHeader } from './chrome.js'
+import { renderFaq } from './faq.js'
 import { renderFeatures } from './features.js'
 import { renderHead } from './head.js'
-import { renderHero } from './home.js'
+import { renderClosing, renderHero } from './home.js'
+import { renderJoin } from './join.js'
 import type { LinkContext } from './inline.js'
 
 export interface PageContext {
@@ -23,4 +25,7 @@ export const SECTIONS: Readonly<Record<string, Section>> = {
   footer: renderFooter,
   'home-hero': renderHero,
   features: renderFeatures,
+  'how-to-join': renderJoin,
+  faq: renderFaq,
+  'home-closing': renderClosing,
 }

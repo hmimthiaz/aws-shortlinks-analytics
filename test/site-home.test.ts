@@ -107,3 +107,34 @@ describe('home product picture', () => {
     expect(html).toContain('Best day')
   })
 })
+
+describe('home closing call to action', () => {
+  it('uses the default headline and sub-line', () => {
+    const html = home()
+    expect(html).toContain('Got an invite? Sign in to start.')
+    expect(html).toContain(
+      'No invite yet? Sign in and ask to join; the admin reviews every request.',
+    )
+  })
+
+  it('takes the headline override', () => {
+    const html = home({}, { home: { closingHeadline: 'Come on in' } })
+    expect(html).toContain('Come on in')
+    expect(html).not.toContain('Got an invite? Sign in to start.')
+  })
+
+  it('shows the closed line and no invite request when invites are off', () => {
+    const html = home({ invitesEnabled: false })
+    expect(html).not.toContain('No invite yet?')
+    expect(html).not.toContain('Request an invite')
+  })
+
+  it('has exactly one h1 and links the band to the source and the README', () => {
+    const html = home()
+    expect(html.match(/<h1\b/g)).toHaveLength(1)
+    expect(html).toContain('Run your own on AWS.')
+    expect(html).toContain('git clone ')
+    expect(html).toMatch(/<a\s+href="https:[^"]+"\s+class="btn border-0[^>]*>\s*View on GitHub/)
+    expect(html).toMatch(/<a\s+href="[^"]+\/README\.md"[^>]*>\s*Read the setup guide/)
+  })
+})
