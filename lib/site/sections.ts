@@ -6,6 +6,12 @@ import { renderFeatures } from './features.js'
 import { renderHead } from './head.js'
 import { renderClosing, renderHero } from './home.js'
 import { renderJoin } from './join.js'
+import {
+  renderContactRef,
+  renderOperatorName,
+  renderTermsExtra,
+  renderTermsIndependenceExtra,
+} from './legal.js'
 import type { LinkContext } from './inline.js'
 
 export interface PageContext {
@@ -32,4 +38,8 @@ export const SECTIONS: Readonly<Record<string, Section>> = {
   'about-story': renderAboutStory,
   'about-principles': renderAboutPrinciples,
   'about-built': renderAboutBuilt,
+  'contact-ref': renderContactRef,
+  'operator-name': renderOperatorName,
+  'terms-independence-extra': renderTermsIndependenceExtra,
+  'terms-extra': renderTermsExtra,
 }

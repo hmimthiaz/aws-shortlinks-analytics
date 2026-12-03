@@ -209,7 +209,6 @@ describe('renderSite', () => {
     const terms = flat(site.get('terms.html'))
     expect(terms).toContain('phishing')
     expect(terms).toContain('as is')
-    expect(terms).toContain('href="mailto:c@example.com"')
   })
 
   it('substitutes the site name and rewrites links', () => {

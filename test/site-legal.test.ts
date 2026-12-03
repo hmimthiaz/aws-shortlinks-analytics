@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest'
+import { loadSiteContent, NEUTRAL_SITE, type LoadedSite } from '../config/site-load.js'
+import { renderSite, SITE_DIR, type SiteValues } from '../lib/site-bucket.js'
+
+const values = (site: LoadedSite, more: Partial<SiteValues> = {}): SiteValues => ({
+  domain: 'example.com',
+  contactEmail: 'c@example.com',
+  operatorName: 'Example Operator',
+  mailDomain: 'mail.example.com',
+  limits: {
+    inviteExpiryDays: 3,
+    inviteMemoryDays: 90,
+    pendingRequestDays: 14,
+    rejectionCooldownDays: 30,
+    strangerCleanupDays: 7,
+    deletedLinkRecoveryDays: 7,
+    deletedAccountRecoveryDays: 1,
+    editCooldownHours: 24,
+    recheckIntervalDays: 7,
+    contactMessageDays: 90,
+  },
+  appHost: 'app.example.com',
+  invitesEnabled: true,
+  emailsEnabled: false,
+  passUtmTags: true,
+  site,
+  year: 2026,
+  ...more,
+})
+
+const terms = (site: LoadedSite, more: Partial<SiteValues> = {}): string =>
+  (renderSite(SITE_DIR, values(site, more)).get('terms.html') ?? '').replace(/\s+/g, ' ')
+
+const fixture = loadSiteContent('test/fixtures/site.json')
+const withExtras: LoadedSite = {
+  ...fixture,
+  content: {
+    ...fixture.content,
+    legal: {
+      terms: {
+        independenceExtra: 'This service is run independently.',
+        extraBlocks: [{ type: 'paragraph', text: 'Extra terms paragraph.' }],
+      },
+    },
+  },
+}
+
+describe('terms page', () => {
+  const html = terms(NEUTRAL_SITE)
+
+  it('keeps the existing facts and has one h1', () => {
+    expect(html).toContain('phishing')
+    expect(html).toContain('as is')
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1)
+    expect(html).toContain('>Terms of use</h1>')
+    expect(html).not.toContain('{{')
+  })
+
+  it('has the Independence text with the site name filled in', () => {
+    expect(html).toContain(
+      'example.com is an independent service run by Example Operator. It is not affiliated with, endorsed by or sponsored by any government, government entity, company or brand.',
+    )
+    expect(html).toContain(
+      'does not mean its owner is connected to example.com, or example.com to them. Names and trademarks of others belong to their owners.',
+    )
+  })
+
+  it('has the impersonation bullet', () => {
+    expect(html).toContain(
+      'impersonating any government, government entity, company or brand, or pretending to be official;',
+    )
+  })
+
+  it('has an id on every h2 and lists them in order in the aside', () => {
+    const ids = ['independence', 'acceptable-use', 'removal', 'no-warranty', 'changes', 'contact']
+    expect([...html.matchAll(/<h2 id="([^"]+)"/g)].map((m) => m[1])).toEqual(ids)
+    expect([...html.matchAll(/<li><a href="#([^"]+)">/g)].map((m) => m[1])).toEqual(ids)
+  })
+
+  it('uses a mailto link when the contact form is off', () => {
+    expect(html).toContain('href="mailto:c@example.com"')
+    expect(html).not.toContain('the contact form')
+  })
+})
+
+describe('terms page with the contact form on', () => {
+  const html = terms(NEUTRAL_SITE, { contactForm: { siteKey: 'key' } })
+
+  it('points to the contact form instead of an email address', () => {
+    expect(html).not.toContain('mailto:')
+    expect(html).toContain(
+      'Questions or reports: <a class="link" href="/contact">the contact form</a>.',
+    )
+  })
+})
+
+describe('terms page with site content', () => {
+  const html = terms(withExtras)
+
+  it('links the operator name to the operator url in both mentions', () => {
+    const link = '<a class="link" href="https://example.com">Example Operator</a>'
+    expect(html.split(link)).toHaveLength(3)
+  })
+
+  it('renders the independence extra inside the Independence section', () => {
+    const extra = html.indexOf('<p>This service is run independently.</p>')
+    expect(extra).toBeGreaterThan(html.indexOf('id="independence"'))
+    expect(extra).toBeLessThan(html.indexOf('id="acceptable-use"'))
+  })
+
+  it('appends the extra blocks after the Contact section', () => {
+    expect(html.indexOf('Extra terms paragraph.')).toBeGreaterThan(html.indexOf('id="contact"'))
+  })
+})
