@@ -5,6 +5,7 @@ import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { accessLogColumns } from './access-log-fields.js'
 import { siteNames } from './naming.js'
+import { acknowledge } from './nag.js'
 
 export const ACCESS_LOG_PREFIX = 'access/'
 
@@ -33,6 +34,11 @@ export class AccessLogStore extends Construct {
           abortIncompleteMultipartUploadAfter: cdk.Duration.days(1),
         },
       ],
+    })
+
+    acknowledge(this.bucket, {
+      rule: 'S1',
+      reason: 'This bucket is the access-log destination; logging it would recurse.',
     })
 
     this.database = new glue.CfnDatabase(this, 'Database', {

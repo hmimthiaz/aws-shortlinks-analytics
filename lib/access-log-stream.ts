@@ -5,6 +5,7 @@ import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { accessLogColumnMappings } from './access-log-fields.js'
 import type { AccessLogStore } from './access-log-store.js'
+import { acknowledge } from './nag.js'
 import { siteNames } from './naming.js'
 
 export interface AccessLogStreamProps {
@@ -46,6 +47,12 @@ export class AccessLogStream extends Construct {
     this.stream = new firehose.DeliveryStream(this, 'Stream', {
       deliveryStreamName: siteNames(config.domain).accessLogStream,
       destination,
+      encryption: firehose.StreamEncryption.awsOwnedKey(),
+    })
+    acknowledge(this.stream.node.findChild('S3 Destination Role'), {
+      rule: 'IAM5',
+      reason:
+        'CDK Firehose destination grant: S3 actions are scoped to the access-log bucket and CDK grants glue:GetSchemaVersion for Parquet conversion.',
     })
   }
 }

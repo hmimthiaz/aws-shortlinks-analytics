@@ -6,6 +6,7 @@ import * as targets from 'aws-cdk-lib/aws-route53-targets'
 import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { siteHosts, siteNames } from './naming.js'
+import { acknowledge } from './nag.js'
 
 export interface AppCognitoProps {
   config: DeployConfig
@@ -35,6 +36,12 @@ export class AppCognito extends Construct {
       featurePlan: cognito.FeaturePlan.LITE,
       removalPolicy: cdk.RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
     })
+    acknowledge(
+      this.userPool,
+      { rule: 'COG1', reason: 'No passwords: sign-in is Google federation only.' },
+      { rule: 'COG2', reason: "MFA is enforced by the user's Google account." },
+      { rule: 'COG8', reason: 'Cognito Lite plan by choice.' },
+    )
 
     const googleSecret = (jsonField: string) =>
       cdk.SecretValue.secretsManager(names.googleOAuthSecret, { jsonField })

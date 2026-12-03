@@ -13,6 +13,12 @@ import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { siteNames } from './naming.js'
 import { renderSite, SITE_DIR } from './site-bucket.js'
+import {
+  acknowledge,
+  acknowledgeBucketDeployment,
+  CLOUDFRONT_GEO,
+  CLOUDFRONT_LOGGING_V2,
+} from './nag.js'
 
 export interface RedirectDistributionProps {
   config: DeployConfig
@@ -95,7 +101,9 @@ export class RedirectDistribution extends Construct {
       },
     })
 
-    new s3deploy.BucketDeployment(this, 'SiteFiles', {
+    acknowledge(this.distribution, CLOUDFRONT_GEO, CLOUDFRONT_LOGGING_V2)
+
+    const siteFiles = new s3deploy.BucketDeployment(this, 'SiteFiles', {
       destinationBucket: siteBucket,
       destinationKeyPrefix: 'site/',
       sources: [
@@ -116,6 +124,7 @@ export class RedirectDistribution extends Construct {
         removalPolicy: cdk.RemovalPolicy.DESTROY,
       }),
     })
+    acknowledgeBucketDeployment(siteFiles)
 
     const zone = route53.HostedZone.fromHostedZoneAttributes(this, 'Zone', {
       hostedZoneId: config.hostedZoneId,

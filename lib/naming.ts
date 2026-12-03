@@ -49,6 +49,7 @@ export interface SiteNames {
   webRiskSecret: string
   mailConfigSet: string
   accessLogGroup: string
+  statsLogGroup: string
   recheckFailedAlarm: string
   mailBounceAlarm: string
   mailComplaintAlarm: string
@@ -58,7 +59,11 @@ export function siteNames(domain: string): SiteNames {
   const prefix = `shortlinks-${siteSlug(domain)}`
   const names: Omit<
     SiteNames,
-    'accessLogGroup' | 'recheckFailedAlarm' | 'mailBounceAlarm' | 'mailComplaintAlarm'
+    | 'accessLogGroup'
+    | 'statsLogGroup'
+    | 'recheckFailedAlarm'
+    | 'mailBounceAlarm'
+    | 'mailComplaintAlarm'
   > = {
     prefix,
     edgeStack: `${prefix}-edge`,
@@ -116,6 +121,7 @@ export function siteNames(domain: string): SiteNames {
   return {
     ...names,
     accessLogGroup: `/aws/vendedlogs/${prefix}/redirect-access`,
+    statsLogGroup: `/aws/vendedlogs/states/${prefix}-stats`,
     recheckFailedAlarm: `${prefix}-recheck-failed`,
     mailBounceAlarm: `${prefix}-mail-bounces`,
     mailComplaintAlarm: `${prefix}-mail-complaints`,

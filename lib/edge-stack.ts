@@ -111,7 +111,10 @@ export class EdgeStack extends cdk.Stack {
     })
     this.appWebAclArn = appAcl.attrArn
 
-    const topic = new sns.Topic(this, 'EdgeAlerts', { topicName: names.edgeAlertsTopic })
+    const topic = new sns.Topic(this, 'EdgeAlerts', {
+      topicName: names.edgeAlertsTopic,
+      enforceSSL: true,
+    })
     topic.addSubscription(new subs.EmailSubscription(alertEmail(config)))
     new cloudwatch.Alarm(this, 'WafBlockedAlarm', {
       alarmName: names.wafBlockedAlarm,

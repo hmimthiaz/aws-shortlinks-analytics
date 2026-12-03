@@ -59,6 +59,16 @@ const WORKGROUP_ACTIONS = [
   'athena:BatchGetQueryExecution',
   'athena:ListQueryExecutions',
 ]
+const LOG_DELIVERY_ACTIONS = [
+  'logs:CreateLogDelivery',
+  'logs:GetLogDelivery',
+  'logs:UpdateLogDelivery',
+  'logs:DeleteLogDelivery',
+  'logs:ListLogDeliveries',
+  'logs:PutResourcePolicy',
+  'logs:DescribeResourcePolicies',
+  'logs:DescribeLogGroups',
+]
 
 function flatten(resource: unknown): string {
   if (typeof resource === 'string') return resource
@@ -213,6 +223,7 @@ describe('StatsPipeline', () => {
         's3:AbortMultipartUpload',
         's3:ListMultipartUploadParts',
         'lambda:InvokeFunction',
+        ...LOG_DELIVERY_ACTIONS,
       ]),
     )
   })
@@ -224,7 +235,8 @@ describe('StatsPipeline', () => {
       for (const r of resources) expect(r).toContain(`workgroup/${NAME}`)
     }
     expect(pairs.filter((p) => p.action.startsWith('dynamodb:'))).toEqual([])
-    expect(pairs.filter((p) => p.resource === '*')).toEqual([])
+    const unscoped = pairs.filter((p) => p.resource === '*').map((p) => p.action)
+    expect(new Set(unscoped)).toEqual(new Set(LOG_DELIVERY_ACTIONS))
     const forbidden = [
       /^s3:CreateBucket$/,
       /^s3:Delete/,
@@ -244,6 +256,19 @@ describe('StatsPipeline', () => {
     const put = resourcesOf('s3:PutObject')
     expect(put.length).toBeGreaterThan(0)
     for (const r of put) expect(r.endsWith('/results/*')).toBe(true)
+  })
+
+  it('logs every state transition, without execution data, to its own log group kept one month', () => {
+    template.hasResourceProperties('AWS::Logs::LogGroup', {
+      LogGroupName: '/aws/vendedlogs/states/shortlinks-example-com-stats',
+      RetentionInDays: 30,
+    })
+    const logging = machine.Properties.LoggingConfiguration as {
+      Level: string
+      IncludeExecutionData?: boolean
+    }
+    expect(logging.Level).toBe('ALL')
+    expect(logging.IncludeExecutionData ?? false).toBe(false)
   })
 
   it('depends on the Athena workgroup', () => {

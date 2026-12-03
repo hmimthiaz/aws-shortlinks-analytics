@@ -73,6 +73,12 @@ describe('AccessLogStream', () => {
     })
   })
 
+  it('encrypts the stream with an AWS-owned key', () => {
+    template.hasResourceProperties('AWS::KinesisFirehose::DeliveryStream', {
+      DeliveryStreamEncryptionConfigurationInput: { KeyType: 'AWS_OWNED_CMK' },
+    })
+  })
+
   it('writes hourly UTC folders with buffering and error logging', () => {
     expect(dest.Prefix).toBe('access/dt=!{timestamp:yyyy-MM-dd-HH}/')
     expect(dest.ErrorOutputPrefix).toBe(

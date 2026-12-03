@@ -9,6 +9,13 @@ import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { siteNames } from './naming.js'
 import { RESULTS_PREFIX, type StatsStore } from './stats-store.js'
+import {
+  acknowledge,
+  arnWildcard,
+  BASIC_EXECUTION_ROLE,
+  GSI_GRANT,
+  NODE_LTS_RUNTIME,
+} from './nag.js'
 
 export interface StatsFunctionsProps {
   config: DeployConfig
@@ -72,6 +79,17 @@ export class StatsFunctions extends Construct {
         actions: ['s3:GetObject'],
         resources: [`${store.resultsBucket.bucketArn}/${RESULTS_PREFIX}*`],
       }),
+    )
+    acknowledge(this.plan, NODE_LTS_RUNTIME, BASIC_EXECUTION_ROLE)
+    acknowledge(
+      this.writeTotals,
+      NODE_LTS_RUNTIME,
+      BASIC_EXECUTION_ROLE,
+      { rule: arnWildcard(linkTable, '/index/*'), reason: GSI_GRANT },
+      {
+        rule: arnWildcard(store.resultsBucket, `/${RESULTS_PREFIX}*`),
+        reason: 'Scoped to the query results prefix of our own bucket.',
+      },
     )
   }
 

@@ -57,6 +57,7 @@ describe('siteNames', () => {
       addressKeySecret: 'shortlinks-example-com/address-key',
       webRiskSecret: 'shortlinks-example-com/web-risk',
       accessLogGroup: '/aws/vendedlogs/shortlinks-example-com/redirect-access',
+      statsLogGroup: '/aws/vendedlogs/states/shortlinks-example-com-stats',
       recheckFailedAlarm: 'shortlinks-example-com-recheck-failed',
       mailConfigSet: 'shortlinks-example-com-mail',
       mailBounceAlarm: 'shortlinks-example-com-mail-bounces',

@@ -9,6 +9,13 @@ import type * as s3 from 'aws-cdk-lib/aws-s3'
 import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { siteNames } from './naming.js'
+import {
+  acknowledge,
+  arnWildcard,
+  BASIC_EXECUTION_ROLE,
+  GSI_GRANT,
+  NODE_LTS_RUNTIME,
+} from './nag.js'
 
 export interface RedirectFunctionProps {
   config: DeployConfig
@@ -63,6 +70,17 @@ export class RedirectFunction extends Construct {
         actions: ['s3:GetObject'],
         resources: [`${siteBucket.bucketArn}/site/*`],
       }),
+    )
+
+    acknowledge(
+      this.fn,
+      NODE_LTS_RUNTIME,
+      BASIC_EXECUTION_ROLE,
+      { rule: arnWildcard(table, '/index/*'), reason: GSI_GRANT },
+      {
+        rule: arnWildcard(siteBucket, '/site/*'),
+        reason: 'Scoped to the site/ prefix of our own bucket.',
+      },
     )
 
     this.url = this.fn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.AWS_IAM })

@@ -123,6 +123,12 @@ describe('AppStack', () => {
     template.resourceCountIs('AWS::Glue::Table', 1)
   })
 
+  it('requires TLS to publish to the alerts topic', () => {
+    const template = synth()
+    const policies = Object.values(template.findResources('AWS::SNS::TopicPolicy'))
+    expect(JSON.stringify(policies)).toContain('"aws:SecureTransport":"false"')
+  })
+
   it('adds the owner index gsi1 and nothing else to the data table', () => {
     const tables = synth().findResources('AWS::DynamoDB::Table') as Record<
       string,

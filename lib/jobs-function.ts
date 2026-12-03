@@ -13,6 +13,7 @@ import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
 import { sendMailStatement } from './mail-identity.js'
 import { siteHosts, siteNames } from './naming.js'
+import { acknowledge, NODE_LTS_RUNTIME } from './nag.js'
 
 export interface JobsFunctionProps {
   config: DeployConfig
@@ -77,6 +78,7 @@ export class JobsFunction extends Construct {
       },
     })
 
+    acknowledge(this.fn, NODE_LTS_RUNTIME)
     this.fn.addToRolePolicy(sendMailStatement(this, config))
     this.role.addToPolicy(
       new iam.PolicyStatement({

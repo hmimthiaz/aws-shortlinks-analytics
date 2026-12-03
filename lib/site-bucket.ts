@@ -6,6 +6,7 @@ import * as s3 from 'aws-cdk-lib/aws-s3'
 import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { days } from '../src/mail/templates.js'
+import { acknowledge } from './nag.js'
 
 export const SITE_DIR = fileURLToPath(new URL('../site', import.meta.url))
 
@@ -125,6 +126,11 @@ export class SiteBucket extends Construct {
       encryption: s3.BucketEncryption.S3_MANAGED,
       removalPolicy: cdk.RemovalPolicy.DESTROY,
       autoDeleteObjects: true,
+    })
+    acknowledge(this.bucket, {
+      rule: 'S1',
+      reason:
+        'Private bucket served only through CloudFront with origin access control; viewer requests are logged at CloudFront.',
     })
   }
 }

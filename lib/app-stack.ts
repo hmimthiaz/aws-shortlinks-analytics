@@ -85,7 +85,10 @@ export class AppStack extends cdk.Stack {
     })
 
     const names = siteNames(config.domain)
-    this.alerts = new sns.Topic(this, 'Alerts', { topicName: names.alertsTopic })
+    this.alerts = new sns.Topic(this, 'Alerts', {
+      topicName: names.alertsTopic,
+      enforceSSL: true,
+    })
     this.alerts.addSubscription(new subs.EmailSubscription(alertEmail(config)))
     new cloudwatch.Alarm(this, 'ThrottlesAlarm', {
       alarmName: names.throttlesAlarm,
