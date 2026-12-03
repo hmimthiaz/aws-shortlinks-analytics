@@ -3,7 +3,7 @@ import type { Notify } from '../shared/notify.js'
 
 export function mailNotify(mailer: Mailer, to: string, domain: string): Notify {
   return async (subject, text) => {
-    console.log('Notify', subject)
+    console.log('Notify sent')
     try {
       await mailer.send({ to, subject: `[${domain}] ${subject}`, text, tags: { kind: 'alert' } })
     } catch (error) {

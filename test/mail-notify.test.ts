@@ -17,7 +17,8 @@ describe('mailNotify', () => {
       text: 't',
       tags: { kind: 'alert' },
     })
-    expect(console.log).toHaveBeenCalledWith('Notify', 'Daily limit')
+    expect(console.log).toHaveBeenCalledWith('Notify sent')
+    expect(console.log).not.toHaveBeenCalledWith(expect.anything(), expect.anything())
   })
 
   it.each([new MailDisabledError(), new Error('x')])('never throws on %s', async (error) => {
