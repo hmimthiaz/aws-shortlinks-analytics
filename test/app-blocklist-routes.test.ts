@@ -84,8 +84,12 @@ function setup() {
     timeZone: 'Asia/Dubai',
     now: () => Date.parse(NOW),
   })
-  const call = (method: string, path: string, body?: unknown) =>
-    api({ method, path, query: {}, body, claims, actor })
+  const call = (
+    method: string,
+    path: string,
+    body?: unknown,
+    query: Record<string, string | undefined> = {},
+  ) => api({ method, path, query, body, claims, actor })
   return { blocklist, startJob, call }
 }
 
@@ -98,7 +102,89 @@ describe('blocklist routes', () => {
     blocklist.list.mockResolvedValue([entry()])
     const res = await call('GET', '/api/admin/blocklist')
     expect(res.statusCode).toBe(200)
-    expect(parse(res)).toEqual({ items: [entry()] })
+    expect(parse(res)).toEqual({
+      items: [entry()],
+      nextCursor: null,
+      counts: { preview: 1, active: 0, removed: 0 },
+    })
+  })
+
+  it('orders newest first and breaks createdAt ties by entryId', async () => {
+    const { blocklist, call } = setup()
+    blocklist.list.mockResolvedValue([
+      entry({ entryId: 'aaaaaaaaaaaa', createdAt: '2026-12-01T00:00:00.000Z' }),
+      entry({ entryId: 'bbbbbbbbbbbb' }),
+      entry({ entryId: 'cccccccccccc' }),
+    ])
+    const res = await call('GET', '/api/admin/blocklist')
+    const ids = (parse(res).items as BlocklistEntry[]).map((e) => e.entryId)
+    expect(ids).toEqual(['cccccccccccc', 'bbbbbbbbbbbb', 'aaaaaaaaaaaa'])
+  })
+
+  it('pages across batches without duplicates or gaps', async () => {
+    const { blocklist, call } = setup()
+    const all = Array.from({ length: 30 }, (_, i) =>
+      entry({
+        entryId: `id${String(i).padStart(10, '0')}`,
+        createdAt: `2026-12-02T06:00:${String(i).padStart(2, '0')}.000Z`,
+      }),
+    )
+    blocklist.list.mockResolvedValue(all)
+    const first = parse(await call('GET', '/api/admin/blocklist'))
+    expect((first.items as unknown[]).length).toBe(25)
+    expect(first.nextCursor).toEqual(expect.any(String))
+    const second = parse(
+      await call('GET', '/api/admin/blocklist', undefined, {
+        cursor: first.nextCursor as string,
+      }),
+    )
+    expect((second.items as unknown[]).length).toBe(5)
+    expect(second.nextCursor).toBeNull()
+    expect(second).not.toHaveProperty('counts')
+    const ids = [...(first.items as BlocklistEntry[]), ...(second.items as BlocklistEntry[])].map(
+      (e) => e.entryId,
+    )
+    expect(ids).toEqual(all.map((e) => e.entryId).reverse())
+  })
+
+  it('filters by state, category and q; counts ignore filters', async () => {
+    const { blocklist, call } = setup()
+    blocklist.list.mockResolvedValue([
+      entry({ entryId: 'aaaaaaaaaaaa', type: 'spam', value: 'evil.test' }),
+      entry({ entryId: 'bbbbbbbbbbbb', type: 'spam', value: 'other.test', reason: 'EVIL ring' }),
+      entry({ entryId: 'cccccccccccc', type: 'malware', value: 'evil.test' }),
+      entry({ entryId: 'dddddddddddd', type: 'spam', value: 'evil.test', state: 'active' }),
+      entry({ entryId: 'eeeeeeeeeeee', value: 'gone.test', state: 'removed' }),
+    ])
+    const ids = async (query: Record<string, string>) =>
+      (parse(await call('GET', '/api/admin/blocklist', undefined, query)).items as BlocklistEntry[])
+        .map((e) => e.entryId)
+        .sort()
+    expect(await ids({ state: 'active' })).toEqual(['dddddddddddd'])
+    expect(await ids({ category: 'malware' })).toEqual(['cccccccccccc'])
+    expect(await ids({ q: 'evil' })).toEqual([
+      'aaaaaaaaaaaa',
+      'bbbbbbbbbbbb',
+      'cccccccccccc',
+      'dddddddddddd',
+    ])
+    expect(await ids({ state: 'preview', category: 'spam', q: 'evil' })).toEqual([
+      'aaaaaaaaaaaa',
+      'bbbbbbbbbbbb',
+    ])
+    const filtered = parse(await call('GET', '/api/admin/blocklist', undefined, { q: 'zzz' }))
+    expect(filtered.items).toEqual([])
+    expect(filtered.counts).toEqual({ preview: 3, active: 1, removed: 1 })
+  })
+
+  it('rejects bad list params and cursors', async () => {
+    const { call } = setup()
+    const bad = await call('GET', '/api/admin/blocklist', undefined, { state: 'draft' })
+    expect(bad.statusCode).toBe(400)
+    expect(parse(bad)).toEqual({ error: 'invalid_request' })
+    const cursor = await call('GET', '/api/admin/blocklist', undefined, { cursor: '%%%' })
+    expect(cursor.statusCode).toBe(400)
+    expect(parse(cursor)).toEqual({ error: 'invalid_cursor' })
   })
 
   it('drafts an entry and starts the preview', async () => {
