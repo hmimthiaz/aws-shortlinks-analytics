@@ -98,7 +98,9 @@ describe('LogsStack', () => {
     const policies = Object.values(template.findResources('AWS::IAM::Policy')) as Resource[]
     const match = roles.some(([roleId, role]) => {
       if (
-        !principalServices(role.Properties.AssumeRolePolicyDocument).includes('logs.amazonaws.com')
+        !principalServices(role.Properties.AssumeRolePolicyDocument).some(
+          (service) => service === 'logs.amazonaws.com',
+        )
       ) {
         return false
       }
