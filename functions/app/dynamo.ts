@@ -1,6 +1,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import {
   DynamoDBDocumentClient,
+  type DeleteCommand,
   type GetCommand,
   type PutCommand,
   type QueryCommand,
@@ -8,7 +9,8 @@ import {
   type UpdateCommand,
 } from '@aws-sdk/lib-dynamodb'
 
-export type DocCommand = GetCommand | PutCommand | UpdateCommand | ScanCommand | QueryCommand
+export type DocCommand =
+  DeleteCommand | GetCommand | PutCommand | UpdateCommand | ScanCommand | QueryCommand
 
 export interface DocOutput {
   Item?: Record<string, unknown>

@@ -32,18 +32,24 @@ export interface SiteNames {
   statsShortSchedule: string
   statsFailedAlarm: string
   statsStalledAlarm: string
+  fetcherFunction: string
+  jobsFunction: string
+  recheckFunction: string
+  recheckSchedule: string
   appSiteStack: string
   appFunction: string
   appAcl: string
   userPool: string
   userPoolClient: string
   googleOAuthSecret: string
+  webRiskSecret: string
   accessLogGroup: string
+  recheckFailedAlarm: string
 }
 
 export function siteNames(domain: string): SiteNames {
   const prefix = `shortlinks-${siteSlug(domain)}`
-  const names: Omit<SiteNames, 'accessLogGroup'> = {
+  const names: Omit<SiteNames, 'accessLogGroup' | 'recheckFailedAlarm'> = {
     prefix,
     edgeStack: `${prefix}-edge`,
     appStack: `${prefix}-app`,
@@ -73,12 +79,17 @@ export function siteNames(domain: string): SiteNames {
     statsShortSchedule: `${prefix}-stats-short`,
     statsFailedAlarm: `${prefix}-stats-failed`,
     statsStalledAlarm: `${prefix}-stats-stalled`,
+    fetcherFunction: `${prefix}-fetcher`,
+    jobsFunction: `${prefix}-jobs`,
+    recheckFunction: `${prefix}-recheck`,
+    recheckSchedule: `${prefix}-recheck`,
     appSiteStack: `${prefix}-admin`,
     appFunction: `${prefix}-admin-api`,
     appAcl: `${prefix}-admin-acl`,
     userPool: `${prefix}-users`,
     userPoolClient: `${prefix}-admin-web`,
     googleOAuthSecret: `${prefix}/google-oauth`,
+    webRiskSecret: `${prefix}/web-risk`,
   }
   const tooLong = Object.values(names).filter((n) => n.length > 64)
   if (tooLong.length > 0) {
@@ -86,8 +97,12 @@ export function siteNames(domain: string): SiteNames {
       `Domain ${domain} is too long for AWS resource names (max 64): ${tooLong.join(', ')}`,
     )
   }
-  // Log group names allow 512 characters, so this name is exempt from the 64 check.
-  return { ...names, accessLogGroup: `/aws/vendedlogs/${prefix}/redirect-access` }
+  // Log group names allow 512 characters and alarm names 255, so these are exempt from the 64 check.
+  return {
+    ...names,
+    accessLogGroup: `/aws/vendedlogs/${prefix}/redirect-access`,
+    recheckFailedAlarm: `${prefix}-recheck-failed`,
+  }
 }
 
 export interface SiteHosts {

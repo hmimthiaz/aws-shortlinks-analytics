@@ -26,7 +26,9 @@ export class AppFunction extends Construct {
   constructor(scope: Construct, id: string, props: AppFunctionProps) {
     super(scope, id)
     const { config, linkTable, statsTable, userPoolId, userPoolClientId } = props
-    const functionName = siteNames(config.domain).appFunction
+    const names = siteNames(config.domain)
+    const functionName = names.appFunction
+    const stack = cdk.Stack.of(this)
     const hosts = siteHosts(config.domain, config.subdomains)
 
     const logGroup = new logs.LogGroup(this, 'Logs', {
@@ -69,6 +71,9 @@ export class AppFunction extends Construct {
         APP_ORIGIN: `https://${hosts.app}`,
         AUTH_ORIGIN: `https://${hosts.auth}`,
         SETTINGS: JSON.stringify(settingsFromConfig(config, hosts)),
+        FETCHER_FUNCTION: names.fetcherFunction,
+        JOBS_FUNCTION: names.jobsFunction,
+        WEB_RISK_SECRET: names.webRiskSecret,
       },
       bundling: {
         format: lambdaNode.OutputFormat.ESM,
@@ -89,6 +94,44 @@ export class AppFunction extends Construct {
       'dynamodb:Scan',
     )
     statsTable.grant(this.fn, 'dynamodb:Query')
+    this.role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['dynamodb:Query', 'dynamodb:DeleteItem'],
+        resources: [linkTable.tableArn],
+      }),
+    )
+    this.role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['lambda:InvokeFunction'],
+        resources: [
+          stack.formatArn({
+            service: 'lambda',
+            resource: 'function',
+            resourceName: names.fetcherFunction,
+            arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME,
+          }),
+          stack.formatArn({
+            service: 'lambda',
+            resource: 'function',
+            resourceName: names.jobsFunction,
+            arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME,
+          }),
+        ],
+      }),
+    )
+    this.role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['secretsmanager:GetSecretValue'],
+        resources: [
+          stack.formatArn({
+            service: 'secretsmanager',
+            resource: 'secret',
+            resourceName: `${names.webRiskSecret}-??????`,
+            arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME,
+          }),
+        ],
+      }),
+    )
 
     this.url = this.fn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.AWS_IAM })
   }

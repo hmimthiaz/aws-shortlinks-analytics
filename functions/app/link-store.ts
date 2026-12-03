@@ -23,12 +23,16 @@ export interface LinkView extends Pick<
   createdAt: string
   updatedAt?: string
   destination?: string
+  redirectChain?: string[]
+  lastCheckedAt?: string
   ownerId?: string
   disabledReason?: string
 }
 
 export interface LinkPatch {
   destination?: string
+  redirectChain?: string[]
+  lastCheckedAt?: string
   disabled?: boolean
 }
 
@@ -39,13 +43,17 @@ export type CreateResult =
 export type UpdateResult =
   { ok: true; link: LinkView } | { ok: false; reason: 'not_found' | 'link_removed' }
 
+export interface CreateInput {
+  code?: string
+  destination: string
+  redirectChain: string[]
+  lastCheckedAt: string
+  ownerId: string
+  now: string
+}
+
 export interface LinkStore {
-  create(input: {
-    code?: string
-    destination: string
-    ownerId: string
-    now: string
-  }): Promise<CreateResult>
+  create(input: CreateInput): Promise<CreateResult>
   get(code: string): Promise<LinkView | undefined>
   list(startKey?: TableKey): Promise<{ links: LinkView[]; nextKey?: TableKey }>
   update(
@@ -90,21 +98,32 @@ export function decodeCursor(text: string): TableKey | undefined {
   return parsed.success ? parsed.data : undefined
 }
 
+function checkedFields(patch: LinkPatch, values: Record<string, unknown>): string {
+  let expression = ''
+  if (patch.redirectChain !== undefined) {
+    expression += ', redirectChain = :chain'
+    values[':chain'] = patch.redirectChain
+  }
+  if (patch.lastCheckedAt !== undefined) {
+    expression += ', lastCheckedAt = :checked'
+    values[':checked'] = patch.lastCheckedAt
+  }
+  return expression
+}
+
 export function dynamoLinkStore(
   tableName: string,
   send: DocSend,
   newCode: () => string = generateCode,
 ): LinkStore {
-  async function put(
-    code: string,
-    destination: string,
-    ownerId: string,
-    now: string,
-  ): Promise<LinkView | undefined> {
+  async function put(code: string, input: CreateInput): Promise<LinkView | undefined> {
+    const { destination, redirectChain, lastCheckedAt, ownerId, now } = input
     const item = {
       ...linkKey(code),
       code,
       destination,
+      redirectChain,
+      lastCheckedAt,
       status: 'active',
       ownerId,
       createdAt: now,
@@ -160,6 +179,7 @@ export function dynamoLinkStore(
     if (patch.destination !== undefined) {
       expression += ', destination = :destination'
       values[':destination'] = patch.destination
+      expression += checkedFields(patch, values)
     }
     expression += ', #s = :status'
     for (const name of TOGGLE_FLAGS) {
@@ -215,15 +235,16 @@ export function dynamoLinkStore(
   }
 
   return {
-    async create({ code, destination, ownerId, now }) {
+    async create(input) {
+      const { code } = input
       if (code !== undefined) {
-        const link = await put(code, destination, ownerId, now)
+        const link = await put(code, input)
         return link ? { ok: true, link } : { ok: false, reason: 'code_taken' }
       }
       for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt += 1) {
         const candidate = newCode()
         if (RESERVED_CODES.has(candidate)) continue
-        const link = await put(candidate, destination, ownerId, now)
+        const link = await put(candidate, input)
         if (link) return { ok: true, link }
       }
       return { ok: false, reason: 'code_generation_failed' }
@@ -271,6 +292,7 @@ export function dynamoLinkStore(
       if (patch.destination !== undefined) {
         expression += ', destination = :destination'
         values[':destination'] = patch.destination
+        expression += checkedFields(patch, values)
       }
       return guardedUpdate(
         {

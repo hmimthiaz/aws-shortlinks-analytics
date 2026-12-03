@@ -12,13 +12,28 @@ const ERROR_TEXTS: Record<string, string> = {
   invalid_cursor: 'The list changed. Reload the page.',
 }
 
+const MESSAGE_CODES = new Set([
+  'invalid_destination',
+  'invalid_code',
+  'link_refused',
+  'check_unavailable',
+  'daily_limit',
+  'check_busy',
+  'invalid_entry',
+  'public_suffix',
+  'own_domain',
+  'confirm_private_suffix',
+  'entry_exists',
+  'entry_not_draft',
+  'entry_active',
+  'preview_pending',
+])
+
 export function errorText(status: number, body: unknown): string {
   const fields = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {}
   const code = typeof fields.error === 'string' ? fields.error : ''
   const message = typeof fields.message === 'string' && fields.message ? fields.message : ''
-  if (code === 'invalid_destination' || code === 'invalid_code') {
-    return message || 'Something went wrong.'
-  }
+  if (MESSAGE_CODES.has(code)) return message || 'Something went wrong.'
   if (code === 'invalid_request' || code === 'invalid_range') return message || 'Check the form.'
   return ERROR_TEXTS[code] ?? 'Something went wrong.'
 }
@@ -29,4 +44,17 @@ export function statsQuery(from: string, to: string): string {
   if (to) params.set('to', to)
   const text = params.toString()
   return text ? `?${text}` : ''
+}
+
+export function statusText(link: {
+  status: string
+  safetyDisabled?: unknown
+  adminDisabled?: boolean
+  ownerDisabled?: boolean
+}): string {
+  if (link.status === 'removed') return 'deleted'
+  if (link.safetyDisabled) return 'blocked by a safety check'
+  if (link.adminDisabled) return 'disabled by admin'
+  if (link.ownerDisabled) return 'disabled'
+  return link.status
 }

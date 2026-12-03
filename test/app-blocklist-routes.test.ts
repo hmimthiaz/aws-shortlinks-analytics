@@ -1,0 +1,198 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createApi } from '../functions/app/api.js'
+import type { BlocklistEntry } from '../src/check/blocklist.js'
+
+const claims = {
+  sub: 'sub-1',
+  email: 'ops@example.com',
+  emailVerified: true,
+  googleSub: '1234567890',
+}
+const NOW = '2026-12-02T06:00:00.000Z'
+const ID = 'abcdefghijkl'
+
+function entry(extra: Partial<BlocklistEntry> = {}): BlocklistEntry {
+  return {
+    entryId: ID,
+    kind: 'domain',
+    value: 'evil.test',
+    type: 'phishing',
+    reason: 'reported',
+    addedBy: 'ops@example.com',
+    createdAt: NOW,
+    state: 'preview',
+    ...extra,
+  }
+}
+
+function setup() {
+  const blocklist = {
+    list: vi.fn().mockResolvedValue([]),
+    get: vi.fn(),
+    draft: vi.fn().mockResolvedValue(entry()),
+    activate: vi.fn().mockResolvedValue('ok'),
+    remove: vi.fn().mockResolvedValue(true),
+    setPreviewCount: vi.fn(),
+    saveSweep: vi.fn(),
+    finishSweep: vi.fn(),
+  }
+  const startJob = vi.fn().mockResolvedValue(undefined)
+  const api = createApi({
+    links: { create: vi.fn(), get: vi.fn(), list: vi.fn(), update: vi.fn(), remove: vi.fn() },
+    readDays: vi.fn(),
+    checkLink: vi.fn(),
+    blocklist,
+    startJob,
+    domain: 'example.com',
+    maxRedirectHops: 5,
+    timeZone: 'Asia/Dubai',
+    now: () => Date.parse(NOW),
+  })
+  const call = (method: string, path: string, body?: unknown) =>
+    api({ method, path, query: {}, body, claims })
+  return { blocklist, startJob, call }
+}
+
+const BODY = { kind: 'domain', value: 'Evil.TEST', type: 'phishing', reason: 'reported' }
+const parse = (r: { body?: string }) => JSON.parse(r.body ?? '{}') as Record<string, unknown>
+
+describe('blocklist routes', () => {
+  it('lists entries', async () => {
+    const { blocklist, call } = setup()
+    blocklist.list.mockResolvedValue([entry()])
+    const res = await call('GET', '/api/admin/blocklist')
+    expect(res.statusCode).toBe(200)
+    expect(parse(res)).toEqual({ items: [entry()] })
+  })
+
+  it('drafts an entry and starts the preview', async () => {
+    const { blocklist, startJob, call } = setup()
+    const res = await call('POST', '/api/admin/blocklist', BODY)
+    expect(res.statusCode).toBe(201)
+    expect(blocklist.draft).toHaveBeenCalledWith({
+      kind: 'domain',
+      value: 'evil.test',
+      type: 'phishing',
+      reason: 'reported',
+      addedBy: 'ops@example.com',
+      privateSuffix: false,
+      now: NOW,
+    })
+    expect(startJob).toHaveBeenCalledWith({ mode: 'preview', entryId: ID })
+  })
+
+  it('asks for confirmation on a private suffix', async () => {
+    const { blocklist, call } = setup()
+    const body = { ...BODY, value: 'github.io' }
+    const res = await call('POST', '/api/admin/blocklist', body)
+    expect(res.statusCode).toBe(409)
+    expect(parse(res).error).toBe('confirm_private_suffix')
+    expect(blocklist.draft).not.toHaveBeenCalled()
+    await call('POST', '/api/admin/blocklist', { ...body, confirmPrivateSuffix: true })
+    expect(blocklist.draft).toHaveBeenCalledWith(expect.objectContaining({ privateSuffix: true }))
+  })
+
+  it('rejects bad values and bodies', async () => {
+    const { blocklist, call } = setup()
+    const code = async (body: unknown) => parse(await call('POST', '/api/admin/blocklist', body))
+    expect(await code({ ...BODY, value: 'com' })).toMatchObject({ error: 'public_suffix' })
+    expect(await code({ ...BODY, value: 'app.example.com' })).toMatchObject({
+      error: 'own_domain',
+    })
+    for (const bad of [
+      { ...BODY, extra: 1 },
+      { ...BODY, type: 'x' },
+      { ...BODY, reason: '  ' },
+    ]) {
+      expect(await code(bad)).toEqual({ error: 'invalid_request' })
+    }
+    expect(blocklist.draft).not.toHaveBeenCalled()
+  })
+
+  it('handles an already listed entry by state', async () => {
+    const { blocklist, startJob, call } = setup()
+    blocklist.list.mockResolvedValue([entry({ state: 'active' })])
+    const active = await call('POST', '/api/admin/blocklist', BODY)
+    expect(active.statusCode).toBe(409)
+    expect(parse(active).error).toBe('entry_exists')
+    expect(startJob).not.toHaveBeenCalled()
+
+    const preview = entry({ entryId: 'zzzzzzzzzzzz' })
+    blocklist.list.mockResolvedValue([preview])
+    const again = await call('POST', '/api/admin/blocklist', BODY)
+    expect(again.statusCode).toBe(200)
+    expect(parse(again)).toEqual({ entry: preview })
+    expect(startJob).toHaveBeenCalledWith({ mode: 'preview', entryId: 'zzzzzzzzzzzz' })
+    expect(blocklist.draft).not.toHaveBeenCalled()
+
+    blocklist.list.mockResolvedValue([entry({ state: 'removed' })])
+    expect((await call('POST', '/api/admin/blocklist', BODY)).statusCode).toBe(201)
+    expect(blocklist.draft).toHaveBeenCalledTimes(1)
+  })
+
+  it('confirms a counted draft and starts the sweep', async () => {
+    const { blocklist, startJob, call } = setup()
+    blocklist.get.mockResolvedValue(entry({ previewCount: 3 }))
+    const res = await call('POST', `/api/admin/blocklist/${ID}/confirm`)
+    expect(res.statusCode).toBe(200)
+    expect(blocklist.activate).toHaveBeenCalledWith(ID, NOW)
+    expect(startJob).toHaveBeenCalledWith({ mode: 'sweep', entryId: ID })
+  })
+
+  it('refuses confirm while the preview count is pending', async () => {
+    const { blocklist, startJob, call } = setup()
+    blocklist.get.mockResolvedValue(entry())
+    const res = await call('POST', `/api/admin/blocklist/${ID}/confirm`)
+    expect(res.statusCode).toBe(409)
+    expect(parse(res).error).toBe('preview_pending')
+    expect(blocklist.activate).not.toHaveBeenCalled()
+    expect(startJob).not.toHaveBeenCalled()
+  })
+
+  it('answers confirm edge cases', async () => {
+    const { blocklist, startJob, call } = setup()
+    const path = `/api/admin/blocklist/${ID}/confirm`
+    blocklist.get.mockResolvedValue(entry({ state: 'removed' }))
+    expect((await call('POST', path)).statusCode).toBe(404)
+    blocklist.get.mockResolvedValue(entry({ previewCount: 1 }))
+    blocklist.activate.mockResolvedValue('not_found')
+    expect((await call('POST', path)).statusCode).toBe(404)
+    blocklist.activate.mockResolvedValue('not_preview')
+    const res = await call('POST', path)
+    expect(res.statusCode).toBe(409)
+    expect(parse(res).error).toBe('entry_not_draft')
+    expect(startJob).not.toHaveBeenCalled()
+  })
+
+  it('removes an entry', async () => {
+    const { blocklist, call } = setup()
+    const res = await call('DELETE', `/api/admin/blocklist/${ID}`)
+    expect(res.statusCode).toBe(200)
+    expect(parse(res)).toEqual({ removed: ID })
+    expect(blocklist.remove).toHaveBeenCalledWith(ID, NOW)
+    blocklist.remove.mockResolvedValue(false)
+    expect((await call('DELETE', `/api/admin/blocklist/${ID}`)).statusCode).toBe(404)
+  })
+
+  it('re-enables links unless the entry is active', async () => {
+    const { blocklist, startJob, call } = setup()
+    const path = `/api/admin/blocklist/${ID}/reenable`
+    blocklist.get.mockResolvedValue(entry({ state: 'active' }))
+    const active = await call('POST', path)
+    expect(active.statusCode).toBe(409)
+    expect(parse(active).error).toBe('entry_active')
+    expect(startJob).not.toHaveBeenCalled()
+    blocklist.get.mockResolvedValue(entry({ state: 'removed' }))
+    expect((await call('POST', path)).statusCode).toBe(202)
+    blocklist.get.mockResolvedValue(undefined)
+    expect((await call('POST', path)).statusCode).toBe(202)
+    expect(startJob).toHaveBeenLastCalledWith({ mode: 'reenable', entryId: ID })
+  })
+
+  it('answers unknown paths and methods', async () => {
+    const { call } = setup()
+    expect((await call('GET', '/api/admin/blocklist/short')).statusCode).toBe(404)
+    expect((await call('GET', `/api/admin/blocklist/${ID}/x`)).statusCode).toBe(404)
+    expect((await call('PUT', '/api/admin/blocklist')).statusCode).toBe(405)
+  })
+})

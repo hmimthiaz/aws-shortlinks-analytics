@@ -1,0 +1,75 @@
+import { fileURLToPath } from 'node:url'
+import * as cdk from 'aws-cdk-lib'
+import type * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
+import * as iam from 'aws-cdk-lib/aws-iam'
+import * as lambda from 'aws-cdk-lib/aws-lambda'
+import * as lambdaNode from 'aws-cdk-lib/aws-lambda-nodejs'
+import * as logs from 'aws-cdk-lib/aws-logs'
+import { Construct } from 'constructs'
+import type { DeployConfig } from '../config/schema.js'
+import { settingsFromConfig } from '../src/shared/settings.js'
+import { siteHosts, siteNames } from './naming.js'
+
+export interface JobsFunctionProps {
+  config: DeployConfig
+  linkTable: dynamodb.ITable
+}
+
+export class JobsFunction extends Construct {
+  readonly fn: lambdaNode.NodejsFunction
+  readonly role: iam.Role
+
+  constructor(scope: Construct, id: string, props: JobsFunctionProps) {
+    super(scope, id)
+    const { config, linkTable } = props
+    const functionName = siteNames(config.domain).jobsFunction
+    const hosts = siteHosts(config.domain, config.subdomains)
+
+    const logGroup = new logs.LogGroup(this, 'Logs', {
+      logGroupName: `/aws/lambda/${functionName}`,
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    })
+
+    this.role = new iam.Role(this, 'Role', {
+      assumedBy: new iam.ServicePrincipal('lambda.amazonaws.com'),
+    })
+    this.role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['logs:CreateLogStream', 'logs:PutLogEvents'],
+        resources: [(logGroup.node.defaultChild as logs.CfnLogGroup).attrArn],
+      }),
+    )
+
+    this.fn = new lambdaNode.NodejsFunction(this, 'Function', {
+      functionName,
+      entry: fileURLToPath(new URL('../functions/jobs/handler.ts', import.meta.url)),
+      runtime: lambda.Runtime.NODEJS_24_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 256,
+      timeout: cdk.Duration.minutes(15),
+      logGroup,
+      role: this.role,
+      environment: {
+        TABLE_NAME: linkTable.tableName,
+        SETTINGS: JSON.stringify(settingsFromConfig(config, hosts)),
+      },
+      bundling: {
+        format: lambdaNode.OutputFormat.ESM,
+        minify: true,
+        sourceMap: false,
+        externalModules: [],
+        mainFields: ['module', 'main'],
+        banner:
+          "import { createRequire } from 'module'; const require = createRequire(import.meta.url);",
+      },
+    })
+
+    this.role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:Scan', 'dynamodb:UpdateItem'],
+        resources: [linkTable.tableArn],
+      }),
+    )
+  }
+}

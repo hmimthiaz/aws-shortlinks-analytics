@@ -41,13 +41,19 @@ describe('siteNames', () => {
       statsShortSchedule: 'shortlinks-example-com-stats-short',
       statsFailedAlarm: 'shortlinks-example-com-stats-failed',
       statsStalledAlarm: 'shortlinks-example-com-stats-stalled',
+      fetcherFunction: 'shortlinks-example-com-fetcher',
+      jobsFunction: 'shortlinks-example-com-jobs',
+      recheckFunction: 'shortlinks-example-com-recheck',
+      recheckSchedule: 'shortlinks-example-com-recheck',
       appSiteStack: 'shortlinks-example-com-admin',
       appFunction: 'shortlinks-example-com-admin-api',
       appAcl: 'shortlinks-example-com-admin-acl',
       userPool: 'shortlinks-example-com-users',
       userPoolClient: 'shortlinks-example-com-admin-web',
       googleOAuthSecret: 'shortlinks-example-com/google-oauth',
+      webRiskSecret: 'shortlinks-example-com/web-risk',
       accessLogGroup: '/aws/vendedlogs/shortlinks-example-com/redirect-access',
+      recheckFailedAlarm: 'shortlinks-example-com-recheck-failed',
     })
   })
 
@@ -57,6 +63,10 @@ describe('siteNames', () => {
 
   it('accepts the longest domain that fits', () => {
     expect(() => siteNames('a'.repeat(35) + '.com')).not.toThrow()
+  })
+
+  it('does not length-check the re-check alarm', () => {
+    expect(siteNames('a'.repeat(35) + '.com').recheckFailedAlarm).toHaveLength(65)
   })
 
   it('keeps every stats name within 64 characters for the longest domain', () => {

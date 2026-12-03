@@ -1,8 +1,12 @@
 import { z } from 'zod'
+import type { BlocklistStore } from '../../src/check/blocklist.js'
+import { checkError, type CheckResult, type LinkChecker } from '../../src/check/check-link.js'
 import { DestinationError, parseDestination } from '../../src/shared/destination.js'
 import { isValidCode, isValidCustomCode, normalizeCode } from '../../src/shared/link-code.js'
+import { blocklistRoutes } from './blocklist-routes.js'
 import { errorResult, json, type Result } from './http.js'
 import type { IdClaims } from './id-token.js'
+import type { StartJob } from './jobs-client.js'
 import {
   decodeCursor,
   encodeCursor,
@@ -15,7 +19,11 @@ import { parseRange, summarize, type ReadDays } from './stats-reader.js'
 export interface ApiDeps {
   links: LinkStore
   readDays: ReadDays
+  checkLink: LinkChecker
+  blocklist: BlocklistStore
+  startJob: StartJob
   domain: string
+  maxRedirectHops: number
   timeZone: string
   now: () => number
 }
@@ -73,6 +81,11 @@ function checkDestination(value: string, domain: string): Result | string {
   }
 }
 
+function refused(result: Exclude<CheckResult, { ok: true }>, deps: ApiDeps): Result {
+  const e = checkError(result, deps.domain, deps.maxRedirectHops)
+  return errorResult(e.status, e.error, e.message)
+}
+
 export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
   const { links } = deps
   const nowIso = (): string => new Date(deps.now()).toISOString()
@@ -100,7 +113,10 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       code = normalizeCode(parsed.data.code)
       if (!isValidCustomCode(code)) return errorResult(400, 'invalid_code', CODE_MESSAGE)
     }
-    const input = { destination, ownerId, now: nowIso() }
+    const check = await deps.checkLink({ url: destination, pool: 'member', googleSub: ownerId })
+    if (!check.ok) return refused(check, deps)
+    const now = nowIso()
+    const input = { destination, redirectChain: check.chain, lastCheckedAt: now, ownerId, now }
     const result = await links.create(code === undefined ? input : { ...input, code })
     if (result.ok) return json(201, { link: result.link })
     return result.reason === 'code_taken'
@@ -115,7 +131,11 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
     if (parsed.data.destination !== undefined) {
       const destination = checkDestination(parsed.data.destination, deps.domain)
       if (typeof destination !== 'string') return destination
+      const check = await deps.checkLink({ url: destination, pool: 'member', googleSub: ownerId })
+      if (!check.ok) return refused(check, deps)
       change.destination = destination
+      change.redirectChain = check.chain
+      change.lastCheckedAt = nowIso()
     }
     if (parsed.data.disabled !== undefined) change.disabled = parsed.data.disabled
     const owners = [ownerId, req.claims.sub, 'seed-script']
@@ -162,6 +182,9 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       if (req.method === 'PATCH') return patch(code, req, ownerId)
       const result = await links.remove(code, nowIso())
       return result.ok ? json(200, { link: result.link }) : notFound()
+    }
+    if (req.path === '/api/admin/blocklist' || req.path.startsWith('/api/admin/blocklist/')) {
+      return blocklistRoutes(deps, req)
     }
     return notFound()
   }

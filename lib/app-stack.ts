@@ -10,7 +10,9 @@ import type { Construct } from 'constructs'
 import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { AccessLogStore } from './access-log-store.js'
 import { AccessLogStream } from './access-log-stream.js'
+import { FetcherFunction } from './fetcher-function.js'
 import { siteNames } from './naming.js'
+import { RecheckJob } from './recheck-job.js'
 import { RedirectDistribution } from './redirect-distribution.js'
 import { RedirectFunction } from './redirect-function.js'
 import { SiteBucket } from './site-bucket.js'
@@ -38,6 +40,8 @@ export class AppStack extends cdk.Stack {
   readonly statsStore: StatsStore
   readonly statsFunctions: StatsFunctions
   readonly stats: StatsPipeline
+  readonly fetcher: FetcherFunction
+  readonly recheck: RecheckJob
 
   constructor(scope: Construct, id: string, props: AppStackProps) {
     super(scope, id, { ...props, crossRegionReferences: true })
@@ -103,6 +107,13 @@ export class AppStack extends cdk.Stack {
       store: this.statsStore,
       functions: this.statsFunctions,
       accessLogs: this.accessLogs,
+      alerts: this.alerts,
+    })
+    this.fetcher = new FetcherFunction(this, 'Fetcher', { config })
+    this.recheck = new RecheckJob(this, 'Recheck', {
+      config,
+      table: this.table,
+      fetcher: this.fetcher.fn,
       alerts: this.alerts,
     })
     new cdk.CfnOutput(this, 'DistributionDomainName', {

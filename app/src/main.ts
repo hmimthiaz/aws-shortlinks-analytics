@@ -1,4 +1,5 @@
 import { api } from './api.js'
+import { renderBlocklist } from './blocklist-view.js'
 import { clear, h } from './dom.js'
 import { renderEditLink, renderNewLink } from './link-form-view.js'
 import { renderLinks } from './links-view.js'
@@ -45,6 +46,9 @@ async function render(view: HTMLElement, root: HTMLElement): Promise<void> {
       break
     case 'new':
       await renderNewLink(view, onSignedOut)
+      break
+    case 'blocklist':
+      await renderBlocklist(view, onSignedOut)
       break
     case 'edit':
       await renderEditLink(view, onSignedOut, route.code)

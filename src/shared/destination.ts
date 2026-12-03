@@ -24,8 +24,10 @@ export function parseDestination(url: string, domain: string): string {
   if (parsed.href.length > MAX_DESTINATION_LENGTH) {
     throw new DestinationError(`Destination must be at most ${MAX_DESTINATION_LENGTH} characters.`)
   }
-  if (parsed.hostname === domain.toLowerCase()) {
-    throw new DestinationError(`Destination must not point at ${domain} (redirect loop).`)
+  const host = parsed.hostname.replace(/\.$/, '')
+  const own = domain.toLowerCase()
+  if (host === own || host.endsWith('.' + own)) {
+    throw new DestinationError(`Destination must not point at ${domain} or its subdomains.`)
   }
   return parsed.href
 }

@@ -1,20 +1,30 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
-import { errorText, shortUrl } from './format.js'
+import { errorText, shortUrl, statusText } from './format.js'
 
 interface LinkView {
   code: string
   status: string
   destination?: string
+  safetyDisabled?: { notice?: string }
+  adminDisabled?: boolean
+  ownerDisabled?: boolean
+  lastCheckedAt?: string
+  redirectChain?: string[]
 }
 
 function linkOf(body: unknown): LinkView {
   return (body as { link: LinkView }).link
 }
 
-function pending(button: HTMLButtonElement, label: string, on: boolean): void {
+function pending(
+  button: HTMLButtonElement,
+  label: string,
+  on: boolean,
+  busyLabel = 'Saving…',
+): void {
   button.disabled = on
-  button.textContent = on ? 'Saving…' : label
+  button.textContent = on ? busyLabel : label
 }
 
 export function renderNewLink(root: HTMLElement, onSignedOut: () => void): Promise<void> {
@@ -89,9 +99,10 @@ export async function renderEditLink(
     method: string,
     body: unknown,
     after: (updated: LinkView) => void,
+    busyLabel?: string,
   ): Promise<void> {
     clear(alert)
-    pending(button, label, true)
+    pending(button, label, true, busyLabel)
     const result = await api(path, { method, body })
     pending(button, label, false)
     if (result.status === 401) {
@@ -109,8 +120,15 @@ export async function renderEditLink(
     clear(view)
     view.append(
       h('p', {}, `Short URL: ${shortUrl(link.code, location.hostname)}`),
-      h('p', {}, `Status: ${link.status === 'removed' ? 'deleted' : link.status}`),
+      h('p', {}, `Status: ${statusText(link)}`),
     )
+    if (link.safetyDisabled?.notice) {
+      view.append(h('p', {}, `Notice: ${link.safetyDisabled.notice}`))
+    }
+    if (link.lastCheckedAt) view.append(h('p', {}, `Last checked: ${link.lastCheckedAt}`))
+    if (link.redirectChain && link.redirectChain.length > 1) {
+      view.append(h('p', {}, `Redirects: ${link.redirectChain.join(' → ')}`))
+    }
     if (link.status === 'removed') {
       view.append(h('p', {}, `Destination: ${link.destination ?? ''}`))
       return
@@ -125,10 +143,17 @@ export async function renderEditLink(
     const form = h('form', {}, h('label', {}, 'Destination', destination), save)
     form.addEventListener('submit', (event) => {
       event.preventDefault()
-      void mutate(save, 'Save', 'PATCH', { destination: destination.value }, (updated) => {
-        link = updated
-        draw()
-      })
+      void mutate(
+        save,
+        'Save',
+        'PATCH',
+        { destination: destination.value },
+        (updated) => {
+          link = updated
+          draw()
+        },
+        'Checking…',
+      )
     })
     const toggleLabel = link.status === 'disabled' ? 'Enable' : 'Disable'
     const toggle = h('button', { type: 'button' }, toggleLabel) as HTMLButtonElement

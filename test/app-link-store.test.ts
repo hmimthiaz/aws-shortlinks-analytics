@@ -28,6 +28,8 @@ function enc(value: unknown): string {
   )
 }
 
+const CHECKED = { redirectChain: ['x.test/'], lastCheckedAt: NOW }
+
 describe('create', () => {
   it('puts a custom code once', async () => {
     const { send, store } = setup()
@@ -35,6 +37,7 @@ describe('create', () => {
     const result = await store.create({
       code: 'my-link',
       destination: 'https://x.test/',
+      ...CHECKED,
       ownerId: '1234567890',
       now: NOW,
     })
@@ -48,6 +51,8 @@ describe('create', () => {
         sk: 'LINK',
         code: 'my-link',
         destination: 'https://x.test/',
+        redirectChain: ['x.test/'],
+        lastCheckedAt: NOW,
         status: 'active',
         ownerId: '1234567890',
         createdAt: NOW,
@@ -61,6 +66,8 @@ describe('create', () => {
       link: {
         code: 'my-link',
         destination: 'https://x.test/',
+        redirectChain: ['x.test/'],
+        lastCheckedAt: NOW,
         status: 'active',
         ownerId: '1234567890',
         createdAt: NOW,
@@ -74,6 +81,7 @@ describe('create', () => {
     const result = await store.create({
       code: 'my-link',
       destination: 'https://x.test/',
+      ...CHECKED,
       ownerId: 's',
       now: NOW,
     })
@@ -85,7 +93,12 @@ describe('create', () => {
     const codes = ['admin', 'aaaaaaa', 'bbbbbbb']
     const { send, store } = setup(() => codes.shift()!)
     send.mockRejectedValueOnce(conflict()).mockResolvedValueOnce({})
-    const result = await store.create({ destination: 'https://x.test/', ownerId: 's', now: NOW })
+    const result = await store.create({
+      destination: 'https://x.test/',
+      ...CHECKED,
+      ownerId: 's',
+      now: NOW,
+    })
     const puts = send.mock.calls.map(
       ([c]) => (c.input as unknown as { Item: { code: string } }).Item.code,
     )
@@ -96,7 +109,12 @@ describe('create', () => {
   it('gives up after five conflicts', async () => {
     const { send, store } = setup(() => 'ccccccc')
     send.mockRejectedValue(conflict())
-    const result = await store.create({ destination: 'https://x.test/', ownerId: 's', now: NOW })
+    const result = await store.create({
+      destination: 'https://x.test/',
+      ...CHECKED,
+      ownerId: 's',
+      now: NOW,
+    })
     expect(result).toEqual({ ok: false, reason: 'code_generation_failed' })
     expect(send).toHaveBeenCalledTimes(5)
   })
@@ -105,7 +123,13 @@ describe('create', () => {
     const { send, store } = setup()
     send.mockRejectedValue(new Error('boom'))
     await expect(
-      store.create({ code: 'abc', destination: 'https://x.test/', ownerId: 's', now: NOW }),
+      store.create({
+        code: 'abc',
+        destination: 'https://x.test/',
+        ...CHECKED,
+        ownerId: 's',
+        now: NOW,
+      }),
     ).rejects.toThrow('boom')
   })
 })
@@ -256,6 +280,30 @@ describe('update', () => {
       .mockResolvedValueOnce({ Attributes: item('abc') })
     return { send, store, input: () => send.mock.calls[1]![0].input as Record<string, unknown> }
   }
+
+  it('writes the check result with the destination', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValue({ Attributes: item('abc') })
+    await store.update('abc', { destination: 'https://x.test/', ...CHECKED }, OWNERS, NOW)
+    const command = send.mock.calls[0]![0]
+    expect(command.input).toEqual({
+      TableName: 'links',
+      Key: linkKey('abc'),
+      UpdateExpression:
+        'SET updatedAt = :now, destination = :destination, redirectChain = :chain, ' +
+        'lastCheckedAt = :checked',
+      ConditionExpression: 'attribute_exists(pk) AND #s <> :removed',
+      ExpressionAttributeNames: { '#s': 'status' },
+      ReturnValues: 'ALL_NEW',
+      ExpressionAttributeValues: {
+        ':now': NOW,
+        ':removed': 'removed',
+        ':destination': 'https://x.test/',
+        ':chain': ['x.test/'],
+        ':checked': NOW,
+      },
+    })
+  })
 
   it('changes only the destination without a read', async () => {
     const { send, store } = setup()

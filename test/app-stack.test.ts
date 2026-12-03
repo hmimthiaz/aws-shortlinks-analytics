@@ -32,6 +32,12 @@ function synth(monthlyBudgetUsd?: number): Template {
 }
 
 describe('AppStack', () => {
+  it('contains the fetcher function', () => {
+    synth().hasResourceProperties('AWS::Lambda::Function', {
+      FunctionName: 'shortlinks-example-com-fetcher',
+    })
+  })
+
   it('contains one budget and two tables', () => {
     const template = synth()
     const budgets = template.findResources('AWS::Budgets::Budget') as Record<string, unknown>
@@ -44,7 +50,7 @@ describe('AppStack', () => {
     const template = synth()
     template.resourceCountIs('AWS::StepFunctions::StateMachine', 1)
     template.resourceCountIs('AWS::Athena::WorkGroup', 1)
-    template.resourceCountIs('AWS::Scheduler::Schedule', 2)
+    template.resourceCountIs('AWS::Scheduler::Schedule', 3)
     const tables = Object.entries(
       template.findResources('AWS::DynamoDB::Table') as Record<
         string,

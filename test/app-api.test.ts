@@ -23,11 +23,32 @@ function setup() {
     update: vi.fn(),
     remove: vi.fn(),
   }
+  const blocklist = {
+    list: vi.fn(),
+    get: vi.fn(),
+    draft: vi.fn(),
+    activate: vi.fn(),
+    remove: vi.fn(),
+    setPreviewCount: vi.fn(),
+    saveSweep: vi.fn(),
+    finishSweep: vi.fn(),
+  }
+  const startJob = vi.fn().mockResolvedValue(undefined)
   const readDays = vi.fn().mockResolvedValue([])
+  const checkLink = vi.fn().mockResolvedValue({
+    ok: true,
+    reached: true,
+    addresses: ['https://example.org/'],
+    chain: ['example.org/'],
+  })
   const api = createApi({
     links: links,
     readDays,
+    checkLink,
+    blocklist,
+    startJob,
     domain: 'example.com',
+    maxRedirectHops: 5,
     timeZone: 'Asia/Dubai',
     now: () => Date.UTC(2026, 11, 2, 6),
   })
@@ -36,7 +57,7 @@ function setup() {
     path: string,
     extra: Partial<Pick<ApiRequest, 'query' | 'body' | 'claims'>> = {},
   ) => api({ method, path, query: {}, body: undefined, claims, ...extra })
-  return { links, readDays, call }
+  return { links, readDays, checkLink, blocklist, startJob, call }
 }
 
 const parse = (result: { body?: string }) =>
@@ -81,6 +102,8 @@ describe('app api', () => {
     const res = await call('POST', '/api/links', { body: { destination: 'https://Example.org' } })
     expect(links.create).toHaveBeenCalledWith({
       destination: 'https://example.org/',
+      redirectChain: ['example.org/'],
+      lastCheckedAt: NOW,
       ownerId: '1234567890',
       now: NOW,
     })
@@ -91,10 +114,100 @@ describe('app api', () => {
     })
     expect(links.create).toHaveBeenLastCalledWith({
       destination: 'https://example.org/',
+      redirectChain: ['example.org/'],
+      lastCheckedAt: NOW,
       ownerId: '1234567890',
       now: NOW,
       code: 'my-link',
     })
+  })
+
+  it('checks the destination before creating', async () => {
+    const { links, checkLink, call } = setup()
+    links.create.mockResolvedValue({ ok: true, link: view('abc') })
+    const res = await call('POST', '/api/links', { body: { destination: 'https://example.org' } })
+    expect(checkLink).toHaveBeenCalledWith({
+      url: 'https://example.org/',
+      pool: 'member',
+      googleSub: '1234567890',
+    })
+    expect(res.statusCode).toBe(201)
+  })
+
+  it.each([
+    [
+      { ok: false, reason: 'web_risk', threats: ['MALWARE'] },
+      422,
+      'link_refused',
+      'Google Web Risk lists this address as unsafe.',
+    ],
+    [
+      { ok: false, reason: 'blocklist', entryId: 'e1' },
+      422,
+      'link_refused',
+      'This address is blocked on example.com.',
+    ],
+    [
+      { ok: false, reason: 'check_unavailable' },
+      503,
+      'check_unavailable',
+      "Couldn't check this link right now. Try again.",
+    ],
+    [
+      { ok: false, reason: 'daily_limit' },
+      429,
+      'daily_limit',
+      'Daily limit reached. Try again tomorrow.',
+    ],
+    [
+      { ok: false, reason: 'check_busy' },
+      429,
+      'check_busy',
+      'Another link check is running. Try again in a moment.',
+    ],
+  ])('refuses a create when the check fails: %o', async (result, status, error, message) => {
+    const { links, checkLink, call } = setup()
+    checkLink.mockResolvedValue(result)
+    const res = await call('POST', '/api/links', { body: { destination: 'https://example.org' } })
+    expect(res.statusCode).toBe(status)
+    expect(parse(res)).toEqual({ error, message })
+    expect(links.create).not.toHaveBeenCalled()
+  })
+
+  it('does not check an invalid destination or custom code', async () => {
+    const { checkLink, call } = setup()
+    const post = (body: unknown) => call('POST', '/api/links', { body })
+    expect((await post({ destination: 'ftp://x' })).statusCode).toBe(400)
+    expect((await post({ destination: 'https://example.org', code: 'admin' })).statusCode).toBe(400)
+    expect(checkLink).not.toHaveBeenCalled()
+  })
+
+  it('checks a patched destination', async () => {
+    const { links, checkLink, call } = setup()
+    links.update.mockResolvedValue({ ok: true, link: view('abc') })
+    const patch = (body: unknown) => call('PATCH', '/api/links/abc', { body })
+    let res = await patch({ destination: 'https://example.net/' })
+    expect(res.statusCode).toBe(200)
+    expect(checkLink).toHaveBeenCalledWith({
+      url: 'https://example.net/',
+      pool: 'member',
+      googleSub: '1234567890',
+    })
+    expect(links.update).toHaveBeenCalledWith(
+      'abc',
+      { destination: 'https://example.net/', redirectChain: ['example.org/'], lastCheckedAt: NOW },
+      ['1234567890', 'sub-1', 'seed-script'],
+      NOW,
+    )
+    links.update.mockClear()
+    checkLink.mockResolvedValue({ ok: false, reason: 'web_risk', threats: ['MALWARE'] })
+    res = await patch({ destination: 'https://example.net/' })
+    expect([res.statusCode, parse(res).error]).toEqual([422, 'link_refused'])
+    expect(links.update).not.toHaveBeenCalled()
+    checkLink.mockClear()
+    links.update.mockResolvedValue({ ok: true, link: view('abc') })
+    await patch({ disabled: true })
+    expect(checkLink).not.toHaveBeenCalled()
   })
 
   it('rejects bad create requests', async () => {

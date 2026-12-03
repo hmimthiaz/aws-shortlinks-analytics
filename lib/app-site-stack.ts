@@ -12,6 +12,7 @@ import type { DeployConfig } from '../config/schema.js'
 import { AppCognito } from './app-cognito.js'
 import { AppFunction } from './app-function.js'
 import { buildAppPages } from './app-pages.js'
+import { JobsFunction } from './jobs-function.js'
 import { siteHosts, siteNames } from './naming.js'
 import { SiteBucket } from './site-bucket.js'
 
@@ -25,6 +26,7 @@ export interface AppSiteStackProps extends cdk.StackProps {
 export class AppSiteStack extends cdk.Stack {
   readonly cognito: AppCognito
   readonly api: AppFunction
+  readonly jobs: JobsFunction
   readonly pages: SiteBucket
   readonly distribution: cloudfront.Distribution
 
@@ -35,13 +37,15 @@ export class AppSiteStack extends cdk.Stack {
     const hosts = siteHosts(config.domain, config.subdomains)
 
     this.cognito = new AppCognito(this, 'Auth', { config, certificate: authCertificate })
+    const linkTable = dynamodb.Table.fromTableName(this, 'Links', names.table)
     this.api = new AppFunction(this, 'Api', {
       config,
-      linkTable: dynamodb.Table.fromTableName(this, 'Links', names.table),
+      linkTable,
       statsTable: dynamodb.Table.fromTableName(this, 'Stats', names.statsTable),
       userPoolId: this.cognito.userPool.userPoolId,
       userPoolClientId: this.cognito.client.userPoolClientId,
     })
+    this.jobs = new JobsFunction(this, 'Jobs', { config, linkTable })
     this.pages = new SiteBucket(this, 'Pages')
 
     this.distribution = new cloudfront.Distribution(this, 'Distribution', {

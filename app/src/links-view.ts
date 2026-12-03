@@ -1,12 +1,15 @@
 import { api } from './api.js'
 import { clear, h } from './dom.js'
-import { errorText } from './format.js'
+import { errorText, statusText } from './format.js'
 
 interface LinkView {
   code: string
   status: string
   createdAt: string
   destination?: string
+  safetyDisabled?: unknown
+  adminDisabled?: boolean
+  ownerDisabled?: boolean
 }
 
 interface ListBody {
@@ -21,7 +24,7 @@ function row(link: LinkView): HTMLElement {
     removed ? { class: 'removed' } : {},
     h('td', {}, h('a', { href: `#/links/${encodeURIComponent(link.code)}` }, link.code)),
     h('td', {}, link.destination ?? ''),
-    h('td', {}, removed ? 'deleted' : link.status),
+    h('td', {}, statusText(link)),
     h('td', {}, link.createdAt.slice(0, 10)),
     h('td', {}, h('a', { href: `#/links/${encodeURIComponent(link.code)}/stats` }, 'Stats')),
   )
@@ -65,7 +68,13 @@ export async function renderLinks(root: HTMLElement, onSignedOut: () => void): P
 
   root.append(
     h('h1', {}, 'Links'),
-    h('p', {}, h('a', { href: '#/new' }, 'New link')),
+    h(
+      'p',
+      {},
+      h('a', { href: '#/new' }, 'New link'),
+      ' ',
+      h('a', { href: '#/blocklist' }, 'Blocklist'),
+    ),
     alert,
     h('p', {}, 'Links are listed in storage order, not by date.'),
     h(

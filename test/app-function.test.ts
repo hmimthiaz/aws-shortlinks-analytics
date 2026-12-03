@@ -107,6 +107,9 @@ describe('AppFunction', () => {
       APP_ORIGIN: 'https://app.example.com',
       AUTH_ORIGIN: 'https://auth.example.com',
       SETTINGS: expect.any(String) as string,
+      FETCHER_FUNCTION: 'shortlinks-example-com-fetcher',
+      JOBS_FUNCTION: 'shortlinks-example-com-jobs',
+      WEB_RISK_SECRET: 'shortlinks-example-com/web-risk',
     })
   })
 
@@ -158,6 +161,9 @@ describe('AppFunction', () => {
         'dynamodb:UpdateItem',
         'dynamodb:Scan',
         'dynamodb:Query',
+        'dynamodb:DeleteItem',
+        'lambda:InvokeFunction',
+        'secretsmanager:GetSecretValue',
       ]),
     )
     for (const { action, resource } of pairs) {
@@ -165,8 +171,18 @@ describe('AppFunction', () => {
       const json = JSON.stringify(resource)
       if (action.startsWith('logs:')) {
         expect(resource).toEqual({ 'Fn::GetAtt': [logGroupId, 'Arn'] })
+      } else if (action.startsWith('lambda:')) {
+        expect(
+          json.includes('function:shortlinks-example-com-fetcher') ||
+            json.includes('function:shortlinks-example-com-jobs'),
+        ).toBe(true)
+      } else if (action.startsWith('secretsmanager:')) {
+        expect(json).toContain('secret:shortlinks-example-com/web-risk-??????')
       } else if (action === 'dynamodb:Query') {
-        expect(json).toContain('table/shortlinks-example-com-stats')
+        expect(json).not.toContain('/index/')
+        if (!json.includes('table/shortlinks-example-com-stats')) {
+          expect(json).toContain('table/shortlinks-example-com-data"')
+        }
       } else {
         expect(json).toContain('table/shortlinks-example-com-data')
         expect(json).not.toContain('-stats')

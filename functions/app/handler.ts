@@ -1,4 +1,8 @@
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
+import { dynamoBlocklistStore } from '../../src/check/blocklist.js'
+import { liveLinkChecker } from '../../src/check/live-checker.js'
+import { logNotify } from '../../src/shared/notify.js'
+import { parseSettings } from '../../src/shared/settings.js'
 import { createApi, type ApiRequest } from './api.js'
 import { createAuthRoutes, type AuthRoutes } from './auth.js'
 import { liveDocSend } from './dynamo.js'
@@ -19,6 +23,7 @@ import {
   type IdClaims,
   type VerifyIdToken,
 } from './id-token.js'
+import { lambdaStartJob } from './jobs-client.js'
 import { dynamoLinkStore } from './link-store.js'
 import { createTokenClient, type OAuthConfig } from './oauth.js'
 import { dynamoReadDays } from './stats-reader.js'
@@ -103,6 +108,7 @@ function requireEnv(name: string): string {
 
 function liveDeps(): AppDeps {
   const send = liveDocSend()
+  const settings = parseSettings(requireEnv('SETTINGS'))
   const appOrigin = requireEnv('APP_ORIGIN')
   const clientId = requireEnv('USER_POOL_CLIENT_ID')
   const oauth: OAuthConfig = {
@@ -122,7 +128,18 @@ function liveDeps(): AppDeps {
     api: createApi({
       links: dynamoLinkStore(requireEnv('TABLE_NAME'), send),
       readDays: dynamoReadDays(requireEnv('STATS_TABLE_NAME'), send),
+      checkLink: liveLinkChecker({
+        settings,
+        tableName: requireEnv('TABLE_NAME'),
+        send,
+        fetcherFunction: requireEnv('FETCHER_FUNCTION'),
+        webRiskSecret: requireEnv('WEB_RISK_SECRET'),
+        notify: logNotify,
+      }),
+      blocklist: dynamoBlocklistStore(requireEnv('TABLE_NAME'), send),
+      startJob: lambdaStartJob(requireEnv('JOBS_FUNCTION')),
       domain: requireEnv('DOMAIN'),
+      maxRedirectHops: settings.limits.maxRedirectHops,
       timeZone: requireEnv('TIME_ZONE'),
       now: () => Date.now(),
     }),

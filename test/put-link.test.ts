@@ -45,12 +45,15 @@ describe('parsePutLinkArgs', () => {
     expect(() => parsePutLinkArgs(['hello', fits + 'a'], DOMAIN)).toThrow('at most 2048')
   })
 
-  it('rejects destinations on the short-link domain', () => {
+  it('rejects destinations on the short-link domain and its subdomains', () => {
     expect(() => parsePutLinkArgs(['hello', 'https://Example.com/abc'], DOMAIN)).toThrow(
-      'redirect loop',
+      'or its subdomains',
     )
-    expect(parsePutLinkArgs(['hello', 'https://www.example.com/'], DOMAIN).destination).toBe(
-      'https://www.example.com/',
+    expect(() => parsePutLinkArgs(['hello', 'https://www.example.com/'], DOMAIN)).toThrow(
+      'or its subdomains',
+    )
+    expect(parsePutLinkArgs(['hello', 'https://badexample.com/'], DOMAIN).destination).toBe(
+      'https://badexample.com/',
     )
   })
 

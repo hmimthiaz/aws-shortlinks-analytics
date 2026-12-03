@@ -14,27 +14,29 @@ domain. [dxb.io](https://dxb.io) runs on it.
 - Email alarms when the WAF blocks a flood or the redirect Lambda is throttled.
 - Daily click stats per link (clicks, bots and previews, top countries, referrer domains and devices), counted from the click logs four times a day into DynamoDB.
 - An app at `app.<domain>`: sign in with Google (only `adminEmail` for now), create, edit, disable and delete links, and read each link's daily stats.
+- Every new or edited destination is checked: redirects followed, a blocklist, and Google Web Risk; clicked links are re-checked weekly.
 
 ## Planned
 
 - Invites: other Google users can request access; approved users manage their own links.
-- Links checked against Google Web Risk.
 - Report and contact forms.
 
 ## Cost
 
 The CloudFront flat-rate plan caps CloudFront and WAF costs. Lambda and DynamoDB still bill per
 request. The budget only sends alerts; it does not stop spending. Reserved concurrency caps Lambda
-once you set it (see `limits.redirectReservedConcurrency`). Click logs add Firehose (per GB ingested and converted), S3 storage and the Athena queries you run; CloudWatch Logs ingestion of the access logs is included in the flat-rate plan (about $0.50/GB without it). Stats add Athena ($5 per TB scanned, at least 10 MB per query, a few queries a day), Step Functions and Lambda, usually cents a month. The app adds a Cognito user pool (Lite plan; one admin is within Cognito's free monthly active users), a Secrets Manager secret (about $0.40/month), and its own CloudFront distribution and web ACL: subscribe it to the Free flat-rate plan, otherwise the web ACL is billed at about $5/month plus $1 per rule.
+once you set it (see `limits.redirectReservedConcurrency`). Click logs add Firehose (per GB ingested and converted), S3 storage and the Athena queries you run; CloudWatch Logs ingestion of the access logs is included in the flat-rate plan (about $0.50/GB without it). Stats add Athena ($5 per TB scanned, at least 10 MB per query, a few queries a day), Step Functions and Lambda, usually cents a month. The app adds a Cognito user pool (Lite plan; one admin is within Cognito's free monthly active users), a Secrets Manager secret (about $0.40/month), and its own CloudFront distribution and web ACL: subscribe it to the Free flat-rate plan, otherwise the web ACL is billed at about $5/month plus $1 per rule. Link checks add Google Web Risk (free up to 100,000 calls a month; the daily net keeps it inside), one more Secrets Manager secret (about $0.40/month), and the fetcher, jobs and re-check Lambdas (cents).
 
 ## Stack
 
 TypeScript, AWS CDK. CloudFront, Lambda, DynamoDB, Cognito (Google sign-in), Kinesis Data
-Firehose, S3, Step Functions, Athena. Google Web Risk for link checks (planned).
+Firehose, S3, Step Functions, Athena. Google Web Risk for link checks.
 
 ## Privacy
 
 No visitor IP addresses are stored. Only the referrer's domain is kept, never the full URL. Raw click logs keep the time, path, status, country, referrer domain, user agent and CloudFront request id for 13 months; no visitor IP address, query string or cookies.
+
+Link destinations are sent to Google Web Risk when a link is created or edited and when it is re-checked; stored redirect chains keep host and path only.
 
 ## Deploy your own (work in progress)
 
@@ -208,6 +210,60 @@ The hostnames below use the default subdomains; with `subdomains` set, use yours
    rm -rf "$d"
    ```
 
+### Link safety
+
+Every create and destination edit runs, in order:
+
+1. The destination rules: http(s), no credentials, at most 2048 characters, not `<domain>` or any of its subdomains.
+2. The fetcher Lambda `shortlinks-<slug>-fetcher` follows up to `maxRedirectHops` redirects (default 5). It sends GET requests, never reads the body, keeps no cookies and identifies itself as `<domain>-link-check/1.0 (+https://<domain>/)`. It uses ports 80 and 443 only, requires every DNS answer to be a public address, and pins the connection to the checked address. Each hop is limited by `fetchTimeoutMs`, the whole check by `checkBudgetMs`. It has no AWS permissions beyond its own logs.
+3. Every address found is matched against the blocklist and sent to Google Web Risk (full address, query included; Lookup API `uris.search`).
+
+A destination that cannot be visited is allowed after checking the addresses collected so far. A redirect to a forbidden address, or more than `maxRedirectHops` redirects, is refused. A Web Risk failure refuses the link ("Couldn't check this link right now. Try again."). Each link stores `redirectChain` (host and path only, never query strings) and `lastCheckedAt`.
+
+**Daily safety net.** At most `linkChecksPerDay` (default 3,000) Web Risk calls a day for everyone, admin included, of which `recheckChecksPerDay` (default 1,000) is kept for the re-check. At most `linkChecksPerMemberPerDay` (default 150) per person. Each check reserves `maxRedirectHops` + 1 calls and returns what it did not use. On a limit, checks are refused until the next local day and the admin is told once a day (logged until mail arrives in a later phase). One check runs at a time per person (`checkLockSeconds`).
+
+**Web Risk setup (owner, Google Cloud console).**
+
+1. Enable the Web Risk API.
+2. Create an API key restricted to the Web Risk API.
+3. Google's Lookup quotas are per minute, not per day: lower the `SearchUris` per-minute quota to a small value such as 60.
+4. Add a billing budget alert.
+
+The app enforces the daily ceiling (`linkChecksPerDay`); config validation keeps `linkChecksPerDay` × 31 under Google's free 100,000 calls a month.
+
+**Secret.** The deploy does not need it; without it every check answers 503. Write the key to a file with an editor, never on the command line:
+
+```sh
+umask 077
+# edit <file> so it contains {"apiKey":"…"}
+aws secretsmanager create-secret --profile <profile> --region <region> --name shortlinks-<slug>/web-risk --secret-string file://<file>
+rm <file>
+```
+
+To rotate, write the new key to the file the same way, then run `aws secretsmanager put-secret-value --profile <profile> --region <region> --secret-id shortlinks-<slug>/web-risk --secret-string file://<file>` and remove the file. Running functions pick it up on their next cold start.
+
+**Blocklist** (app page "Blocklist").
+
+- A domain entry blocks that host and everything under it, never above or beside.
+- An address entry blocks that page and everything below that path (query, fragment, http/https and `www.` ignored; `/abc123` does not block `/abc1234`).
+- Public suffixes (`com`, `co.uk`, …) and `<domain>` with its subdomains are refused; platform suffixes such as `github.io` need a confirmation.
+- Adding shows a draft with how many links it would disable (counted in the background by `shortlinks-<slug>-jobs`). Confirm (available once the count shows) disables matching links in the background in two passes `blocklistCacheSeconds` apart; visitors see "link removed" within about 2 minutes.
+- Removing an entry does not re-enable links: it moves to Removed, where "Re-enable the links it disabled" stays available. A link another active entry also matches stays blocked under that entry.
+- The jobs Lambda role has `dynamodb:Query` on the data table (no index), because re-enable lists the blocklist with a Query.
+
+**Re-check.** `shortlinks-<slug>-recheck` runs daily at 02:45 in `timeZone`. Links clicked in the last `recheckLookbackDays` and not checked for `recheckIntervalDays` are re-followed (up to `recheckMaxLinksPerNight`, `recheckBatchSize` at a time, `recheckConcurrency` in parallel). A bad link is disabled with a notice and the admin is told. A Web Risk outage stops the run without disabling anything. An unreachable destination keeps its stored chain.
+
+To check every active link once (do this before inviting anyone):
+
+```sh
+aws lambda invoke --profile <profile> --region <region> --function-name shortlinks-<slug>-recheck --invocation-type Event --cli-binary-format raw-in-base64-out --payload '{"mode":"all"}' /dev/null
+aws logs tail /aws/lambda/shortlinks-<slug>-recheck --profile <profile> --region <region> --since 30m
+```
+
+Repeat the invoke after each run until a run's `Re-check finished` shows `"done":true`. A run that checked links reports `false`; the next run finds nothing left. On later days, repeat if it stopped at the daily share.
+
+**Lambda concurrency.** Link checks hold the app and fetcher functions for seconds; set `fetcherReservedConcurrency` only after raising the account limit.
+
 ### Click logs
 
 CloudFront writes an access log record for each request to the log group `/aws/vendedlogs/shortlinks-<slug>/redirect-access` (kept 1 day). The stack `shortlinks-<slug>-logs` in `us-east-1` sends them through the Firehose stream `shortlinks-<slug>-access-logs`, which buffers up to 15 minutes and writes Parquet files to a private S3 bucket (kept 13 months, and kept if the stack is deleted). The Glue database `shortlinks_<slug with underscores>` holds the table `redirect_access`. Columns, all strings: `ts_ms`, `request_id`, `method`, `uri_stem`, `status`, `country`, `user_agent`, `referrer_host`, `edge_result_type`, `behavior`, `dt`.
@@ -257,12 +313,13 @@ Each Athena query may scan at most 1 GB (the workgroup enforces it); query resul
 
 ### Alarms and investigating abuse
 
-Four alarms email `alertEmail` (default `adminEmail`) through SNS. Confirm the two AWS subscription emails after the first deploy.
+Five alarms email `alertEmail` (default `adminEmail`) through SNS. Confirm the two AWS subscription emails after the first deploy.
 
 - WAF blocked requests of 1000 or more in 5 minutes (topic `shortlinks-<slug>-edge-alerts`, `us-east-1`).
 - Redirect Lambda throttles of 10 or more in 5 minutes (topic `shortlinks-<slug>-alerts`).
 - A stats run that fails (alarm `shortlinks-<slug>-stats-failed`, topic `shortlinks-<slug>-alerts`).
 - No successful stats run in a day, for example a schedule that stopped (alarm `shortlinks-<slug>-stats-stalled`, same topic). It is in alarm right after the first deploy, until the first successful run: expect one email.
+- A re-check run that fails (alarm `shortlinks-<slug>-recheck-failed`, topic `shortlinks-<slug>-alerts`).
 
 To see who is behind an attack, turn on logging for the web ACL `shortlinks-<slug>-redirect-acl` in the WAF console (it records client IPs). Investigate, then turn it off and delete the logs. Never rename or replace the web ACL.
 
@@ -283,7 +340,7 @@ The script refuses to run once anyone besides you is a member. Links added with 
 
 ### Remove
 
-While the distribution is on a flat-rate plan its web ACL cannot be removed or replaced, so never rename it. To tear down: cancel the plan in the CloudFront console and wait for it to end, then delete the stacks `shortlinks-<slug>-admin`, `shortlinks-<slug>-logs`, `shortlinks-<slug>-app` and `shortlinks-<slug>-edge` in CloudFormation, in that order (cancel the `app.<domain>` distribution's Free plan too). The DynamoDB table is kept on delete; remove it by hand if you no longer need the links. The click log bucket is kept too; empty and delete it by hand if you no longer need the logs. The daily totals table `shortlinks-<slug>-stats` is also kept on delete; remove it by hand if you no longer need the stats. The Athena query results bucket and stats workgroup are deleted with the app stack. The Cognito user pool `shortlinks-<slug>-users` is kept on delete; delete it by hand, and delete the secret `shortlinks-<slug>/google-oauth` if you no longer need it.
+While the distribution is on a flat-rate plan its web ACL cannot be removed or replaced, so never rename it. To tear down: cancel the plan in the CloudFront console and wait for it to end, then delete the stacks `shortlinks-<slug>-admin`, `shortlinks-<slug>-logs`, `shortlinks-<slug>-app` and `shortlinks-<slug>-edge` in CloudFormation, in that order (cancel the `app.<domain>` distribution's Free plan too). The DynamoDB table is kept on delete; remove it by hand if you no longer need the links. The click log bucket is kept too; empty and delete it by hand if you no longer need the logs. The daily totals table `shortlinks-<slug>-stats` is also kept on delete; remove it by hand if you no longer need the stats. The Athena query results bucket and stats workgroup are deleted with the app stack. The Cognito user pool `shortlinks-<slug>-users` is kept on delete; delete it by hand, and delete the secret `shortlinks-<slug>/google-oauth` if you no longer need it. Delete the secret `shortlinks-<slug>/web-risk` too if you no longer need it.
 
 ## License
 
