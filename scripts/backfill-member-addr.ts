@@ -28,6 +28,8 @@ interface BackfillCounts {
   members: number
   done: number
   marked: number
+  // Addresses already marked for a different Google account (an address reassigned in Workspace).
+  shared: number
   conflicts: number
 }
 
@@ -66,7 +68,13 @@ export async function runBackfill(deps: {
   const { send, tableName, apply, log } = deps
   const key = await deps.loadAddressKey()
   const profiles = await readProfiles(send, tableName)
-  const counts: BackfillCounts = { members: profiles.length, done: 0, marked: 0, conflicts: 0 }
+  const counts: BackfillCounts = {
+    members: profiles.length,
+    done: 0,
+    marked: 0,
+    shared: 0,
+    conflicts: 0,
+  }
   for (const profile of profiles) {
     const sub = String(profile.googleSub)
     const digest = addressDigest(key, String(profile.emailNorm))
@@ -75,6 +83,11 @@ export async function runBackfill(deps: {
     )
     if (profile.addr === digest && addr.Item?.memberSub === sub) {
       counts.done += 1
+      continue
+    }
+    const holder = addr.Item?.memberSub
+    if (typeof holder === 'string' && holder !== sub) {
+      counts.shared += 1
       continue
     }
     if (!apply) {
@@ -107,8 +120,13 @@ export async function runBackfill(deps: {
   }
   if (!apply) log('Dry run: nothing written. Run pnpm run backfill:member-addr --apply to write.')
   log(
-    `members ${counts.members}  already marked ${counts.done}  ${apply ? 'marked' : 'to mark'} ${counts.marked}  conflicts ${counts.conflicts}`,
+    `members ${counts.members}  already marked ${counts.done}  ${apply ? 'marked' : 'to mark'} ${counts.marked}  shared ${counts.shared}  conflicts ${counts.conflicts}`,
   )
+  if (counts.shared > 0) {
+    log(
+      'Shared: the address already belongs to another member (the first account to join with it keeps it); these are left alone and need no rerun.',
+    )
+  }
   if (counts.conflicts > 0) {
     log('Some members changed while this ran; run pnpm run backfill:member-addr --apply again.')
   }

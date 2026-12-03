@@ -73,7 +73,7 @@ describe('runBackfill', () => {
   it('writes nothing in a dry run and reports what it would mark', async () => {
     const { send, run, lines } = setup([profile('1'), profile('2')], {})
     const counts = await run(false)
-    expect(counts).toEqual({ members: 2, done: 0, marked: 2, conflicts: 0 })
+    expect(counts).toEqual({ members: 2, done: 0, marked: 2, shared: 0, conflicts: 0 })
     expect(writes(send)).toHaveLength(0)
     expect(lines.join('\n')).toContain('Dry run')
   })
@@ -86,7 +86,7 @@ describe('runBackfill', () => {
       [digest('1@x.test')]: { memberSub: '1' },
       [digest('2@x.test')]: { memoryUntil: 5 },
     })
-    expect(await run(true)).toEqual({ members: 3, done: 1, marked: 2, conflicts: 0 })
+    expect(await run(true)).toEqual({ members: 3, done: 1, marked: 2, shared: 0, conflicts: 0 })
     const [first] = writes(send)
     expect(first!.input.TransactItems).toEqual([
       {
@@ -113,9 +113,16 @@ describe('runBackfill', () => {
     expect(writes(send)).toHaveLength(2)
   })
 
+  it('reports an address that already belongs to another member and leaves it alone', async () => {
+    const { send, run, lines } = setup([profile('2')], { [digest('2@x.test')]: { memberSub: '1' } })
+    expect(await run(true)).toEqual({ members: 1, done: 0, marked: 0, shared: 1, conflicts: 0 })
+    expect(writes(send)).toHaveLength(0)
+    expect(lines.join('\n')).toContain('already belongs to another member')
+  })
+
   it('counts a member that changed meanwhile as a conflict and carries on', async () => {
     const { run, lines } = setup([profile('1'), profile('2')], {}, true)
-    expect(await run(true)).toEqual({ members: 2, done: 0, marked: 0, conflicts: 2 })
+    expect(await run(true)).toEqual({ members: 2, done: 0, marked: 0, shared: 0, conflicts: 2 })
     expect(lines.join('\n')).toContain('run pnpm run backfill:member-addr --apply again')
   })
 })

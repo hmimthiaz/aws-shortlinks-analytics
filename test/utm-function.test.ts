@@ -61,6 +61,15 @@ describe('utm-passthrough function', () => {
     }
   })
 
+  it('recognises encoded parameter names in the destination', () => {
+    expect(tagged('https://d.example/f?%73ig=abc', { utm_source: { value: 'x' } })).toBe(
+      'https://d.example/f?%73ig=abc',
+    )
+    expect(tagged('https://d.example/p?utm%5Fsource=keep', { utm_source: { value: 'x' } })).toBe(
+      'https://d.example/p?utm%5Fsource=keep',
+    )
+  })
+
   it('drops values that are not plain text', () => {
     for (const value of ['<script>', 'a'.repeat(101), '50%', 'a&b=c', '']) {
       expect(tagged('https://d.example/p', { utm_source: { value } }), value).toBe(

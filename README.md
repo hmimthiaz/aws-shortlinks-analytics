@@ -90,7 +90,7 @@ cp config/deploy.example.json config/deploy.json
 | `mailSubdomain` | Optional, default `mail`. Emails come from `no-reply@<mailSubdomain>.<domain>`. One lowercase DNS label, not `www`. |
 | `invitesEnabled` | Optional, default `false`. Members can invite only when `true`. Turn it on last, after mail is verified (see "Before inviting anyone"). |
 | `emailsEnabled` | Optional, default `false`. The app sends no email (invites, "You're in", the request digest, admin alerts) until `true`. Alarm emails (through the SNS topic subscribed to `alertEmail`) and budget emails are sent either way. Turn it on only after mail is verified. |
-| `redirectWww` | Optional, default `true`. `www.<domain>` answers every request with a permanent redirect (301) to `https://<domain>`, keeping the path and query string. The deploy adds `www` to the certificate and the distribution and creates its DNS records. `false` leaves `www` without a DNS record. |
+| `redirectWww` | Optional, default `true`. `www.<domain>` answers every request with a permanent redirect (301) to `https://<domain>`, keeping the path and query string. The deploy adds `www` to the certificate and the distribution and creates its DNS records. `false` leaves `www` without a DNS record. Before the first deploy with it on, check that `www.<domain>` has no record yet: `aws route53 list-resource-record-sets --profile <profile> --hosted-zone-id <hostedZoneId> --query "ResourceRecordSets[?Name=='www.<domain>.']"` must print `[]`; delete any old record first, or the deploy fails and rolls back. `domain` itself must be the bare domain, never `www.…`. |
 | `passUtmTags` | Optional, default `true`. Passes a short link's `utm_*` tags on to the destination (see "UTM tags"). |
 | `limits.linksPerUserPerDay` | Links each user can create per day. |
 | `limits.redirectReservedConcurrency` | `null` (default) or at least 1: reserved concurrency of the redirect Lambda. Leave all three reserved values `null` until your account's Lambda concurrency limit is raised (new accounts often start at 10; request 1,000 in Service Quotas). The three together must be at most 900 so AWS keeps 100 unreserved. |
@@ -198,7 +198,7 @@ curl -sI 'https://example.com/smoke1?utm_source=news&x=1'  # HTTP/2 302, locatio
 curl -sI 'https://www.example.com/smoke1?a=b%20c&a=d'  # HTTP/2 301, location: https://example.com/smoke1?a=b%20c&a=d
 ```
 
-The `www` redirect is sent by CloudFront before any short-link lookup, so it is never counted as a click. `http://www.<domain>` takes two 301s (to `https`, then to the bare domain). It rebuilds the query string, so repeated keys are grouped (`a=1&b=2&a=3` becomes `a=1&a=3&b=2`) and `+` becomes `%20`; short links ignore query parameters other than UTM tags, so this never changes where a link goes.
+The `www` redirect is sent by CloudFront before any short-link lookup, so it is never counted as a click. `http://www.<domain>` takes two 301s (to `https`, then to the bare domain). It rebuilds the query string, so repeated keys are grouped (`a=1&b=2&a=3` becomes `a=1&a=3&b=2`) and `+` becomes `%20`, and a key with no value gains an `=`; short links ignore query parameters other than UTM tags, so this never changes where a link goes.
 
 Redirects are cached for up to 60 seconds, so a disabled link can keep working for up to a minute.
 
@@ -388,7 +388,7 @@ A deployment made before members, link safety and mail existed upgrades in this 
 
    Run `pnpm run migrate:phase6` again: it must print `updates 0` and `stats rows 0`. If the apply run printed conflicts (a link changed while it ran), run the apply again; every write checks the item is unchanged, so re-running is always safe. The script refuses to run once anyone besides you is a member, so run it before anyone joins.
 6. Set up mail (see "Email (SES)"), then follow "Before inviting anyone". `emailsEnabled` and `invitesEnabled` are switched on last.
-7. Mark the addresses of members who joined before invites to members were refused (also needed after `migrate:phase6`, which creates your member record without it). After deploying, run `pnpm run backfill:member-addr`: a dry run that checks the AWS account, reads every member and prints how many it would mark. Then run `pnpm run backfill:member-addr --apply`. Each member is marked in one transaction, so re-running is always safe; run it again until it prints `to mark 0` on the dry run and no conflicts.
+7. Mark the addresses of members who joined before invites to members were refused (also needed after `migrate:phase6`, which creates your member record without it). After deploying, run `pnpm run backfill:member-addr`: a dry run that checks the AWS account, reads every member and prints how many it would mark. Then run `pnpm run backfill:member-addr --apply`. Each member is marked in one transaction, so re-running is always safe; run it again until it prints `to mark 0` on the dry run and no conflicts. `shared` counts addresses that already belong to another member (for example a Workspace address reassigned to a new Google account): the first account to join keeps it, and nothing more is needed.
 
 ### Before inviting anyone
 

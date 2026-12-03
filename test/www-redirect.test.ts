@@ -67,6 +67,10 @@ describe.each(['referrer-host.js', 'site-index.js'])('www redirect in %s', (file
     expect(stub.logCustomData).not.toHaveBeenCalled()
   })
 
+  it('treats the host name case-insensitively', () => {
+    expect(location('WWW.Example.com', '/abc')).toBe('https://example.com/abc')
+  })
+
   it('passes the bare domain through', () => {
     const event = request('example.com', '/site/')
     const result = load(file).handler(event) as { statusCode?: number }

@@ -48,6 +48,10 @@ describe('loadConfig', () => {
     expect(() => load({ passUtmTags: 1 })).toThrow('passUtmTags')
   })
 
+  it('refuses a domain that starts with www, since www redirects to the bare domain', () => {
+    expect(() => load({ domain: 'www.example.com' })).toThrow('domain: must be the bare domain')
+  })
+
   it('redirects www by default and accepts only a boolean switch', () => {
     expect(load({}).redirectWww).toBe(true)
     expect(load({ redirectWww: false }).redirectWww).toBe(false)

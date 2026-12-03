@@ -125,7 +125,8 @@ export const deployConfigSchema = z.strictObject({
     .regex(
       /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
       'must be a lowercase domain such as example.com',
-    ),
+    )
+    .refine((d) => !d.startsWith('www.'), 'must be the bare domain, without www.'),
   hostedZoneId: z
     .string()
     .regex(/^Z[A-Z0-9]{1,31}$/, 'must be a Route 53 hosted zone ID such as Z0123456789EXAMPLE'),
