@@ -65,6 +65,8 @@ function setup(
     putBlock: vi.fn(unused),
     deleteBlock: vi.fn(unused),
     listBlocks: vi.fn(unused),
+    updateProfile: vi.fn(unused),
+    profiles: vi.fn(unused),
   } satisfies MemberStore
   const requests = {
     get: vi.fn((googleSub: string) =>

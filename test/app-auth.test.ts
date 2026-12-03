@@ -48,8 +48,9 @@ function setup() {
     revoke: vi.fn<TokenClient['revoke']>(() => Promise.resolve()),
   }
   const verifyIdToken = vi.fn<VerifyIdToken>(() => Promise.resolve(claims))
-  const routes = createAuthRoutes({ oauth, tokens, verifyIdToken, random })
-  return { tokens, verifyIdToken, routes }
+  const refreshProfile = vi.fn<(claims: IdClaims) => Promise<void>>(() => Promise.resolve())
+  const routes = createAuthRoutes({ oauth, tokens, verifyIdToken, refreshProfile, random })
+  return { tokens, verifyIdToken, refreshProfile, routes }
 }
 
 let warn: ReturnType<typeof vi.spyOn>
@@ -73,6 +74,37 @@ describe('login', () => {
     expect(result.cookies).toEqual([
       `__Host-shortlinks-login=${pkce.state}.${pkce.verifier}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600`,
     ])
+  })
+})
+
+describe('callback profile refresh', () => {
+  async function signIn(s: ReturnType<typeof setup>) {
+    const cookie = String(s.routes.login().cookies?.[0]).split(';', 1).join('')
+    return s.routes.callback(event([cookie], { code: 'abc', state: pkce.state }))
+  }
+
+  it('refreshes the stored name and picture from the verified sign-in', async () => {
+    const s = setup()
+    await signIn(s)
+    expect(s.refreshProfile).toHaveBeenCalledTimes(1)
+    expect(s.refreshProfile).toHaveBeenCalledWith(claims)
+  })
+
+  it('still signs in when the refresh fails', async () => {
+    const s = setup()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    s.refreshProfile.mockRejectedValueOnce(new Error('boom'))
+    const result = await signIn(s)
+    expect(result.statusCode).toBe(302)
+    expect(result.headers?.location).toBe('/')
+    expect(error).toHaveBeenCalledWith('Profile refresh failed', { error: 'Error' })
+  })
+
+  it('does not refresh when the token is rejected', async () => {
+    const s = setup()
+    s.verifyIdToken.mockResolvedValue(null)
+    await signIn(s)
+    expect(s.refreshProfile).not.toHaveBeenCalled()
   })
 })
 

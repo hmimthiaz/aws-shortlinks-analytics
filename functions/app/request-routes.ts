@@ -8,6 +8,7 @@ import { DAY_MS } from '../../src/shared/time.js'
 import type { ApiDeps, ApiRequest, Routes } from './api.js'
 import { errorResult, json, type Result } from './http.js'
 import { decodeIndexCursor, encodeIndexCursor } from './index-cursor.js'
+import { claimProfile } from './profile-refresh.js'
 import type { RequestItem, RequestStore } from './request-store.js'
 
 export type RequestDeps = Pick<ApiDeps, 'settings' | 'now'> & {
@@ -33,6 +34,8 @@ function view(request: RequestItem) {
   return {
     googleSub: request.googleSub,
     email: request.email,
+    ...(request.name === undefined ? {} : { name: request.name }),
+    ...(request.picture === undefined ? {} : { picture: request.picture }),
     reason: request.reason,
     state: request.state,
     createdAt: request.createdAt,
@@ -77,6 +80,7 @@ export function createRequestRoutes(deps: RequestDeps): Routes {
         createdAt: new Date(now).toISOString(),
         expiresAt,
         ttl: Math.ceil(expiresAt / 1000),
+        ...claimProfile(claims),
       },
       now,
     )
@@ -113,11 +117,12 @@ export function createRequestRoutes(deps: RequestDeps): Routes {
     if (!request) return notFound()
     if (request.createdAt !== createdAt) return requestChanged()
     const now = deps.now()
+    const digest = addressDigest(await deps.loadAddressKey(), request.emailNorm)
     try {
-      await requests.transact(requests.approveItems(request, createdAt, now))
+      await requests.transact(requests.approveItems(request, createdAt, digest, now))
     } catch (error) {
       if (cancelledAt(error, 0)) return notPending(sub, createdAt)
-      if (cancelledAt(error, 1)) return errorResult(409, 'already_member')
+      if (cancelledAt(error, 1) || cancelledAt(error, 4)) return errorResult(409, 'already_member')
       if (cancelledAt(error, 2) || cancelledAt(error, 3)) return errorResult(409, 'blocked')
       throw error
     }

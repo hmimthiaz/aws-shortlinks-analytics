@@ -10,7 +10,7 @@ import {
 } from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../config/load.js'
-import type { DocCommand, DocSend } from '../functions/app/dynamo.js'
+import type { DocCommand, DocOutput, DocSend } from '../functions/app/dynamo.js'
 import { dynamoInviteStore, type InviteItem } from '../functions/app/invite-store.js'
 import { settingsFromConfig, type RuntimeSettings } from '../src/shared/settings.js'
 
@@ -127,7 +127,8 @@ describe('invite store: member send', () => {
       ConditionExpression:
         '(attribute_not_exists(memoryUntil) OR memoryUntil <= :now) AND ' +
         '(attribute_not_exists(rejectedUntil) OR rejectedUntil <= :now) AND ' +
-        '(attribute_not_exists(liveInvite) OR liveInviteUntil <= :now)',
+        '(attribute_not_exists(liveInvite) OR liveInviteUntil <= :now) AND ' +
+        'attribute_not_exists(memberSub)',
       ExpressionAttributeNames: { '#ttl': 'ttl' },
       ExpressionAttributeValues: {
         ':id': 'inv1',
@@ -199,7 +200,17 @@ describe('invite store: member send', () => {
     const { send, store } = setup()
     send.mockResolvedValueOnce({ Items: [] })
     send.mockRejectedValueOnce(failedAt(index))
+    send.mockResolvedValueOnce({ Item: { memoryUntil: NOW + DAY } })
     expect(await store.send(MEMBER_INPUT)).toEqual({ ok: false, reason })
+  })
+
+  it('answers blocked when the block check and the address both fail', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({ Items: [] })
+    send.mockRejectedValueOnce(
+      cancelled(['None', 'ConditionalCheckFailed', 'None', 'ConditionalCheckFailed', 'None']),
+    )
+    expect(await store.send(MEMBER_INPUT)).toEqual({ ok: false, reason: 'blocked' })
   })
 
   it('rethrows a cancellation at the invite put', async () => {
@@ -239,7 +250,8 @@ describe('invite store: admin send', () => {
     expect(items).toHaveLength(3)
     expect(items[0]!.Update).toMatchObject({
       Key: { pk: 'ADDR#digest1', sk: 'ADDR' },
-      ConditionExpression: 'attribute_not_exists(liveInvite) OR liveInviteUntil <= :now',
+      ConditionExpression:
+        '(attribute_not_exists(liveInvite) OR liveInviteUntil <= :now) AND attribute_not_exists(memberSub)',
       ExpressionAttributeValues: { ':ttl': Math.ceil(memoryUntil / 1000), ':exp': EXP },
     })
     expect(items[0]!.Update!.UpdateExpression).toBe(
@@ -256,19 +268,24 @@ describe('invite store: admin send', () => {
     send.mockResolvedValueOnce({})
     expect((await store.send(ADMIN_INPUT)).ok).toBe(true)
     const items = transactItems(commands(send)[1]!)
-    expect(items).toHaveLength(2)
+    expect(items).toHaveLength(3)
     expect(items[0]!.Put).toBeDefined()
-    expect(items[1]!.ConditionCheck).toBeDefined()
+    expect(items[1]!.ConditionCheck!.Key).toEqual({ pk: 'BLOCK#EMAIL#b@x.test', sk: 'BLOCK' })
+    expect(items[2]!.ConditionCheck).toEqual({
+      TableName: 'data',
+      Key: { pk: 'ADDR#digest1', sk: 'ADDR' },
+      ConditionExpression: 'attribute_not_exists(memberSub)',
+    })
   })
 
   it('maps by role: block is blocked, invite rethrows', async () => {
     const { send, store } = setup()
     send.mockResolvedValueOnce({ Item: { liveInvite: 'other', liveInviteUntil: NOW + 1 } })
-    send.mockRejectedValueOnce(failedAt(1, 2))
+    send.mockRejectedValueOnce(failedAt(1, 3))
     expect(await store.send(ADMIN_INPUT)).toEqual({ ok: false, reason: 'blocked' })
 
     send.mockResolvedValueOnce({})
-    const error = failedAt(0, 3)
+    const error = failedAt(1, 3)
     send.mockRejectedValueOnce(error)
     await expect(store.send(ADMIN_INPUT)).rejects.toBe(error)
   })
@@ -316,7 +333,8 @@ describe('invite store: close', () => {
     expect((update as UpdateCommand).input).toMatchObject({
       Key: { pk: 'ADDR#digest1', sk: 'ADDR' },
       UpdateExpression: 'SET memoryUntil = :mem, #ttl = :ttl REMOVE liveInvite, liveInviteUntil',
-      ConditionExpression: 'liveInvite = :id AND attribute_not_exists(rejectedUntil)',
+      ConditionExpression:
+        'liveInvite = :id AND attribute_not_exists(memberSub) AND attribute_not_exists(rejectedUntil)',
       ExpressionAttributeValues: {
         ':id': 'inv1',
         ':mem': NOW + 90 * DAY,
@@ -334,7 +352,9 @@ describe('invite store: close', () => {
     send.mockResolvedValueOnce({})
     await store.close('inv1', NOW)
     const update = commands(send)[3] as UpdateCommand
-    expect(update.input.ConditionExpression).toBe('liveInvite = :id AND rejectedUntil = :rej')
+    expect(update.input.ConditionExpression).toBe(
+      'liveInvite = :id AND attribute_not_exists(memberSub) AND rejectedUntil = :rej',
+    )
     expect(update.input.ExpressionAttributeValues).toMatchObject({
       ':rej': rejectedUntil,
       ':ttl': Math.ceil(rejectedUntil / 1000),
@@ -368,7 +388,9 @@ describe('invite store: close', () => {
     expect(await store.close('inv1', NOW)).toEqual({ ok: true })
     expect(send).toHaveBeenCalledTimes(6)
     const retry = commands(send)[5] as UpdateCommand
-    expect(retry.input.ConditionExpression).toBe('liveInvite = :id AND rejectedUntil = :rej')
+    expect(retry.input.ConditionExpression).toBe(
+      'liveInvite = :id AND attribute_not_exists(memberSub) AND rejectedUntil = :rej',
+    )
     expect(retry.input.ExpressionAttributeValues![':ttl']).toBe(Math.ceil(rejectedUntil / 1000))
   })
 
@@ -544,6 +566,7 @@ describe('invite store: accept', () => {
         joinedAt: '2026-12-03T10:00:00.000Z',
         via: 'invite',
         invitedBy: '111',
+        addr: 'digest1',
       },
       ConditionExpression: 'attribute_not_exists(pk)',
     })
@@ -565,12 +588,19 @@ describe('invite store: accept', () => {
       ExpressionAttributeNames: { '#s': 'status' },
       ExpressionAttributeValues: { ':active': 'active' },
     })
-    expect(items[7]!.ConditionCheck).toEqual({
+    expect(items[7]!.Update).toEqual({
       TableName: 'data',
       Key: { pk: 'ADDR#digest1', sk: 'ADDR' },
-      ConditionExpression: 'attribute_not_exists(rejectedUntil) OR rejectedUntil <= :now',
-      ExpressionAttributeValues: { ':now': NOW },
+      UpdateExpression:
+        'SET memberSub = :sub REMOVE #ttl, liveInvite, liveInviteUntil, memoryUntil',
+      ConditionExpression:
+        '(attribute_not_exists(memberSub) OR memberSub = :sub) AND ' +
+        '(attribute_not_exists(rejectedUntil) OR rejectedUntil <= :now)',
+      ExpressionAttributeNames: { '#ttl': 'ttl' },
+      ExpressionAttributeValues: { ':sub': '777', ':now': NOW },
     })
+    expect(items.filter((item) => JSON.stringify(item).includes('ADDR#digest1'))).toHaveLength(1)
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
   it('maps a member invite cancellation by role, a rejected address included', async () => {
@@ -591,18 +621,22 @@ describe('invite store: accept', () => {
     }
   })
 
-  it('writes five items for an admin invite and maps the shifted member put', async () => {
+  it('writes six items for an admin invite and maps the shifted member put', async () => {
     const { send, store } = setup()
-    send.mockRejectedValueOnce(failedAt(1, 5))
+    send.mockRejectedValueOnce(failedAt(1, 6))
     expect(await store.accept(adminInvite, joiner, NOW, false)).toEqual({
       ok: false,
       reason: 'already_member',
     })
     const items = transactItems(commands(send)[0]!)
-    expect(items).toHaveLength(5)
+    expect(items).toHaveLength(6)
     expect(items[1]!.Put).toBeDefined()
     expect(items.some((item) => item.ConditionCheck?.Key?.sk === 'PROFILE')).toBe(false)
-    expect(items.some((item) => item.ConditionCheck?.Key?.sk === 'ADDR')).toBe(false)
+    expect(items[5]!.Update).toMatchObject({
+      Key: { pk: 'ADDR#digest1', sk: 'ADDR' },
+      ConditionExpression: 'attribute_not_exists(memberSub) OR memberSub = :sub',
+      ExpressionAttributeValues: { ':sub': '777' },
+    })
   })
 
   it('rethrows a transaction conflict', async () => {
@@ -612,43 +646,94 @@ describe('invite store: accept', () => {
       TransactionCanceledException,
     )
   })
+})
 
-  it('clears the address claim and memory, leaving ttl alone', async () => {
-    const { send, store } = setup()
-    send.mockResolvedValueOnce({})
-    send.mockResolvedValueOnce({ Item: { liveInvite: 'inv1', rejectedUntil: NOW + DAY } })
-    send.mockResolvedValueOnce({})
-    expect(await store.accept(memberInvite, joiner, NOW, true)).toEqual({ ok: true })
-    const [, getAddr, update] = commands(send)
-    expect((getAddr as GetCommand).input).toMatchObject({
-      Key: { pk: 'ADDR#digest1', sk: 'ADDR' },
-      ConsistentRead: true,
-    })
-    expect(update).toBeInstanceOf(UpdateCommand)
-    const input = (update as UpdateCommand).input
-    expect(input).toMatchObject({
-      Key: { pk: 'ADDR#digest1', sk: 'ADDR' },
-      UpdateExpression: 'REMOVE liveInvite, liveInviteUntil, memoryUntil',
-      ConditionExpression: 'liveInvite = :id',
-      ExpressionAttributeValues: { ':id': 'inv1' },
-    })
-    expect(input.ExpressionAttributeNames).toBeUndefined()
-    expect(input.UpdateExpression).not.toContain('#ttl')
+describe('invite store: addresses that belong to a member', () => {
+  const ADMIN_INPUT = { ...MEMBER_INPUT, inviterSub: 'admin', isAdmin: true }
+  const marked = { Item: { pk: 'ADDR#digest1', sk: 'ADDR', memberSub: '777' } }
+  const profile = (status: string) => ({ Item: { pk: 'MEMBER#777', sk: 'PROFILE', status } })
+
+  function refusedSend(input: typeof MEMBER_INPUT, ...reads: DocOutput[]) {
+    const ctx = setup()
+    if (input.isAdmin) ctx.send.mockResolvedValueOnce({})
+    else ctx.send.mockResolvedValueOnce({ Items: [] })
+    ctx.send.mockRejectedValueOnce(input.isAdmin ? failedAt(0, 3) : failedAt(1))
+    for (const read of reads) ctx.send.mockResolvedValueOnce(read)
+    return ctx
+  }
+
+  it.each([
+    ['member', MEMBER_INPUT],
+    ['admin', ADMIN_INPUT],
+  ])('refuses a %s invite to an active member', async (_who, input) => {
+    const { store } = refusedSend(input, marked, profile('active'), {})
+    expect(await store.send(input)).toEqual({ ok: false, reason: 'already_member' })
   })
 
-  it('leaves an address another invite owns', async () => {
-    const { send, store } = setup()
-    send.mockResolvedValueOnce({})
-    send.mockResolvedValueOnce({ Item: { liveInvite: 'other' } })
-    expect(await store.accept(memberInvite, joiner, NOW, true)).toEqual({ ok: true })
-    expect(send).toHaveBeenCalledTimes(2)
+  it('refuses an address whose member is deleted but can still restore', async () => {
+    const { store } = refusedSend(MEMBER_INPUT, marked, profile('deleted'), {})
+    expect(await store.send(MEMBER_INPUT)).toEqual({ ok: false, reason: 'already_member' })
   })
 
-  it('keeps the acceptance when the address release loses a race', async () => {
+  it('never says a blocked member is a member', async () => {
+    const blocked = refusedSend(MEMBER_INPUT, marked, profile('blocked'), {})
+    expect(await blocked.store.send(MEMBER_INPUT)).toEqual({
+      ok: false,
+      reason: 'address_refused',
+    })
+    const deletedBlocked = refusedSend(MEMBER_INPUT, marked, profile('deleted'), {
+      Item: { pk: 'BLOCK#SUB#777', sk: 'BLOCK' },
+    })
+    expect(await deletedBlocked.store.send(MEMBER_INPUT)).toEqual({
+      ok: false,
+      reason: 'address_refused',
+    })
+    const lookup = commands(deletedBlocked.send)[4] as GetCommand
+    expect(lookup.input.Key).toEqual({ pk: 'BLOCK#SUB#777', sk: 'BLOCK' })
+  })
+
+  it('clears a mark left by a member who no longer exists, then sends once more', async () => {
+    const { send, store } = refusedSend(MEMBER_INPUT, marked, {}, {}, { Items: [] }, {})
+    expect((await store.send(MEMBER_INPUT)).ok).toBe(true)
+    const cleanup = transactItems(commands(send)[4]!)
+    expect(cleanup).toEqual([
+      {
+        ConditionCheck: {
+          TableName: 'data',
+          Key: { pk: 'MEMBER#777', sk: 'PROFILE' },
+          ConditionExpression: 'attribute_not_exists(pk)',
+        },
+      },
+      {
+        Update: {
+          TableName: 'data',
+          Key: { pk: 'ADDR#digest1', sk: 'ADDR' },
+          UpdateExpression: 'REMOVE memberSub',
+          ConditionExpression: 'memberSub = :sub',
+          ExpressionAttributeValues: { ':sub': '777' },
+        },
+      },
+    ])
+    expect(send).toHaveBeenCalledTimes(7)
+  })
+
+  it('refuses rather than loop when the address is still refused after the cleanup', async () => {
+    const { send, store } = refusedSend(MEMBER_INPUT, marked, {}, {}, { Items: [] })
+    send.mockRejectedValueOnce(failedAt(1))
+    send.mockResolvedValueOnce({ Item: { memoryUntil: NOW + DAY } })
+    expect(await store.send(MEMBER_INPUT)).toEqual({ ok: false, reason: 'address_refused' })
+  })
+
+  it("leaves a member's mark alone when an older invite to the address expires", async () => {
     const { send, store } = setup()
+    send.mockResolvedValueOnce({ Item: { ...openInvite, expiresAt: NOW - 1 } })
     send.mockResolvedValueOnce({})
-    send.mockResolvedValueOnce({ Item: { liveInvite: 'inv1' } })
+    send.mockResolvedValueOnce({ Item: { liveInvite: 'inv1', memberSub: '777' } })
     send.mockRejectedValueOnce(new ConditionalCheckFailedException({ message: 'x', $metadata: {} }))
-    expect(await store.accept(memberInvite, joiner, NOW, true)).toEqual({ ok: true })
+    send.mockResolvedValueOnce({ Item: { memberSub: '777' } })
+    expect(await store.expire('inv1', NOW)).toEqual({ ok: true })
+    const release = commands(send)[3] as UpdateCommand
+    expect(release.input.ConditionExpression).toContain('attribute_not_exists(memberSub)')
+    expect(send).toHaveBeenCalledTimes(5)
   })
 })

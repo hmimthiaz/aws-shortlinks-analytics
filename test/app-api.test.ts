@@ -147,6 +147,19 @@ describe('app api', () => {
     })
   })
 
+  it('adds the Google name and picture to /api/me when the sign-in has them', async () => {
+    const { call } = setup()
+    const claims = { ...STRANGER, name: 'Ann Lee', picture: 'https://lh3.googleusercontent.com/a' }
+    const res = await call('GET', '/api/me', {
+      claims,
+      actor: actorFor(claims, { state: 'stranger' }),
+    })
+    expect(parse(res)).toMatchObject({
+      name: 'Ann Lee',
+      picture: 'https://lh3.googleusercontent.com/a',
+    })
+  })
+
   it('reports restoreUntil and retryAfter as ISO strings', async () => {
     const { call } = setup()
     const restoreUntil = Date.parse('2026-12-08T00:00:00.000Z')

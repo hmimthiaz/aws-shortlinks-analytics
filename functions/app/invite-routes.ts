@@ -12,6 +12,7 @@ import type { ApiDeps, ApiRequest, Routes } from './api.js'
 import { errorResult, json, type Result } from './http.js'
 import { decodeIndexCursor, encodeIndexCursor } from './index-cursor.js'
 import type { InviteItem, InviteStore } from './invite-store.js'
+import { claimProfile } from './profile-refresh.js'
 
 export type InviteDeps = Pick<
   ApiDeps,
@@ -157,6 +158,8 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
           )
         case 'inviter_not_allowed':
           return invitesOffResult()
+        case 'already_member':
+          return errorResult(409, 'already_member', 'This person is already a member.')
         default:
           return cannotInvite()
       }
@@ -196,6 +199,7 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
       googleSub: actor.googleSub,
       email: actor.claims.email,
       emailNorm: actor.emailNorm,
+      ...claimProfile(actor.claims),
     }
     const result = await invites.accept(
       invite,

@@ -52,6 +52,7 @@ export class RedirectFunction extends Construct {
       environment: {
         TABLE_NAME: table.tableName,
         SITE_BUCKET: siteBucket.bucketName,
+        SITE_DOMAIN: config.domain,
       },
       bundling: {
         format: lambdaNode.OutputFormat.ESM,

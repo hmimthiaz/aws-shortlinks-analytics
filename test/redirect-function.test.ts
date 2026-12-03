@@ -53,6 +53,7 @@ describe('RedirectFunction', () => {
         Variables: {
           TABLE_NAME: { Ref: Object.keys(template.findResources('AWS::DynamoDB::Table'))[0] },
           SITE_BUCKET: { Ref: Object.keys(template.findResources('AWS::S3::Bucket'))[0] },
+          SITE_DOMAIN: 'example.com',
         },
       },
     })

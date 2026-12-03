@@ -103,6 +103,8 @@ function setup() {
     putBlock: vi.fn().mockResolvedValue(true),
     deleteBlock: vi.fn().mockResolvedValue(true),
     listBlocks: vi.fn().mockResolvedValue({ blocks: [] }),
+    updateProfile: vi.fn().mockResolvedValue(undefined),
+    profiles: vi.fn().mockResolvedValue(new Map()),
   }
   const invites = {
     listByInviter: vi.fn().mockResolvedValue({ invites: [] }),
@@ -601,6 +603,43 @@ describe('admin member fields and lists', () => {
     expect(outcome(wrong)).toEqual([400, 'invalid_request'])
     const bad = await call('GET', '/api/admin/members', { query: { status: 'gone' } })
     expect(outcome(bad)).toEqual([400, 'invalid_request'])
+  })
+
+  it("shows who invited a member, with the inviter's name and picture", async () => {
+    const { members, call } = setup()
+    members.get.mockResolvedValue({ ...member(), invitedBy: '222' })
+    members.profiles.mockResolvedValue(
+      new Map([
+        ['222', { email: 'b@x.test', name: 'Bo', picture: 'https://lh3.googleusercontent.com/a' }],
+      ]),
+    )
+    const res = await call('GET', '/api/admin/members/111')
+    expect(members.profiles).toHaveBeenCalledWith(['222'])
+    expect(parse(res)).toMatchObject({
+      inviter: {
+        googleSub: '222',
+        email: 'b@x.test',
+        name: 'Bo',
+        picture: 'https://lh3.googleusercontent.com/a',
+      },
+    })
+  })
+
+  it('adds the blocked member name and picture to account blocks', async () => {
+    const { members, call } = setup()
+    members.listBlocks.mockResolvedValue({
+      blocks: [
+        { kind: 'sub', googleSub: '222', blockedAt: 'x' },
+        { kind: 'email', emailNorm: 'c@x.test', blockedAt: 'y' },
+      ],
+    })
+    members.profiles.mockResolvedValue(new Map([['222', { email: 'b@x.test', name: 'Bo' }]]))
+    const res = await call('GET', '/api/admin/blocks')
+    expect(members.profiles).toHaveBeenCalledWith(['222'])
+    expect((parse(res) as { items: unknown[] }).items).toEqual([
+      { kind: 'sub', googleSub: '222', blockedAt: 'x', name: 'Bo' },
+      { kind: 'email', emailNorm: 'c@x.test', blockedAt: 'y' },
+    ])
   })
 
   it('shows one member with the invites they sent', async () => {

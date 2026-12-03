@@ -53,6 +53,8 @@ export class AppCognito extends Construct {
       attributeMapping: {
         email: cognito.ProviderAttribute.GOOGLE_EMAIL,
         emailVerified: cognito.ProviderAttribute.GOOGLE_EMAIL_VERIFIED,
+        fullname: cognito.ProviderAttribute.GOOGLE_NAME,
+        profilePicture: cognito.ProviderAttribute.GOOGLE_PICTURE,
         // CDK passes custom keys through verbatim, so the key carries the custom: prefix.
         custom: { 'custom:hd': cognito.ProviderAttribute.other('hd') },
       },

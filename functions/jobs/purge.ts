@@ -3,16 +3,21 @@ import {
   AdminDeleteUserCommand,
   UserNotFoundException,
 } from '@aws-sdk/client-cognito-identity-provider'
-import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
+import {
+  ConditionalCheckFailedException,
+  TransactionCanceledException,
+} from '@aws-sdk/client-dynamodb'
 import {
   BatchWriteCommand,
   DeleteCommand,
   GetCommand,
   QueryCommand,
+  TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb'
 import type { Limits } from '../../config/schema.js'
 import {
+  addrKey,
   INDEX_NAME,
   linkKey,
   memberKey,
@@ -181,10 +186,71 @@ async function deleteUsers(deps: PurgeDeps, usernames: string[]): Promise<void> 
   }
 }
 
+// Deletes the profile still as purge saw it (addr included, so a concurrent backfill makes this
+// wait for the next run) and frees the member's address in the same write. True if it changed.
+async function deleteProfile(
+  deps: PurgeDeps,
+  googleSub: string,
+  seenDeletedAt: string,
+  addr: string | undefined,
+  now: number,
+): Promise<boolean> {
+  const profileDelete = {
+    TableName: deps.table,
+    Key: memberKey(googleSub),
+    ConditionExpression: `#s = :deleted AND deletedAt = :seen AND ${
+      addr === undefined ? 'attribute_not_exists(addr)' : 'addr = :addr'
+    }`,
+    ExpressionAttributeNames: { '#s': 'status' },
+    ExpressionAttributeValues: {
+      ':deleted': 'deleted',
+      ':seen': seenDeletedAt,
+      ...(addr === undefined ? {} : { ':addr': addr }),
+    },
+  }
+  if (addr === undefined) return conflicts(deps.send(new DeleteCommand(profileDelete)))
+  const item = (
+    await deps.send(
+      new GetCommand({ TableName: deps.table, Key: addrKey(addr), ConsistentRead: true }),
+    )
+  ).Item
+  // A rejection still running keeps the address until it ends.
+  const rejectedUntil = typeof item?.rejectedUntil === 'number' ? item.rejectedUntil : 0
+  const ttl = Math.ceil(Math.max(now, rejectedUntil) / 1000)
+  try {
+    await deps.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          { Delete: profileDelete },
+          {
+            Update: {
+              TableName: deps.table,
+              Key: addrKey(addr),
+              UpdateExpression: 'SET #ttl = :ttl REMOVE memberSub',
+              ConditionExpression: 'memberSub = :sub',
+              ExpressionAttributeNames: { '#ttl': 'ttl' },
+              ExpressionAttributeValues: { ':sub': googleSub, ':ttl': ttl },
+            },
+          },
+        ],
+      }),
+    )
+    return false
+  } catch (error) {
+    if (!(error instanceof TransactionCanceledException)) throw error
+    const [profile, address] = error.CancellationReasons ?? []
+    if (profile?.Code === 'ConditionalCheckFailed') return true
+    if (address?.Code !== 'ConditionalCheckFailed') throw error
+    return conflicts(deps.send(new DeleteCommand(profileDelete)))
+  }
+}
+
 async function deletePartition(
   deps: PurgeDeps,
   googleSub: string,
   seenDeletedAt: string,
+  addr: string | undefined,
+  now: number,
 ): Promise<void> {
   const items = await queryAll(deps, {
     TableName: deps.table,
@@ -199,18 +265,7 @@ async function deletePartition(
     keys.filter((k) => k.sk !== 'PROFILE'),
   )
   if (keys.some((k) => k.sk === 'PROFILE')) {
-    const restored = await conflicts(
-      deps.send(
-        new DeleteCommand({
-          TableName: deps.table,
-          Key: memberKey(googleSub),
-          ConditionExpression: '#s = :deleted AND deletedAt = :seen',
-          ExpressionAttributeNames: { '#s': 'status' },
-          ExpressionAttributeValues: { ':deleted': 'deleted', ':seen': seenDeletedAt },
-        }),
-      ),
-    )
-    if (restored) return
+    if (await deleteProfile(deps, googleSub, seenDeletedAt, addr, now)) return
   }
   await deps.send(new DeleteCommand({ TableName: deps.table, Key: requestKey(googleSub) }))
 }
@@ -238,7 +293,8 @@ async function purgeAccount(
     for (const link of links) await purgeLink(deps, String(link.code), now)
     await deleteUsers(deps, usernames)
   }
-  await deletePartition(deps, googleSub, seenDeletedAt)
+  const addr = typeof member.Item?.addr === 'string' ? member.Item.addr : undefined
+  await deletePartition(deps, googleSub, seenDeletedAt, addr, now)
 }
 
 export function createPurger(deps: PurgeDeps): Purger {

@@ -2,6 +2,8 @@ export type MeState = 'member' | 'stranger' | 'pending' | 'rejected' | 'blocked'
 
 export interface Me {
   email: string
+  name?: string
+  picture?: string
   googleSub: string
   state: MeState
   isAdmin: boolean
@@ -18,6 +20,10 @@ export interface Me {
 
 const STATES = new Set(['member', 'stranger', 'pending', 'rejected', 'blocked', 'deleted'])
 
+function optionalText(value: unknown): boolean {
+  return value === undefined || typeof value === 'string'
+}
+
 export function parseMe(body: unknown): Me | undefined {
   if (typeof body !== 'object' || body === null) return undefined
   const b = body as Record<string, unknown>
@@ -30,7 +36,9 @@ export function parseMe(body: unknown): Me | undefined {
     typeof b.domain !== 'string' ||
     typeof b.contactEmail !== 'string' ||
     typeof b.requestReasonMaxChars !== 'number' ||
-    typeof b.requestsOpen !== 'boolean'
+    typeof b.requestsOpen !== 'boolean' ||
+    !optionalText(b.name) ||
+    !optionalText(b.picture)
   )
     return undefined
   return b as unknown as Me

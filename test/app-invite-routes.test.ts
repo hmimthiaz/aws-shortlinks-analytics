@@ -236,6 +236,19 @@ describe('invite routes', () => {
     expect(mailer.send).not.toHaveBeenCalled()
   })
 
+  it('tells the sender the address already belongs to a member', async () => {
+    const { invites, mailer, inviteCap, call } = setup()
+    invites.send.mockResolvedValueOnce({ ok: false, reason: 'already_member' })
+    const res = await call('POST', '/api/invites', post('b@x.test'))
+    expect(res.statusCode).toBe(409)
+    expect(parse(res)).toMatchObject({
+      error: 'already_member',
+      message: 'This person is already a member.',
+    })
+    expect(inviteCap.refund).toHaveBeenCalledWith(NOW)
+    expect(mailer.send).not.toHaveBeenCalled()
+  })
+
   it('refunds the cap when the store refuses', async () => {
     const { invites, mailer, inviteCap, call } = setup()
     invites.send.mockResolvedValueOnce({ ok: false, reason: 'address_refused' })
@@ -319,6 +332,27 @@ describe('invite accept', () => {
     ctx.invites.get.mockResolvedValue(invite({ inviteId: INVITE_ID, ...over }))
     return ctx
   }
+
+  it("gives the new member the sign-in's name and picture", async () => {
+    const { invites, call } = withInvite({ email: 'testuser@gmail.com' })
+    const actor = accepting({
+      email: 'testuser@gmail.com',
+      emailVerified: true,
+      hd: null,
+      name: 'Ann Lee',
+      picture: 'https://lh3.googleusercontent.com/a',
+      authTime: 1700,
+    })
+    await acceptCall(call, actor)
+    expect(invites.accept.mock.calls[0]![1]).toEqual({
+      googleSub: '777',
+      email: 'testuser@gmail.com',
+      emailNorm: 'testuser@gmail.com',
+      name: 'Ann Lee',
+      picture: 'https://lh3.googleusercontent.com/a',
+      profileAt: 1700,
+    })
+  })
 
   it('accepts a Gmail invite and passes the inviter check for a member inviter', async () => {
     const { invites, call } = withInvite({ email: 'testuser@gmail.com' })

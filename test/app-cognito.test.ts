@@ -54,6 +54,8 @@ describe('AppCognito', () => {
       AttributeMapping: Match.objectEquals({
         email: 'email',
         email_verified: 'email_verified',
+        name: 'name',
+        picture: 'picture',
         'custom:hd': 'hd',
       }),
       ProviderDetails: Match.objectEquals({

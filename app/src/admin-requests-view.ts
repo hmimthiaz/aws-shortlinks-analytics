@@ -1,4 +1,5 @@
 import { api } from './api.js'
+import { avatar } from './avatar.js'
 import { clear, h } from './dom.js'
 import { errorText } from './format.js'
 
@@ -9,6 +10,8 @@ interface RequestItem {
   state: string
   createdAt: string
   expiresAt: string
+  name?: string
+  picture?: string
 }
 
 interface ListBody {
@@ -62,7 +65,14 @@ export async function renderAdminRequests(
 
   function row(item: RequestItem): HTMLElement {
     const cells = [
-      h('td', {}, item.email),
+      h(
+        'td',
+        {},
+        avatar(item, 'sm'),
+        ' ',
+        item.email,
+        ...(item.name === undefined ? [] : [` ${item.name}`]),
+      ),
       h('td', {}, item.googleSub),
       h('td', {}, item.reason),
       h('td', {}, item.createdAt.slice(0, 10)),

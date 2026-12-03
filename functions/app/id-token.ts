@@ -3,6 +3,7 @@ import { FetchError } from 'aws-jwt-verify/error'
 import type { Jwks, JwksCache } from 'aws-jwt-verify/jwk'
 import { z } from 'zod'
 import { errorName } from '../../src/shared/error-name.js'
+import { cleanName, cleanPicture } from '../../src/shared/profile.js'
 
 export interface IdClaims {
   sub: string
@@ -10,6 +11,10 @@ export interface IdClaims {
   emailVerified: boolean
   googleSub: string | null
   hd: string | null
+  name?: string
+  picture?: string
+  // Seconds; when the person last signed in with Google, so newer sign-ins win.
+  authTime?: number
 }
 
 export interface AdminIdentity {
@@ -23,6 +28,7 @@ const claimsSchema = z.object({
   sub: z.string().min(1),
   email: z.string().min(3),
   email_verified: z.union([z.boolean(), z.enum(['true', 'false'])]),
+  auth_time: z.number().int().positive().optional(),
 })
 
 const identitiesSchema = z.array(
@@ -58,12 +64,17 @@ export function createIdTokenVerifier(
     try {
       const payload = await verifier.verify(token)
       const claims = claimsSchema.parse(payload)
+      const name = cleanName(payload.name)
+      const picture = cleanPicture(payload.picture)
       return {
         sub: claims.sub,
         email: claims.email,
         emailVerified: claims.email_verified === true || claims.email_verified === 'true',
         googleSub: googleSubOf(payload.identities),
         hd: hdOf(payload['custom:hd']),
+        ...(name === undefined ? {} : { name }),
+        ...(picture === undefined ? {} : { picture }),
+        ...(claims.auth_time === undefined ? {} : { authTime: claims.auth_time }),
       }
     } catch (error) {
       if (error instanceof FetchError) throw error

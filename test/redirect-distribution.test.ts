@@ -62,7 +62,7 @@ function loadSiteIndex(): (event: unknown) => { uri: string } {
 describe('RedirectDistribution', () => {
   it('configures the distribution viewer settings', () => {
     const config = distributionConfig()
-    expect(config.Aliases).toEqual(['example.com'])
+    expect(config.Aliases).toEqual(['example.com', 'www.example.com'])
     expect(config.DefaultRootObject).toBeUndefined()
     expect(config.HttpVersion).toBe('http2and3')
     expect(config.IPV6Enabled).toBe(true)
@@ -75,10 +75,40 @@ describe('RedirectDistribution', () => {
     expect(behavior.CachePolicyId).toBe(CACHING_OPTIMIZED)
     expect(behavior.OriginRequestPolicyId).toBe(ALL_VIEWER_EXCEPT_HOST_HEADER)
     expect(behavior.ResponseHeadersPolicyId).toBe(SECURITY_HEADERS)
-    expect(behavior.FunctionAssociations).toHaveLength(1)
+    expect(behavior.FunctionAssociations.map((f) => f.EventType)).toEqual([
+      'viewer-request',
+      'viewer-response',
+    ])
     expect(JSON.stringify(behavior.FunctionAssociations[0]?.FunctionARN)).toContain(
       functionLogicalId('shortlinks-example-com-referrer-host'),
     )
+    expect(JSON.stringify(behavior.FunctionAssociations[1]?.FunctionARN)).toContain(
+      functionLogicalId('shortlinks-example-com-utm-tags'),
+    )
+  })
+
+  it('adds no UTM function when passing tags is off', () => {
+    const off = buildApp(
+      { ...loadConfig('test/fixtures/deploy.json'), passUtmTags: false },
+      testApp(),
+    )
+    const offTemplate = Template.fromStack(off.main)
+    const dist = Object.values(
+      offTemplate.findResources('AWS::CloudFront::Distribution') as Record<
+        string,
+        { Properties: { DistributionConfig: DistributionConfig } }
+      >,
+    )[0]
+    expect(
+      dist?.Properties.DistributionConfig.DefaultCacheBehavior.FunctionAssociations,
+    ).toHaveLength(1)
+    expect(
+      Object.keys(
+        offTemplate.findResources('AWS::CloudFront::Function', {
+          Properties: { Name: 'shortlinks-example-com-utm-tags' },
+        }),
+      ),
+    ).toHaveLength(0)
   })
 
   it('has exactly one extra behavior for the site with the site-index function', () => {
@@ -185,13 +215,53 @@ describe('RedirectDistribution', () => {
   })
 })
 
+describe('www redirect', () => {
+  it('points www at the distribution for IPv4 and IPv6', () => {
+    for (const Type of ['A', 'AAAA']) {
+      template.hasResourceProperties('AWS::Route53::RecordSet', {
+        Name: 'www.example.com.',
+        Type,
+        AliasTarget: Match.objectLike({ DNSName: Match.anyValue() }),
+      })
+    }
+  })
+
+  it('adds no www alias or records when the redirect is off', () => {
+    const off = buildApp(
+      { ...loadConfig('test/fixtures/deploy.json'), redirectWww: false },
+      testApp(),
+    )
+    const offTemplate = Template.fromStack(off.main)
+    const dist = Object.values(
+      offTemplate.findResources('AWS::CloudFront::Distribution') as Record<
+        string,
+        { Properties: { DistributionConfig: DistributionConfig } }
+      >,
+    )[0]
+    expect(dist?.Properties.DistributionConfig.Aliases).toEqual(['example.com'])
+    expect(
+      Object.keys(
+        offTemplate.findResources('AWS::Route53::RecordSet', {
+          Properties: { Name: 'www.example.com.' },
+        }),
+      ),
+    ).toHaveLength(0)
+  })
+
+  it('no longer outputs the old redirect certificate', () => {
+    expect(Object.keys(template.findOutputs('*'))).not.toContain('LegacyRedirectCertificateArn')
+  })
+})
+
 describe('site-index function', () => {
   it('appends index.html to directory paths', () => {
-    expect(loadSiteIndex()({ request: { uri: '/site/' } }).uri).toBe('/site/index.html')
+    expect(loadSiteIndex()({ request: { uri: '/site/', headers: {} } }).uri).toBe(
+      '/site/index.html',
+    )
   })
 
   it('leaves file paths unchanged', () => {
-    expect(loadSiteIndex()({ request: { uri: '/site/assets/site.css' } }).uri).toBe(
+    expect(loadSiteIndex()({ request: { uri: '/site/assets/site.css', headers: {} } }).uri).toBe(
       '/site/assets/site.css',
     )
   })

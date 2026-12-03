@@ -10,6 +10,7 @@ export interface SiteNames {
   redirectFunction: string
   referrerFunction: string
   siteIndexFunction: string
+  utmFunction: string
   webAcl: string
   budget: string
   edgeAlertsTopic: string
@@ -72,6 +73,7 @@ export function siteNames(domain: string): SiteNames {
     redirectFunction: `${prefix}-redirect`,
     referrerFunction: `${prefix}-referrer-host`,
     siteIndexFunction: `${prefix}-site-index`,
+    utmFunction: `${prefix}-utm-tags`,
     webAcl: `${prefix}-redirect-acl`,
     budget: `${prefix}-monthly`,
     edgeAlertsTopic: `${prefix}-edge-alerts`,

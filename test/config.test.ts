@@ -42,6 +42,22 @@ describe('loadConfig', () => {
     expect(config.mailSubdomain).toBe('mail')
   })
 
+  it('passes UTM tags by default and accepts only a boolean switch', () => {
+    expect(load({}).passUtmTags).toBe(true)
+    expect(load({ passUtmTags: false }).passUtmTags).toBe(false)
+    expect(() => load({ passUtmTags: 1 })).toThrow('passUtmTags')
+  })
+
+  it('refuses a domain that starts with www, since www redirects to the bare domain', () => {
+    expect(() => load({ domain: 'www.example.com' })).toThrow('domain: must be the bare domain')
+  })
+
+  it('redirects www by default and accepts only a boolean switch', () => {
+    expect(load({}).redirectWww).toBe(true)
+    expect(load({ redirectWww: false }).redirectWww).toBe(false)
+    expect(() => load({ redirectWww: 'yes' })).toThrow('redirectWww')
+  })
+
   it('rejects a www or uppercase mailSubdomain', () => {
     expect(() => load({ mailSubdomain: 'www' })).toThrow('mailSubdomain: must not be www')
     expect(() => load({ mailSubdomain: 'Mail' })).toThrow('mailSubdomain')

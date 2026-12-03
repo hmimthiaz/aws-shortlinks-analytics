@@ -279,3 +279,59 @@ describe('member store', () => {
     })
   })
 })
+
+describe('member profile', () => {
+  it('stores a newer sign-in profile and never an older one', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({})
+    await store.updateProfile(
+      '111',
+      { name: 'Ann Lee', picture: 'https://lh3.googleusercontent.com/a' },
+      1700,
+    )
+    const command = send.mock.calls[0]![0] as UpdateCommand
+    expect(command).toBeInstanceOf(UpdateCommand)
+    expect(command.input).toMatchObject({
+      TableName: 'data',
+      Key: { pk: 'MEMBER#111', sk: 'PROFILE' },
+      UpdateExpression: 'SET profileAt = :t, #name = :name, picture = :picture',
+      ConditionExpression:
+        'attribute_exists(pk) AND (attribute_not_exists(profileAt) OR profileAt < :t)',
+      ExpressionAttributeNames: { '#name': 'name' },
+      ExpressionAttributeValues: {
+        ':t': 1700,
+        ':name': 'Ann Lee',
+        ':picture': 'https://lh3.googleusercontent.com/a',
+      },
+    })
+  })
+
+  it('removes a name or picture the sign-in no longer has', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValueOnce({})
+    await store.updateProfile('111', {}, 1700)
+    const command = send.mock.calls[0]![0] as UpdateCommand
+    expect(command.input.UpdateExpression).toBe('SET profileAt = :t REMOVE #name, picture')
+  })
+
+  it('ignores a missing member or an older sign-in', async () => {
+    const { send, store } = setup()
+    send.mockRejectedValueOnce(conflict())
+    await expect(store.updateProfile('111', { name: 'A' }, 1)).resolves.toBeUndefined()
+  })
+
+  it('reads the profiles of distinct people once each', async () => {
+    const { send, store } = setup()
+    send.mockImplementation((command) => {
+      const sub = String((command as GetCommand).input.Key?.pk).slice('MEMBER#'.length)
+      return Promise.resolve(
+        sub === '222' ? {} : { Item: { googleSub: sub, email: `${sub}@x.test`, name: `N${sub}` } },
+      )
+    })
+    const found = await store.profiles(['111', '222', '111'])
+    expect(send).toHaveBeenCalledTimes(2)
+    const input = (send.mock.calls[0]![0] as GetCommand).input
+    expect(input.ProjectionExpression).toBe('googleSub, email, #name, picture')
+    expect([...found.entries()]).toEqual([['111', { email: '111@x.test', name: 'N111' }]])
+  })
+})

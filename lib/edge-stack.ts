@@ -32,8 +32,9 @@ export class EdgeStack extends cdk.Stack {
       zoneName: config.domain,
     })
 
-    this.certificate = new acm.Certificate(this, 'Certificate', {
+    this.certificate = new acm.Certificate(this, 'SiteCertificate', {
       domainName: config.domain,
+      ...(config.redirectWww ? { subjectAlternativeNames: [`www.${config.domain}`] } : {}),
       validation: acm.CertificateValidation.fromDns(zone),
     })
 

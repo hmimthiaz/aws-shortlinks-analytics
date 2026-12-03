@@ -19,6 +19,7 @@ describe('siteNames', () => {
       redirectFunction: 'shortlinks-example-com-redirect',
       referrerFunction: 'shortlinks-example-com-referrer-host',
       siteIndexFunction: 'shortlinks-example-com-site-index',
+      utmFunction: 'shortlinks-example-com-utm-tags',
       webAcl: 'shortlinks-example-com-redirect-acl',
       budget: 'shortlinks-example-com-monthly',
       edgeAlertsTopic: 'shortlinks-example-com-edge-alerts',

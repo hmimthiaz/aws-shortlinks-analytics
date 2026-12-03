@@ -9,6 +9,7 @@ import {
   type TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb'
 import {
+  addrKey,
   blockByEmailKey,
   blockBySubKey,
   INDEX_NAME,
@@ -17,6 +18,7 @@ import {
   type ItemKey,
   type MemberStatus,
 } from '../../src/shared/table-keys.js'
+import type { Profile } from '../../src/shared/profile.js'
 import type { DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
 import { PAGE_ITEMS, type TableKey } from './link-store.js'
@@ -37,7 +39,14 @@ export interface MemberItem {
   blockedAt?: string
   // The blocked email that blocked this member at sign-in, when it is not emailNorm.
   blockedEmailNorm?: string
+  // Keyed hash of emailNorm; its address record names this member (memberSub).
+  addr?: string
+  name?: string
+  picture?: string
+  // Seconds: the sign-in the name and picture came from.
+  profileAt?: number
 }
+type PersonProfile = Profile & { email: string }
 type DeletedBy = 'admin' | 'self'
 export type BlockKind = 'sub' | 'email'
 export interface BlockItem {
@@ -79,6 +88,9 @@ export interface MemberStore {
   putBlock(block: BlockItem): Promise<boolean>
   deleteBlock(kind: BlockKind, value: string): Promise<boolean>
   listBlocks(startKey?: TableKey): Promise<{ blocks: BlockItem[]; nextKey?: TableKey }>
+  // Keeps the profile from the latest sign-in; an older one or a missing member is ignored.
+  updateProfile(googleSub: string, profile: Profile, authTime: number): Promise<void>
+  profiles(subs: string[]): Promise<Map<string, PersonProfile>>
 }
 
 const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk']
@@ -114,6 +126,31 @@ function blockItem(block: BlockItem): Record<string, unknown> {
 
 function stripUndefined(fields: object): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined))
+}
+
+// The update that keeps a person's name and picture from their latest sign-in (authTime, seconds).
+export function profileUpdate(key: ItemKey, profile: Profile, authTime: number) {
+  const sets = ['profileAt = :t']
+  const removes: string[] = []
+  const values: Record<string, unknown> = { ':t': authTime }
+  if (profile.name === undefined) removes.push('#name')
+  else {
+    sets.push('#name = :name')
+    values[':name'] = profile.name
+  }
+  if (profile.picture === undefined) removes.push('picture')
+  else {
+    sets.push('picture = :picture')
+    values[':picture'] = profile.picture
+  }
+  return {
+    Key: key,
+    UpdateExpression: `SET ${sets.join(', ')}${removes.length > 0 ? ` REMOVE ${removes.join(', ')}` : ''}`,
+    ConditionExpression:
+      'attribute_exists(pk) AND (attribute_not_exists(profileAt) OR profileAt < :t)',
+    ExpressionAttributeNames: { '#name': 'name' },
+    ExpressionAttributeValues: values,
+  }
 }
 
 function statusUpdateInput(
@@ -163,6 +200,27 @@ export function memberPut(tableName: string, member: MemberItem): TransactItem {
         ...stripUndefined(member),
       },
       ConditionExpression: 'attribute_not_exists(pk)',
+    },
+  }
+}
+
+// Marks an address record as a member's: it keeps no expiry, and no invite can claim it.
+export function memberMark(
+  tableName: string,
+  digest: string,
+  sub: string,
+  extra?: { expression: string; values: Record<string, unknown> },
+): TransactItem {
+  const owner = 'attribute_not_exists(memberSub) OR memberSub = :sub'
+  return {
+    Update: {
+      TableName: tableName,
+      Key: addrKey(digest),
+      UpdateExpression:
+        'SET memberSub = :sub REMOVE #ttl, liveInvite, liveInviteUntil, memoryUntil',
+      ConditionExpression: extra ? `(${owner}) AND (${extra.expression})` : owner,
+      ExpressionAttributeNames: { '#ttl': 'ttl' },
+      ExpressionAttributeValues: { ':sub': sub, ...extra?.values },
     },
   }
 }
@@ -339,6 +397,41 @@ export function dynamoMemberStore(tableName: string, send: DocSend): MemberStore
       )
       const nextKey = out.LastEvaluatedKey as TableKey | undefined
       return { blocks: (out.Items ?? []).map(toBlock), ...(nextKey ? { nextKey } : {}) }
+    },
+
+    async updateProfile(googleSub, profile, authTime) {
+      await conditional(async () => {
+        await send(
+          new UpdateCommand({
+            TableName: tableName,
+            ...profileUpdate(memberKey(googleSub), profile, authTime),
+          }),
+        )
+      }, undefined)
+    },
+
+    async profiles(subs) {
+      const found = new Map<string, PersonProfile>()
+      await Promise.all(
+        [...new Set(subs)].map(async (sub) => {
+          const out = await send(
+            new GetCommand({
+              TableName: tableName,
+              Key: memberKey(sub),
+              ProjectionExpression: 'googleSub, email, #name, picture',
+              ExpressionAttributeNames: { '#name': 'name' },
+            }),
+          )
+          const item = out.Item
+          if (typeof item?.email !== 'string') return
+          found.set(sub, {
+            email: item.email,
+            ...(typeof item.name === 'string' ? { name: item.name } : {}),
+            ...(typeof item.picture === 'string' ? { picture: item.picture } : {}),
+          })
+        }),
+      )
+      return found
     },
   }
 }

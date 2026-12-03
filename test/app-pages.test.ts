@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildAppPages } from '../lib/app-pages.js'
 
 const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'"
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://*.googleusercontent.com; connect-src 'self'; form-action 'self'; base-uri 'none'"
 
 describe('buildAppPages', () => {
   const site = buildAppPages('example.com')

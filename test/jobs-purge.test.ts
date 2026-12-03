@@ -2,12 +2,16 @@ import {
   AdminDeleteUserCommand,
   UserNotFoundException,
 } from '@aws-sdk/client-cognito-identity-provider'
-import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
+import {
+  ConditionalCheckFailedException,
+  TransactionCanceledException,
+} from '@aws-sdk/client-dynamodb'
 import {
   BatchWriteCommand,
   DeleteCommand,
   GetCommand,
   QueryCommand,
+  TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
@@ -39,6 +43,9 @@ interface Setup {
   conflictOnMark?: boolean
   unprocessed?: number
   cognitoMissing?: boolean
+  addrItem?: Input
+  transactFails?: string[]
+  profileConflict?: boolean
 }
 
 const conflict = () => new ConditionalCheckFailedException({ message: 'no', $metadata: {} })
@@ -82,10 +89,25 @@ function setup(options: Setup = {}) {
     }
     if (command instanceof GetCommand) {
       calls.push({ kind: 'get', input })
+      if (String((input.Key as Input).pk).startsWith('ADDR#')) {
+        return options.addrItem ? { Item: options.addrItem } : {}
+      }
       return options.member ? { Item: options.member } : {}
     }
     if (command instanceof DeleteCommand) {
       calls.push({ kind: 'delete', input })
+      if (options.profileConflict && (input.Key as Input).sk === 'PROFILE') throw conflict()
+      return {}
+    }
+    if (command instanceof TransactWriteCommand) {
+      calls.push({ kind: 'transact', input })
+      if (options.transactFails) {
+        throw new TransactionCanceledException({
+          message: 'cancelled',
+          $metadata: {},
+          CancellationReasons: options.transactFails.map((Code) => ({ Code })),
+        })
+      }
       return {}
     }
     throw new Error('unexpected command')
@@ -248,12 +270,106 @@ describe('purgeAccount', () => {
     ])
     expect(tail[3]!.input).toMatchObject({
       Key: { pk: 'MEMBER#333', sk: 'PROFILE' },
-      ConditionExpression: '#s = :deleted AND deletedAt = :seen',
+      ConditionExpression: '#s = :deleted AND deletedAt = :seen AND attribute_not_exists(addr)',
       ExpressionAttributeValues: { ':deleted': 'deleted', ':seen': DELETED_AT },
     })
     expect(tail[4]!.input).toEqual({
       TableName: TABLE,
       Key: { pk: 'REQUEST#333', sk: 'REQUEST' },
+    })
+  })
+
+  it('fences the profile delete on a member without an address mark', async () => {
+    const { purger, calls } = setup({
+      member: { status: 'deleted', deletedAt: DELETED_AT },
+      partition,
+    })
+    await purger.account('333', ['u3'], NOW, DELETED_AT)
+    const profile = calls.find(
+      (c) => c.kind === 'delete' && (c.input.Key as Input).sk === 'PROFILE',
+    )
+    expect(profile!.input.ConditionExpression).toBe(
+      '#s = :deleted AND deletedAt = :seen AND attribute_not_exists(addr)',
+    )
+  })
+
+  describe('a member whose address is marked', () => {
+    const member = { status: 'deleted', deletedAt: DELETED_AT, addr: 'dig' }
+    const rejectedUntil = NOW + 10 * DAY_MS
+
+    it('deletes the profile and frees the address in one transaction', async () => {
+      const { purger, calls } = setup({
+        member,
+        partition,
+        addrItem: { memberSub: '333', rejectedUntil },
+      })
+      await purger.account('333', ['u3'], NOW, DELETED_AT)
+      const read = calls.filter((c) => c.kind === 'get').at(-1)!
+      expect(read.input).toMatchObject({
+        Key: { pk: 'ADDR#dig', sk: 'ADDR' },
+        ConsistentRead: true,
+      })
+      const transact = calls.find((c) => c.kind === 'transact')!
+      expect(transact.input.TransactItems).toEqual([
+        {
+          Delete: {
+            TableName: TABLE,
+            Key: { pk: 'MEMBER#333', sk: 'PROFILE' },
+            ConditionExpression: '#s = :deleted AND deletedAt = :seen AND addr = :addr',
+            ExpressionAttributeNames: { '#s': 'status' },
+            ExpressionAttributeValues: {
+              ':deleted': 'deleted',
+              ':seen': DELETED_AT,
+              ':addr': 'dig',
+            },
+          },
+        },
+        {
+          Update: {
+            TableName: TABLE,
+            Key: { pk: 'ADDR#dig', sk: 'ADDR' },
+            UpdateExpression: 'SET #ttl = :ttl REMOVE memberSub',
+            ConditionExpression: 'memberSub = :sub',
+            ExpressionAttributeNames: { '#ttl': 'ttl' },
+            ExpressionAttributeValues: { ':sub': '333', ':ttl': Math.ceil(rejectedUntil / 1000) },
+          },
+        },
+      ])
+      expect(calls.at(-1)!.input.Key).toEqual({ pk: 'REQUEST#333', sk: 'REQUEST' })
+    })
+
+    it('lets the freed address expire now when it holds no rejection', async () => {
+      const { purger, calls } = setup({ member, partition, addrItem: { memberSub: '333' } })
+      await purger.account('333', ['u3'], NOW, DELETED_AT)
+      const items = calls.find((c) => c.kind === 'transact')!.input.TransactItems as {
+        Update?: { ExpressionAttributeValues: Input }
+      }[]
+      expect(items[1]!.Update!.ExpressionAttributeValues[':ttl']).toBe(Math.ceil(NOW / 1000))
+    })
+
+    it('still deletes the profile when the address no longer names the member', async () => {
+      const { purger, calls } = setup({
+        member,
+        partition,
+        transactFails: ['None', 'ConditionalCheckFailed'],
+      })
+      await purger.account('333', ['u3'], NOW, DELETED_AT)
+      const retry = calls.filter((c) => c.kind === 'delete').at(-2)!
+      expect(retry.input).toMatchObject({
+        Key: { pk: 'MEMBER#333', sk: 'PROFILE' },
+        ConditionExpression: '#s = :deleted AND deletedAt = :seen AND addr = :addr',
+      })
+      expect(calls.at(-1)!.input.Key).toEqual({ pk: 'REQUEST#333', sk: 'REQUEST' })
+    })
+
+    it('stops when the member was restored or changed meanwhile', async () => {
+      const { purger, calls } = setup({
+        member,
+        partition,
+        transactFails: ['ConditionalCheckFailed', 'None'],
+      })
+      await purger.account('333', ['u3'], NOW, DELETED_AT)
+      expect(calls.at(-1)!.kind).toBe('transact')
     })
   })
 

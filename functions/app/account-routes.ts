@@ -3,6 +3,7 @@ import { TransactWriteCommand } from '@aws-sdk/lib-dynamodb'
 import { z } from 'zod'
 import { normaliseEmail } from '../../src/shared/email.js'
 import { errorName } from '../../src/shared/error-name.js'
+import type { Profile } from '../../src/shared/profile.js'
 import { DAY_MS } from '../../src/shared/time.js'
 import { inviteIndexKey, memberIndexKey, memberKey } from '../../src/shared/table-keys.js'
 import type { ApiDeps, ApiRequest, Routes } from './api.js'
@@ -345,8 +346,12 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
     if (!member) return notFound()
     const page = await invites.listByInviter(sub, startKey)
     const now = deps.now()
+    const inviterSub = member.invitedBy
+    const inviter =
+      inviterSub === undefined ? undefined : (await members.profiles([inviterSub])).get(inviterSub)
     return json(200, {
       member,
+      ...(inviter && inviterSub ? { inviter: { googleSub: inviterSub, ...inviter } } : {}),
       invites: page.invites.map((invite) => inviteView(invite, now)),
       nextCursor: page.nextKey ? encodeIndexCursor(page.nextKey) : null,
     })
@@ -406,8 +411,17 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
       if (!startKey) return invalidRequest()
     }
     const page = await members.listBlocks(startKey)
+    const subs = page.blocks.flatMap((b) => (b.kind === 'sub' && b.googleSub ? [b.googleSub] : []))
+    const people = subs.length > 0 ? await members.profiles(subs) : new Map<string, Profile>()
     return json(200, {
-      items: page.blocks,
+      items: page.blocks.map((block) => {
+        const person = block.googleSub === undefined ? undefined : people.get(block.googleSub)
+        return {
+          ...block,
+          ...(person?.name === undefined ? {} : { name: person.name }),
+          ...(person?.picture === undefined ? {} : { picture: person.picture }),
+        }
+      }),
       nextCursor: page.nextKey ? encodeCursor(page.nextKey) : null,
     })
   }

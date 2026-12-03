@@ -13,6 +13,7 @@ import {
   setCookie,
   type Result,
 } from './http.js'
+import { errorName } from '../../src/shared/error-name.js'
 import type { VerifyIdToken } from './id-token.js'
 import {
   authorizeUrl,
@@ -23,6 +24,7 @@ import {
   type OAuthConfig,
   type TokenClient,
 } from './oauth.js'
+import type { RefreshProfile } from './profile-refresh.js'
 
 const ID_MAX_AGE = 3600
 const REFRESH_MAX_AGE = 604800
@@ -32,6 +34,7 @@ export interface AuthDeps {
   oauth: OAuthConfig
   tokens: TokenClient
   verifyIdToken: VerifyIdToken
+  refreshProfile: RefreshProfile
   random?: (size: number) => Buffer
 }
 
@@ -108,7 +111,13 @@ export function createAuthRoutes(deps: AuthDeps): AuthRoutes {
         if (error instanceof TokenEndpointError) return signInFailed('token_exchange')
         throw error
       }
-      if (!(await deps.verifyIdToken(tokens.idToken))) return signInFailed('id_token')
+      const claims = await deps.verifyIdToken(tokens.idToken)
+      if (!claims) return signInFailed('id_token')
+      try {
+        await deps.refreshProfile(claims)
+      } catch (error) {
+        console.error('Profile refresh failed', { error: errorName(error) })
+      }
 
       return redirect('/', [
         setCookie(ID_COOKIE, tokens.idToken, ID_MAX_AGE, 'Strict'),

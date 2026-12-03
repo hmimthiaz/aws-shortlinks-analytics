@@ -65,9 +65,10 @@ function setup(over: { invitesEnabled?: boolean } = {}) {
     put: vi.fn().mockResolvedValue(true),
     listByState: vi.fn().mockResolvedValue({ requests: [stored] }),
     getAddr: vi.fn().mockResolvedValue(undefined),
-    approveItems: vi.fn().mockReturnValue(['a0', 'a1', 'a2', 'a3']),
+    approveItems: vi.fn().mockReturnValue(['a0', 'a1', 'a2', 'a3', 'a4']),
     rejectItems: vi.fn().mockReturnValue(['r0', 'r1']),
     transact: vi.fn().mockResolvedValue(undefined),
+    updateProfile: vi.fn().mockResolvedValue(undefined),
   } satisfies RequestStore & Record<string, unknown>
   const mailer = { send: vi.fn<(message: MailMessage) => Promise<void>>().mockResolvedValue() }
   const api = createApi({
@@ -129,6 +130,46 @@ const code = (r: { body?: string | undefined }) => parse(r).error
 const admin = () => actorOf('member', true)
 const decide = (createdAt = stored.createdAt) => ({ actor: admin(), body: { createdAt } })
 afterEach(() => vi.restoreAllMocks())
+
+describe('request profile', () => {
+  it("stores the sign-in's name and picture on a new request", async () => {
+    const { requests, call } = setup()
+    const actor = actorOf('stranger')
+    const profiled = {
+      ...actor,
+      claims: {
+        ...claims,
+        name: 'Ann Lee',
+        picture: 'https://lh3.googleusercontent.com/a',
+        authTime: 1700,
+      },
+    }
+    await call('POST', '/api/requests', { body: { reason: 'Friend' }, actor: profiled })
+    expect(requests.put.mock.calls[0]![0]).toMatchObject({
+      name: 'Ann Lee',
+      picture: 'https://lh3.googleusercontent.com/a',
+      profileAt: 1700,
+    })
+  })
+
+  it('lists requests with their name and picture', async () => {
+    const { requests, call } = setup()
+    requests.listByState.mockResolvedValue({
+      requests: [
+        {
+          ...stored,
+          name: 'Ann Lee',
+          picture: 'https://lh3.googleusercontent.com/a',
+          profileAt: 1700,
+        },
+      ],
+    })
+    const res = await call('GET', '/api/admin/requests', { actor: admin() })
+    const item = (JSON.parse(res.body ?? '{}') as { items: Record<string, unknown>[] }).items[0]
+    expect(item).toMatchObject({ name: 'Ann Lee', picture: 'https://lh3.googleusercontent.com/a' })
+    expect(item).not.toHaveProperty('profileAt')
+  })
+})
 
 describe('POST /api/requests', () => {
   it('stores a pending request', async () => {
@@ -266,12 +307,17 @@ describe('GET /api/admin/requests', () => {
 describe('approve', () => {
   const path = '/api/admin/requests/111/approve'
 
-  it('runs the four items and sends the welcome mail without the reason', async () => {
+  it('runs the five items and sends the welcome mail without the reason', async () => {
     const { requests, mailer, call } = setup()
     const res = await call('POST', path, decide())
     expect(res.statusCode).toBe(200)
-    expect(requests.approveItems).toHaveBeenCalledWith(stored, stored.createdAt, NOW)
-    expect(requests.transact).toHaveBeenCalledWith(['a0', 'a1', 'a2', 'a3'])
+    expect(requests.approveItems).toHaveBeenCalledWith(
+      stored,
+      stored.createdAt,
+      addressDigest('k', 'a@x.test'),
+      NOW,
+    )
+    expect(requests.transact).toHaveBeenCalledWith(['a0', 'a1', 'a2', 'a3', 'a4'])
     expect(parse(res).member).toMatchObject({ googleSub: '111', via: 'request' })
     expect(mailer.send).toHaveBeenCalledTimes(1)
     const message = mailer.send.mock.calls[0]![0]
@@ -291,10 +337,11 @@ describe('approve', () => {
   })
 
   it.each([
-    [['ConditionalCheckFailed', 'None', 'None', 'None'], 'request_not_pending'],
-    [['None', 'ConditionalCheckFailed', 'None', 'None'], 'already_member'],
-    [['None', 'None', 'ConditionalCheckFailed', 'None'], 'blocked'],
-    [['None', 'None', 'None', 'ConditionalCheckFailed'], 'blocked'],
+    [['ConditionalCheckFailed', 'None', 'None', 'None', 'None'], 'request_not_pending'],
+    [['None', 'ConditionalCheckFailed', 'None', 'None', 'None'], 'already_member'],
+    [['None', 'None', 'ConditionalCheckFailed', 'None', 'None'], 'blocked'],
+    [['None', 'None', 'None', 'ConditionalCheckFailed', 'None'], 'blocked'],
+    [['None', 'None', 'None', 'None', 'ConditionalCheckFailed'], 'already_member'],
   ])('maps cancellation %j to %s', async (codes, error) => {
     const { mailer, requests, call } = setup()
     requests.transact.mockRejectedValue(cancelled(...codes))
