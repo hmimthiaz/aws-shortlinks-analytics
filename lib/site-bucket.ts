@@ -208,6 +208,7 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
         escapeHtml(days(limits.deletedAccountRecoveryDays)),
       )
       .replaceAll('{{APP_URL}}', escapeHtml(appUrl))
+      .replaceAll('{{APP_HOST}}', escapeHtml(values.appHost))
       .replaceAll('{{SOURCE_URL}}', escapeHtml(sourceUrl))
       .replaceAll('{{README_URL}}', escapeHtml(readmeUrl))
       .replaceAll('{{CONTACT_MESSAGE_DAYS}}', escapeHtml(days(limits.contactMessageDays)))

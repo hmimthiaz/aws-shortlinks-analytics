@@ -3,14 +3,362 @@
   <head>
     {{SECTION:head}}
   </head>
-  <body>
+  <body class="min-h-screen bg-base-100 text-base-content antialiased">
     {{SECTION:header}}
     <main>
-      <p class="wordmark">{{SITE_LABEL}}<span>{{SITE_TLD}}</span></p>
-      <p class="tagline">Short links, by invitation.</p>
-      <p class="lede">
-        A private link shortener. Every link here is created by an approved member.
-      </p>
+      <section class="relative overflow-hidden">
+        {{SECTION:home-hero}}
+        <div class="relative mx-auto max-w-6xl px-4 pb-16">
+          <div
+            class="relative mx-auto max-w-5xl min-w-0"
+            role="img"
+            aria-label="Example of the app: a list of short links and a click chart"
+          >
+            <div
+              class="sunset absolute -inset-x-6 bottom-0 top-24 rounded-[3rem] opacity-20 blur-3xl"
+              aria-hidden="true"
+            ></div>
+            <div class="frame relative overflow-hidden text-left" aria-hidden="true">
+              <div class="flex items-center gap-2 border-b border-base-300 bg-base-200 px-4 py-2.5">
+                <span class="size-3 rounded-full bg-base-300"></span
+                ><span class="size-3 rounded-full bg-base-300"></span
+                ><span class="size-3 rounded-full bg-base-300"></span>
+                <span
+                  class="mx-auto rounded-md bg-base-100 px-3 py-0.5 text-xs text-base-content/60"
+                  >{{APP_HOST}}</span
+                >
+              </div>
+              <div class="grid min-w-0 md:grid-cols-[1.35fr_1fr]">
+                <div class="min-w-0 border-base-300 p-4 sm:p-5 md:border-r">
+                  <div class="flex items-center justify-between">
+                    <h3 class="font-semibold">My links</h3>
+                    <span class="btn btn-primary btn-sm">{{ICON:plus|size-4}}New link</span>
+                  </div>
+                  <div class="mt-3 flex gap-2">
+                    <span class="input input-sm flex-1"
+                      >{{ICON:search|size-4 text-base-content/50}}<span class="text-base-content/50"
+                        >Search code or destination</span
+                      ></span
+                    ><span class="btn btn-sm hidden sm:inline-flex"
+                      >All statuses {{ICON:chevron-down|size-3}}</span
+                    >
+                  </div>
+                  <div class="mt-3 overflow-hidden rounded-xl border border-base-300">
+                    <div
+                      class="flex min-w-0 items-center justify-between gap-3 border-t border-base-300 px-4 py-3 first:border-t-0"
+                    >
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 font-mono text-sm">
+                          {{SITE_NAME}}/k7f2qax
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            class="size-3.5 text-base-content/40"
+                            aria-hidden="true"
+                          >
+                            <rect x="8" y="8" width="12" height="12" rx="2" />
+                            <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+                          </svg>
+                        </div>
+                        <div class="truncate text-xs text-base-content/60">
+                          example.com/spring-launch-2026 · 3 Dec 2026
+                        </div>
+                      </div>
+                      <div class="text-right">
+                        <div class="font-semibold">1,284</div>
+                        <div class="text-xs text-base-content/50">clicks</div>
+                      </div>
+                    </div>
+                    <div
+                      class="flex min-w-0 items-center justify-between gap-3 border-t border-base-300 px-4 py-3 first:border-t-0 max-sm:hidden"
+                    >
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 font-mono text-sm">
+                          {{SITE_NAME}}/m3xw9pe
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            class="size-3.5 text-base-content/40"
+                            aria-hidden="true"
+                          >
+                            <rect x="8" y="8" width="12" height="12" rx="2" />
+                            <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+                          </svg>
+                        </div>
+                        <div class="truncate text-xs text-base-content/60">
+                          example.com/menu.pdf · 2 Dec 2026
+                        </div>
+                      </div>
+                      <div class="text-right">
+                        <div class="font-semibold">312</div>
+                        <div class="text-xs text-base-content/50">clicks</div>
+                      </div>
+                    </div>
+                    <div
+                      class="flex min-w-0 items-center justify-between gap-3 border-t border-base-300 px-4 py-3 first:border-t-0"
+                    >
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 font-mono text-sm">
+                          {{SITE_NAME}}/t8vd4cn
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            class="size-3.5 text-base-content/40"
+                            aria-hidden="true"
+                          >
+                            <rect x="8" y="8" width="12" height="12" rx="2" />
+                            <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+                          </svg>
+                          <span class="badge badge-ghost badge-sm gap-1 font-sans"
+                            >{{ICON:pause|size-3}}Paused</span
+                          >
+                        </div>
+                        <div class="truncate text-xs text-base-content/60">
+                          forms.example.com/rsvp · 2 Dec 2026
+                        </div>
+                      </div>
+                      <div class="text-right">
+                        <div class="font-semibold">57</div>
+                        <div class="text-xs text-base-content/50">clicks</div>
+                      </div>
+                    </div>
+                    <div
+                      class="flex min-w-0 items-center justify-between gap-3 border-t border-base-300 px-4 py-3 first:border-t-0 max-sm:hidden"
+                    >
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 font-mono text-sm">
+                          {{SITE_NAME}}/q2hn6rw
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            class="size-3.5 text-base-content/40"
+                            aria-hidden="true"
+                          >
+                            <rect x="8" y="8" width="12" height="12" rx="2" />
+                            <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+                          </svg>
+                        </div>
+                        <div class="truncate text-xs text-base-content/60">
+                          slides.example.com/aws-talk · 1 Dec 2026
+                        </div>
+                      </div>
+                      <div class="text-right">
+                        <div class="font-semibold">96</div>
+                        <div class="text-xs text-base-content/50">clicks</div>
+                      </div>
+                    </div>
+                    <div
+                      class="flex justify-between border-t border-base-300 bg-base-200 px-4 py-2 text-xs text-base-content/50"
+                    >
+                      <span
+                        ><span class="sm:hidden">Showing 2 · </span
+                        ><span class="max-sm:hidden">Showing 4 · </span></span
+                      ><span>That's everything</span>
+                    </div>
+                  </div>
+                </div>
+                <div
+                  class="min-w-0 space-y-4 border-t border-base-300 bg-base-200/40 p-4 sm:p-5 md:border-t-0"
+                >
+                  <div class="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 class="font-semibold">
+                      Stats for <span class="font-mono">{{SITE_NAME}}/k7f2qax</span>
+                    </h3>
+                    <div class="flex gap-0.5 rounded-lg bg-base-200 p-0.5 text-xs">
+                      <span class="rounded-md px-1.5 py-0.5">7d</span
+                      ><span class="rounded-md bg-base-100 px-1.5 py-0.5 font-semibold shadow-sm"
+                        >30d</span
+                      ><span class="rounded-md px-1.5 py-0.5">90d</span>
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-3 gap-2">
+                    <div class="rounded-lg border border-base-300 bg-base-100 p-2.5">
+                      <div class="text-xs text-base-content/60">Human clicks</div>
+                      <div class="text-lg font-bold">1,284</div>
+                    </div>
+                    <div class="rounded-lg border border-base-300 bg-base-100 p-2.5">
+                      <div class="text-xs text-base-content/60">Bot hits</div>
+                      <div class="text-lg font-bold">402</div>
+                    </div>
+                    <div class="rounded-lg border border-base-300 bg-base-100 p-2.5">
+                      <div class="text-xs text-base-content/60">Best day</div>
+                      <div class="text-lg font-bold">212</div>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-xs text-base-content/60">
+                      <span class="font-semibold text-base-content">Clicks per day</span
+                      ><span class="flex items-center gap-2"
+                        ><span class="flex items-center gap-1"
+                          ><i class="inline-block size-2 rounded-full bar"></i>Humans</span
+                        ><span class="flex items-center gap-1"
+                          ><i class="inline-block size-2 rounded-full bar-soft"></i>Bots</span
+                        ></span
+                      >
+                    </div>
+                    <div class="mt-2 flex h-24 items-stretch gap-1">
+                      <div class="flex flex-1 flex-col justify-end gap-px">
+                        <div class="rounded-t-sm bar-soft h-[17%]"></div>
+                        <div class="bar h-[11%]"></div>
+                      </div>
+                      <div class="flex flex-1 flex-col justify-end gap-px">
+                        <div class="rounded-t-sm bar-soft h-[11%]"></div>
+                        <div class="bar h-[17%]"></div>
+                      </div>
+                      <div class="flex flex-1 flex-col justify-end gap-px">
+                        <div class="rounded-t-sm bar-soft h-[22%]"></div>
+                        <div class="bar h-[11%]"></div>
+                      </div>
+                      <div class="flex flex-1 flex-col justify-end gap-px">
+                        <div class="rounded-t-sm bar-soft h-[17%]"></div>
+                        <div class="bar h-[28%]"></div>
+                      </div>
+                      <div class="flex flex-1 flex-col justify-end gap-px">
+                        <div class="rounded-t-sm bar-soft h-[17%]"></div>
+                        <div class="bar h-[22%]"></div>
+                      </div>
+                      <div class="flex flex-1 flex-col justify-end gap-px">
+                        <div class="rounded-t-sm bar-soft h-[22%]"></div>
+                        <div class="bar h-[39%]"></div>
+                      </div>
+                      <div class="flex flex-1 flex-col justify-end gap-px">
+                        <div class="rounded-t-sm bar-soft h-[28%]"></div>
+                        <div class="bar h-[61%]"></div>
+                      </div>
+                      <div class="flex flex-1 flex-col justify-end gap-px">
+                        <div class="rounded-t-sm bar-soft h-[33%]"></div>
+                        <div class="bar h-[67%]"></div>
+                      </div>
+                      <div class="flex flex-1 flex-col justify-end gap-px">
+                        <div class="rounded-t-sm bar-soft h-[22%]"></div>
+                        <div class="bar h-[50%]"></div>
+                      </div>
+                      <div class="flex flex-1 flex-col justify-end gap-px">
+                        <div class="rounded-t-sm bar-soft h-[28%]"></div>
+                        <div class="bar h-[39%]"></div>
+                      </div>
+                      <div class="flex flex-1 flex-col justify-end gap-px">
+                        <div class="rounded-t-sm bar-soft h-[17%]"></div>
+                        <div class="bar h-[33%]"></div>
+                      </div>
+                      <div class="flex flex-1 flex-col justify-end gap-px">
+                        <div class="rounded-t-sm bar-soft h-[22%]"></div>
+                        <div class="bar h-[33%]"></div>
+                      </div>
+                      <div class="flex flex-1 flex-col justify-end gap-px">
+                        <div class="rounded-t-sm bar-soft h-[17%]"></div>
+                        <div class="bar h-[28%]"></div>
+                      </div>
+                      <div class="flex flex-1 flex-col justify-end gap-px">
+                        <div class="rounded-t-sm bar-soft h-[17%]"></div>
+                        <div class="bar h-[22%]"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="grid gap-4 sm:grid-cols-3 sm:gap-3 max-sm:hidden">
+                    <div>
+                      <div class="flex items-center gap-1.5 text-xs font-semibold">
+                        {{ICON:globe|size-4}}Countries
+                      </div>
+                      <div class="mt-1.5">
+                        <div class="flex justify-between text-xs">
+                          <span class="truncate">UAE</span><span class="font-mono">61%</span>
+                        </div>
+                        <div class="mt-1 h-1 rounded-full bg-base-300">
+                          <div class="h-1 rounded-full sunset w-[61%]"></div>
+                        </div>
+                      </div>
+                      <div class="mt-1.5">
+                        <div class="flex justify-between text-xs">
+                          <span class="truncate">UK</span><span class="font-mono">14%</span>
+                        </div>
+                        <div class="mt-1 h-1 rounded-full bg-base-300">
+                          <div class="h-1 rounded-full sunset w-[14%]"></div>
+                        </div>
+                      </div>
+                      <div class="mt-1.5">
+                        <div class="flex justify-between text-xs">
+                          <span class="truncate">India</span><span class="font-mono">9%</span>
+                        </div>
+                        <div class="mt-1 h-1 rounded-full bg-base-300">
+                          <div class="h-1 rounded-full sunset w-[9%]"></div>
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <div class="flex items-center gap-1.5 text-xs font-semibold">
+                        {{ICON:external-link|size-4}}Referrers
+                      </div>
+                      <div class="mt-1.5">
+                        <div class="flex justify-between text-xs">
+                          <span class="truncate">linkedin.com</span
+                          ><span class="font-mono">48%</span>
+                        </div>
+                        <div class="mt-1 h-1 rounded-full bg-base-300">
+                          <div class="h-1 rounded-full sunset w-[48%]"></div>
+                        </div>
+                      </div>
+                      <div class="mt-1.5">
+                        <div class="flex justify-between text-xs">
+                          <span class="truncate">Direct</span><span class="font-mono">31%</span>
+                        </div>
+                        <div class="mt-1 h-1 rounded-full bg-base-300">
+                          <div class="h-1 rounded-full sunset w-[31%]"></div>
+                        </div>
+                      </div>
+                      <div class="mt-1.5">
+                        <div class="flex justify-between text-xs">
+                          <span class="truncate">x.com</span><span class="font-mono">12%</span>
+                        </div>
+                        <div class="mt-1 h-1 rounded-full bg-base-300">
+                          <div class="h-1 rounded-full sunset w-[12%]"></div>
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <div class="flex items-center gap-1.5 text-xs font-semibold">
+                        {{ICON:smartphone|size-4}}Devices
+                      </div>
+                      <div class="mt-1.5">
+                        <div class="flex justify-between text-xs">
+                          <span class="truncate">Mobile</span><span class="font-mono">72%</span>
+                        </div>
+                        <div class="mt-1 h-1 rounded-full bg-base-300">
+                          <div class="h-1 rounded-full sunset w-[72%]"></div>
+                        </div>
+                      </div>
+                      <div class="mt-1.5">
+                        <div class="flex justify-between text-xs">
+                          <span class="truncate">Desktop</span><span class="font-mono">25%</span>
+                        </div>
+                        <div class="mt-1 h-1 rounded-full bg-base-300">
+                          <div class="h-1 rounded-full sunset w-[25%]"></div>
+                        </div>
+                      </div>
+                      <div class="mt-1.5">
+                        <div class="flex justify-between text-xs">
+                          <span class="truncate">Tablet</span><span class="font-mono">3%</span>
+                        </div>
+                        <div class="mt-1 h-1 rounded-full bg-base-300">
+                          <div class="h-1 rounded-full sunset w-[3%]"></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
     {{SECTION:footer}}
   </body>

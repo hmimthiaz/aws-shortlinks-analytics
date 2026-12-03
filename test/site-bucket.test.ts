@@ -222,10 +222,10 @@ describe('renderSite', () => {
 
   it('splits the wordmark into label and TLD', () => {
     const index = site.get('index.html') ?? ''
-    expect(index).toContain('example<span>.com</span>')
+    expect(index).toContain('example<span class="text-base-content/50">.com</span>')
     expect(index).not.toContain('{{')
     const nested = renderSite(SITE_DIR, values('a.b.example.com')).get('index.html') ?? ''
-    expect(nested).toContain('a.b.example<span>.com</span>')
+    expect(nested).toContain('a.b.example<span class="text-base-content/50">.com</span>')
   })
 
   it('throws on a non-text file', () => {
