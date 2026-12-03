@@ -32,6 +32,11 @@ function asText(value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value)
 }
 
+function principalServices(document: unknown): unknown[] {
+  const statements = (document as { Statement?: { Principal?: { Service?: unknown } }[] }).Statement
+  return (statements ?? []).flatMap((statement) => [statement.Principal?.Service ?? []].flat())
+}
+
 describe('LogsStack', () => {
   it('creates a one-day log group', () => {
     template.hasResourceProperties('AWS::Logs::LogGroup', {
@@ -92,7 +97,9 @@ describe('LogsStack', () => {
     const roles = Object.entries(template.findResources('AWS::IAM::Role')) as [string, Resource][]
     const policies = Object.values(template.findResources('AWS::IAM::Policy')) as Resource[]
     const match = roles.some(([roleId, role]) => {
-      if (!asText(role.Properties.AssumeRolePolicyDocument).includes('logs.amazonaws.com')) {
+      if (
+        !principalServices(role.Properties.AssumeRolePolicyDocument).includes('logs.amazonaws.com')
+      ) {
         return false
       }
       return policies.some((policy) => {
