@@ -127,7 +127,6 @@ describe('renderSite', () => {
       const indexed = !['404.html', 'link-disabled.html', 'link-removed.html'].includes(key)
       if (indexed) expect(body, key).toContain('data-ga-id="G-TEST1234"')
       else expect(body, key).not.toContain('consent.js')
-      expect(body, key).toContain('data-cookie-settings')
     }
     const privacy = flat(withGa.get('privacy.html'))
     expect(privacy).toContain('Google Analytics')
@@ -251,7 +250,7 @@ describe('renderSite', () => {
     writeFileSync(
       join(dir, 'page.html'),
       '{{SITE_NAME}} {{SITE_LABEL}} {{SITE_TLD}} {{CONTACT_EMAIL}} {{OPERATOR_NAME}} ' +
-        '{{COOKIE_SETTINGS}} {{ANALYTICS_POLICY}} {{MAIL_DOMAIN}} {{INVITE_EXPIRY_DAYS}}',
+        '{{ANALYTICS_POLICY}} {{MAIL_DOMAIN}} {{INVITE_EXPIRY_DAYS}}',
     )
     writeFileSync(join(dir, 'partials', 'analytics-policy.html'), '{{OPERATOR_NAME}} uses GA')
     writeFileSync(join(dir, 'app.js'), 'console.log(1)')
@@ -263,7 +262,6 @@ describe('renderSite', () => {
       expect(page).toContain('A &amp; B &lt;x&gt;')
       expect(page).toContain('c@example.com')
       expect(page).not.toContain('{{')
-      expect(page).not.toContain('data-cookie-settings')
       expect(page).not.toContain('uses GA')
       expect(out.get('app.js')).toBe('console.log(1)')
       expect([...out.keys()].some((k) => k.startsWith('partials'))).toBe(false)
@@ -274,13 +272,12 @@ describe('renderSite', () => {
       expect(out.get('page.html')).toContain('m&lt;x&gt;.example.com 3 days')
     })
 
-    it('adds the settings button and the policy when an id is set', () => {
+    it('adds the policy when an id is set', () => {
       const out = renderSite(
         dir,
         values('example.com', { operatorName, googleAnalyticsId: 'G-TEST1234' }),
       )
       const page = out.get('page.html') ?? ''
-      expect(page).toContain('data-cookie-settings')
       expect(page).toContain('A &amp; B &lt;x&gt; uses GA')
       expect([...out.keys()].some((k) => k.startsWith('partials'))).toBe(false)
     })

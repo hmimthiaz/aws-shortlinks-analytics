@@ -213,13 +213,10 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
       .replaceAll('{{CONTACT_MESSAGE_DAYS}}', escapeHtml(days(limits.contactMessageDays)))
       .replaceAll('{{YEAR}}', escapeHtml(String(values.year)))
 
-  let cookieSettings = ''
   let analyticsPolicy = ''
   if (gaId) {
     const partial = files.get(ANALYTICS_POLICY_PARTIAL)
     if (partial === undefined) throw new Error(`Missing partial: ${ANALYTICS_POLICY_PARTIAL}`)
-    cookieSettings =
-      '<button type="button" class="link" data-cookie-settings>Cookie settings</button>'
     analyticsPolicy = fill(partial)
   }
 
@@ -240,9 +237,7 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
       readmeUrl,
       indexed: canonical !== undefined,
     }
-    const filled = fill(fillSections(body, ctx))
-      .replaceAll('{{COOKIE_SETTINGS}}', cookieSettings)
-      .replaceAll('{{ANALYTICS_POLICY}}', analyticsPolicy)
+    const filled = fill(fillSections(body, ctx)).replaceAll('{{ANALYTICS_POLICY}}', analyticsPolicy)
     rendered.set(key, assertFilled(decorateExternalLinks(fillIcons(filled), link), key))
   }
   const cssSource = join(dir, SITE_CSS_SOURCE)
