@@ -66,6 +66,17 @@ export class AppSiteStack extends cdk.Stack {
         input: scheduler.ScheduleTargetInput.fromObject({ mode: 'cleanup' }),
       }),
     })
+    new scheduler.Schedule(this, 'DigestSchedule', {
+      scheduleName: names.digestSchedule,
+      schedule: scheduler.ScheduleExpression.cron({
+        minute: '0',
+        hour: String(config.limits.requestDigestHourLocal),
+        timeZone: cdk.TimeZone.of(config.timeZone),
+      }),
+      target: new schedulerTargets.LambdaInvoke(this.jobs.fn, {
+        input: scheduler.ScheduleTargetInput.fromObject({ mode: 'digest' }),
+      }),
+    })
     const addressKey = new secretsmanager.Secret(this, 'AddressKey', {
       secretName: names.addressKeySecret,
       description: 'Key for the keyed hash of invited and rejected email addresses',

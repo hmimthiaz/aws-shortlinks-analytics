@@ -22,7 +22,6 @@
     "deploy": "tsx scripts/cdk.ts deploy --all",
     "diff": "tsx scripts/cdk.ts diff",
     "bootstrap": "tsx scripts/cdk.ts bootstrap",
-    "link:put": "tsx scripts/put-link.ts",
     "migrate:phase6": "tsx scripts/migrate-phase6.ts",
     "gate": "pnpm typecheck && pnpm lint && pnpm test && pnpm synth"
   },
@@ -33,6 +32,7 @@
     "@aws-sdk/client-lambda": "^3.1182.0",
     "@aws-sdk/client-s3": "^3.1182.0",
     "@aws-sdk/client-secrets-manager": "^3.1182.0",
+    "@aws-sdk/client-sesv2": "^3.1182.0",
     "@aws-sdk/client-sts": "^3.1182.0",
     "@aws-sdk/lib-dynamodb": "^3.1182.0",
     "aws-cdk-lib": "^2.278.0",

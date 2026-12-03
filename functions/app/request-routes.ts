@@ -1,7 +1,8 @@
 import { TransactionCanceledException } from '@aws-sdk/client-dynamodb'
 import { z } from 'zod'
 import { addressDigest, type LoadAddressKey } from '../../src/shared/address-key.js'
-import { MailDisabledError, type MailMessage, type Mailer } from '../../src/shared/mailer.js'
+import { welcomeMessage } from '../../src/mail/templates.js'
+import { MailDisabledError, type Mailer } from '../../src/shared/mailer.js'
 import { DAY_MS } from '../../src/shared/time.js'
 import type { ApiDeps, ApiRequest, Routes } from './api.js'
 import { errorResult, json, type Result } from './http.js'
@@ -92,15 +93,6 @@ export function createRequestRoutes(deps: RequestDeps): Routes {
     })
   }
 
-  function welcome(request: RequestItem): MailMessage {
-    return {
-      to: request.email,
-      subject: `You're in at ${deps.domain}`,
-      text: `Your request to join ${deps.domain} was approved.\nSign in at ${settings.appOrigin}/`,
-      tags: { kind: 'welcome' },
-    }
-  }
-
   async function approve(sub: string): Promise<Result> {
     const request = await requests.get(sub)
     if (!request) return notFound()
@@ -114,7 +106,7 @@ export function createRequestRoutes(deps: RequestDeps): Routes {
       throw error
     }
     try {
-      await deps.mailer.send(welcome(request))
+      await deps.mailer.send(welcomeMessage({ to: request.email }, settings))
     } catch (error) {
       if (!(error instanceof MailDisabledError)) console.error('Approval mail failed', { error })
     }

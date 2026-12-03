@@ -1,9 +1,9 @@
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import { dynamoBlocklistStore } from '../../src/check/blocklist.js'
 import { liveLinkChecker } from '../../src/check/live-checker.js'
+import { mailNotify } from '../../src/mail/mail-notify.js'
+import { liveSesSend, sesMailer } from '../../src/mail/ses-mailer.js'
 import { createAddressKeyLoader } from '../../src/shared/address-key.js'
-import { disabledMailer } from '../../src/shared/mailer.js'
-import { logNotify } from '../../src/shared/notify.js'
 import { parseSettings } from '../../src/shared/settings.js'
 import { createActorResolver, type ResolveActor } from './actor.js'
 import { createApi, type ApiRequest } from './api.js'
@@ -116,6 +116,15 @@ function liveDeps(): AppDeps {
   const members = dynamoMemberStore(requireEnv('TABLE_NAME'), send)
   const requests = dynamoRequestStore(requireEnv('TABLE_NAME'), send)
   const invites = dynamoInviteStore(requireEnv('TABLE_NAME'), send, settings)
+  const mailer = sesMailer(
+    {
+      mailFrom: settings.mailFrom,
+      configurationSetName: requireEnv('MAIL_CONFIG_SET'),
+      emailsEnabled: settings.emailsEnabled,
+    },
+    liveSesSend(),
+  )
+  const notify = mailNotify(mailer, requireEnv('ALERT_EMAIL'), settings.domain)
   return {
     verifyIdToken,
     resolveActor: createActorResolver({ admin, members, requests, settings, now }),
@@ -135,7 +144,7 @@ function liveDeps(): AppDeps {
         send,
         fetcherFunction: requireEnv('FETCHER_FUNCTION'),
         webRiskSecret: requireEnv('WEB_RISK_SECRET'),
-        notify: logNotify,
+        notify,
       }),
       blocklist: dynamoBlocklistStore(requireEnv('TABLE_NAME'), send),
       startJob: lambdaStartJob(requireEnv('JOBS_FUNCTION')),
@@ -144,7 +153,7 @@ function liveDeps(): AppDeps {
       members,
       tableName: requireEnv('TABLE_NAME'),
       send,
-      mailer: disabledMailer(),
+      mailer,
       loadAddressKey: createAddressKeyLoader(requireEnv('ADDRESS_KEY_SECRET')),
       admin,
       settings,

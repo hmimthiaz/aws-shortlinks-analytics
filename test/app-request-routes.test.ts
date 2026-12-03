@@ -276,13 +276,11 @@ describe('approve', () => {
     const message = mailer.send.mock.calls[0]![0]
     expect(message).toMatchObject({
       to: 'A@x.test',
-      subject: "You're in at example.com",
+      subject: "You're in: example.com",
       tags: { kind: 'welcome' },
     })
     expect(message.text).not.toContain('Friend of Sam')
-    expect(message.text).toBe(
-      `Your request to join example.com was approved.\nSign in at ${settings.appOrigin}/`,
-    )
+    expect(message.text).toContain(`Sign in at ${settings.appOrigin}/`)
   })
 
   it('answers 404 for a missing request', async () => {

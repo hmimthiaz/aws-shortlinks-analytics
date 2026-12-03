@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { z } from 'zod'
+import { inviteEmailCap } from '../../src/mail/invite-email-cap.js'
+import { inviteMessage } from '../../src/mail/templates.js'
 import { addressDigest, type LoadAddressKey } from '../../src/shared/address-key.js'
 import { emailDomain, normaliseEmail } from '../../src/shared/email.js'
 import type { Mailer } from '../../src/shared/mailer.js'
@@ -9,7 +11,10 @@ import { errorResult, json, type Result } from './http.js'
 import { decodeIndexCursor, encodeIndexCursor } from './index-cursor.js'
 import type { InviteItem, InviteStore } from './invite-store.js'
 
-export type InviteDeps = Pick<ApiDeps, 'settings' | 'domain' | 'now' | 'randomToken' | 'admin'> & {
+export type InviteDeps = Pick<
+  ApiDeps,
+  'settings' | 'domain' | 'now' | 'randomToken' | 'admin' | 'tableName' | 'send' | 'inviteCap'
+> & {
   invites: InviteStore
   mailer: Mailer
   loadAddressKey: LoadAddressKey
@@ -82,6 +87,7 @@ export function inviteView(invite: InviteItem, now: number) {
 export function createInviteRoutes(deps: InviteDeps): Routes {
   const { invites, settings } = deps
   const newToken = deps.randomToken ?? defaultToken
+  const cap = deps.inviteCap ?? inviteEmailCap(deps.tableName, deps.send, settings)
 
   async function list(req: ApiRequest): Promise<Result> {
     const { actor } = req
@@ -110,9 +116,12 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
     if (!parsed.success) return errorResult(400, 'invalid_request')
     const emailNorm = normaliseEmail(parsed.data.email)
     if (emailNorm === actor.emailNorm) return errorResult(409, 'cannot_invite')
+    const now = deps.now()
+    if (!(await cap.reserve(now))) {
+      return errorResult(429, 'daily_limit', 'Daily limit reached. Try again tomorrow.')
+    }
     const token = newToken()
     const inviteId = inviteIdOf(token)
-    const now = deps.now()
     const result = await invites.send({
       inviterSub: actor.googleSub,
       isAdmin: actor.isAdmin,
@@ -123,6 +132,7 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
       now,
     })
     if (!result.ok) {
+      await cap.refund(now)
       switch (result.reason) {
         case 'no_slot':
           return errorResult(
@@ -136,23 +146,21 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
           return cannotInvite()
       }
     }
-    const inviter = actor.claims.email
-    const expires = new Date(result.invite.expiresAt).toISOString().slice(0, 10)
-    try {
-      await deps.mailer.send({
+    const message = inviteMessage(
+      {
         to: emailNorm,
-        subject: `${inviter} invited you to ${deps.domain}`,
-        text: [
-          `${inviter} invited you to ${deps.domain}.`,
-          'Open this link and sign in with the Google account for this address (Gmail or Google Workspace):',
-          `${settings.appOrigin}/#/invite/${token}`,
-          `The invite expires on ${expires}.`,
-        ].join('\n'),
-        tags: { kind: 'invite' },
-      })
+        inviterEmail: actor.claims.email,
+        inviterSub: actor.isAdmin ? undefined : actor.googleSub,
+        link: `${settings.appOrigin}/#/invite/${token}`,
+      },
+      settings,
+    )
+    try {
+      await deps.mailer.send(message)
     } catch (error) {
       console.error('Invite mail failed', { error })
       await invites.withdraw(inviteId)
+      await cap.refund(now)
       return errorResult(503, 'mail_failed', "Couldn't send the invite. Try again.")
     }
     return json(201, { invite: inviteView(result.invite, now) })

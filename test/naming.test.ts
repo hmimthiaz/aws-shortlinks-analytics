@@ -46,6 +46,8 @@ describe('siteNames', () => {
       recheckFunction: 'shortlinks-example-com-recheck',
       recheckSchedule: 'shortlinks-example-com-recheck',
       cleanupSchedule: 'shortlinks-example-com-cleanup',
+      digestSchedule: 'shortlinks-example-com-digest',
+      mailEventsRule: 'shortlinks-example-com-mail-events',
       appSiteStack: 'shortlinks-example-com-admin',
       appFunction: 'shortlinks-example-com-admin-api',
       appAcl: 'shortlinks-example-com-admin-acl',
@@ -56,6 +58,9 @@ describe('siteNames', () => {
       webRiskSecret: 'shortlinks-example-com/web-risk',
       accessLogGroup: '/aws/vendedlogs/shortlinks-example-com/redirect-access',
       recheckFailedAlarm: 'shortlinks-example-com-recheck-failed',
+      mailConfigSet: 'shortlinks-example-com-mail',
+      mailBounceAlarm: 'shortlinks-example-com-mail-bounces',
+      mailComplaintAlarm: 'shortlinks-example-com-mail-complaints',
     })
   })
 
@@ -69,6 +74,10 @@ describe('siteNames', () => {
 
   it('does not length-check the re-check alarm', () => {
     expect(siteNames('a'.repeat(35) + '.com').recheckFailedAlarm).toHaveLength(65)
+  })
+
+  it('does not length-check the mail alarms', () => {
+    expect(siteNames('a'.repeat(35) + '.com').mailComplaintAlarm).toHaveLength(66)
   })
 
   it('keeps every stats name within 64 characters for the longest domain', () => {

@@ -2,13 +2,16 @@ import { fileURLToPath } from 'node:url'
 import * as cdk from 'aws-cdk-lib'
 import type * as cognito from 'aws-cdk-lib/aws-cognito'
 import type * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
+import * as events from 'aws-cdk-lib/aws-events'
+import * as eventTargets from 'aws-cdk-lib/aws-events-targets'
 import * as iam from 'aws-cdk-lib/aws-iam'
 import * as lambda from 'aws-cdk-lib/aws-lambda'
 import * as lambdaNode from 'aws-cdk-lib/aws-lambda-nodejs'
 import * as logs from 'aws-cdk-lib/aws-logs'
 import { Construct } from 'constructs'
-import type { DeployConfig } from '../config/schema.js'
+import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
+import { sendMailStatement } from './mail-identity.js'
 import { siteHosts, siteNames } from './naming.js'
 
 export interface JobsFunctionProps {
@@ -25,7 +28,8 @@ export class JobsFunction extends Construct {
   constructor(scope: Construct, id: string, props: JobsFunctionProps) {
     super(scope, id)
     const { config, linkTable, statsTable, userPool } = props
-    const functionName = siteNames(config.domain).jobsFunction
+    const names = siteNames(config.domain)
+    const functionName = names.jobsFunction
     const hosts = siteHosts(config.domain, config.subdomains)
 
     const logGroup = new logs.LogGroup(this, 'Logs', {
@@ -59,6 +63,8 @@ export class JobsFunction extends Construct {
         SETTINGS: JSON.stringify(settingsFromConfig(config, hosts)),
         USER_POOL_ID: userPool.userPoolId,
         ADMIN_GOOGLE_SUB: config.adminGoogleSub,
+        MAIL_CONFIG_SET: names.mailConfigSet,
+        ALERT_EMAIL: alertEmail(config),
       },
       bundling: {
         format: lambdaNode.OutputFormat.ESM,
@@ -71,6 +77,7 @@ export class JobsFunction extends Construct {
       },
     })
 
+    this.fn.addToRolePolicy(sendMailStatement(this, config))
     this.role.addToPolicy(
       new iam.PolicyStatement({
         actions: ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:Scan', 'dynamodb:UpdateItem'],
@@ -106,5 +113,14 @@ export class JobsFunction extends Construct {
         resources: [userPool.userPoolArn],
       }),
     )
+    new events.Rule(this, 'MailEvents', {
+      ruleName: names.mailEventsRule,
+      eventPattern: {
+        source: ['aws.ses'],
+        detailType: ['Email Bounced'],
+        detail: { mail: { tags: { 'ses:configuration-set': [names.mailConfigSet] } } },
+      },
+      targets: [new eventTargets.LambdaFunction(this.fn, { retryAttempts: 2 })],
+    })
   }
 }

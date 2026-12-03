@@ -223,6 +223,18 @@ describe('cleanup schedule', () => {
     })
   })
 
+  it('invokes the jobs function daily in digest mode', () => {
+    template.hasResourceProperties('AWS::Scheduler::Schedule', {
+      Name: 'shortlinks-example-com-digest',
+      ScheduleExpression: 'cron(0 9 * * ? *)',
+      ScheduleExpressionTimezone: 'Asia/Dubai',
+      Target: Match.objectLike({
+        Arn: { 'Fn::GetAtt': [jobsFunctionId(), 'Arn'] },
+        Input: '{"mode":"digest"}',
+      }),
+    })
+  })
+
   it('lets the jobs role list and delete users on the pool only', () => {
     const poolId = Object.keys(template.findResources('AWS::Cognito::UserPool'))[0]!
     const policies = Object.values(

@@ -6,31 +6,31 @@ domain. [dxb.io](https://dxb.io) runs on it.
 ## Works today
 
 - Short links on your domain (`your.domain/<code>`) with cached 302 redirects.
-- Links added from the command line with `pnpm run link:put`.
 - A styled website and 404/410 pages, served from S3.
 - A WAF rate limit and a monthly budget alert.
 - No visitor IP addresses stored.
 - Click logs: requests to your domain land in S3 as Parquet, usually within 15–30 minutes, queryable with Athena.
 - Email alarms when the WAF blocks a flood or the redirect Lambda is throttled.
 - Daily click stats per link (clicks, bots and previews, top countries, referrer domains and devices), counted from the click logs four times a day into DynamoDB.
-- An app at `app.<domain>`: sign in with Google (only `adminEmail` for now), create, edit, disable and delete links, and read each link's daily stats.
+- An app at `app.<domain>`: sign in with Google, create, edit, disable and delete links, and read each link's daily stats.
+- Members: people join by a member's invite or by a request the admin approves; the admin can block people, and deleted links and accounts can be restored for a while.
 - Every new or edited destination is checked: redirects followed, a blocklist, and Google Web Risk; clicked links are re-checked weekly.
+- Email through Amazon SES: invites, "You're in", a daily digest of pending requests and admin alerts.
 
 ## Planned
 
-- Invites: other Google users can request access; approved users manage their own links.
 - Report and contact forms.
 
 ## Cost
 
 The CloudFront flat-rate plan caps CloudFront and WAF costs. Lambda and DynamoDB still bill per
 request. The budget only sends alerts; it does not stop spending. Reserved concurrency caps Lambda
-once you set it (see `limits.redirectReservedConcurrency`). Click logs add Firehose (per GB ingested and converted), S3 storage and the Athena queries you run; CloudWatch Logs ingestion of the access logs is included in the flat-rate plan (about $0.50/GB without it). Stats add Athena ($5 per TB scanned, at least 10 MB per query, a few queries a day), Step Functions and Lambda, usually cents a month. The app adds a Cognito user pool (Lite plan; one admin is within Cognito's free monthly active users), a Secrets Manager secret (about $0.40/month), and its own CloudFront distribution and web ACL: subscribe it to the Free flat-rate plan, otherwise the web ACL is billed at about $5/month plus $1 per rule. Link checks add Google Web Risk (free up to 100,000 calls a month; the daily net keeps it inside), one more Secrets Manager secret (about $0.40/month), and the fetcher, jobs and re-check Lambdas (cents).
+once you set it (see `limits.redirectReservedConcurrency`). Click logs add Firehose (per GB ingested and converted), S3 storage and the Athena queries you run; CloudWatch Logs ingestion of the access logs is included in the flat-rate plan (about $0.50/GB without it). Stats add Athena ($5 per TB scanned, at least 10 MB per query, a few queries a day), Step Functions and Lambda, usually cents a month. The app adds a Cognito user pool (Lite plan; one admin is within Cognito's free monthly active users), a Secrets Manager secret (about $0.40/month), and its own CloudFront distribution and web ACL: subscribe it to the Free flat-rate plan, otherwise the web ACL is billed at about $5/month plus $1 per rule. Link checks add Google Web Risk (free up to 100,000 calls a month; the daily net keeps it inside), and the fetcher, jobs and re-check Lambdas (cents). Email adds Amazon SES ($0.10 per 1,000 emails). The two extra secrets, `shortlinks-<slug>/web-risk` and `shortlinks-<slug>/address-key`, cost about $0.40/month each.
 
 ## Stack
 
 TypeScript, AWS CDK. CloudFront, Lambda, DynamoDB, Cognito (Google sign-in), Kinesis Data
-Firehose, S3, Step Functions, Athena. Google Web Risk for link checks.
+Firehose, S3, Step Functions, Athena, Amazon SES. Google Web Risk for link checks.
 
 ## Privacy
 
@@ -111,8 +111,6 @@ cp config/deploy.example.json config/deploy.json
 | `limits.appReservedConcurrency` | `null` (default) or at least 1: reserved concurrency of the app Lambda; see `redirectReservedConcurrency`. |
 | `limits.fetcherReservedConcurrency` | `null` (default) or at least 1: reserved concurrency of the link-checker Lambda; see `redirectReservedConcurrency`. |
 
-The `limits` keys after `wafRateLimitPer5Min`, `mailSubdomain`, `invitesEnabled` and `emailsEnabled` belong to the members release; features still being built read them, so setting them now changes nothing yet.
-
 ### Install and check
 
 ```sh
@@ -180,8 +178,9 @@ After the first deploy, open CloudFront in the console, select the distribution 
 
 ### Check redirects
 
+Create a link with the custom code `smoke1` to `https://example.org` in the app (codes are never reused; use a new one each time).
+
 ```sh
-pnpm run link:put smoke1 https://example.org   # use a new code each time: codes are never reused
 curl -sI https://example.com/smoke1     # HTTP/2 302, location: https://example.org/
 curl -sI https://example.com/SMOKE1     # same: codes are case-insensitive
 curl -sI https://example.com/nope123    # HTTP/2 404
@@ -198,7 +197,7 @@ The hostnames below use the default subdomains; with `subdomains` set, use yours
 2. Store the client ID and secret in Secrets Manager, never in the shell history: write `{"clientId":"…","clientSecret":"…"}` to a file only you can read (`umask 077`), then run `aws secretsmanager create-secret --profile <profile> --region <region> --name shortlinks-<slug>/google-oauth --secret-string file://<file>` and delete the file. The deploy fails at the Google provider if this secret is missing.
 3. Deploy (`pnpm run deploy`). `adminGoogleSub` is required: if you do not know your Google account ID yet, set any digits (for example `"0"`) for this first deploy. The `auth.<domain>` certificate can take up to an hour to work after the first deploy.
 4. CloudFront console > the `app.<domain>` distribution > subscribe it to the **Free** plan. Leave the hosted zone attached to the redirect distribution's plan. The `shortlinks-<slug>-admin` stack uses only AWS-managed cache, origin request and response headers policies and its own web ACL `shortlinks-<slug>-admin-acl` (300 requests per IP per 5 minutes); keep it that way, and never rename that web ACL.
-5. If you already know your Google account ID, set `adminGoogleSub` before the first deploy and skip the second: get it from Google's OAuth Playground (`https://developers.google.com/oauthplayground`, authorize `openid` and `userinfo.email`, exchange the code, then GET `https://openidconnect.googleapis.com/v1/userinfo`; the `sub` value is the ID, the same in every app). With placeholder digits the first deploy is two deploys. Open `https://app.<domain>/` and sign in with Google as `adminEmail`: the page shows your Google account ID. Add it to `config/deploy.json` as `"adminGoogleSub": "<id>"`, run `pnpm run deploy` again, reload. Only that Google account, with a verified email equal to `adminEmail`, gets in; any other account is a stranger and sees the screens described under "Members, requests and invites" (without an ID). `pnpm run link:put` keeps working; its links show as created by `seed-script`.
+5. If you already know your Google account ID, set `adminGoogleSub` before the first deploy and skip the second: get it from Google's OAuth Playground (`https://developers.google.com/oauthplayground`, authorize `openid` and `userinfo.email`, exchange the code, then GET `https://openidconnect.googleapis.com/v1/userinfo`; the `sub` value is the ID, the same in every app). With placeholder digits the first deploy is two deploys. Open `https://app.<domain>/` and sign in with Google as `adminEmail`: the page shows your Google account ID. Add it to `config/deploy.json` as `"adminGoogleSub": "<id>"`, run `pnpm run deploy` again, reload. Only that Google account, with a verified email equal to `adminEmail`, gets in; any other account is a stranger and sees the screens described under "Members, requests and invites" (without an ID).
 6. Sessions: cookies only (no tokens in page script); a sign-in lasts up to 7 days; signing out revokes it. Edits reach visitors within 60 seconds. The list loads 100 links at a time ("Load more") in storage order, not by date (no index until other users arrive).
 7. Changing the Google client secret: update the secret value, then copy it into Cognito. `update-identity-provider` replaces the whole provider-details map, and the saved map contains the client secret, so keep it in a private temporary folder. CloudFormation does not re-read an unchanged secret reference.
 
@@ -215,7 +214,7 @@ The hostnames below use the default subdomains; with `subdomains` set, use yours
 The admin is the one Google account matching `adminEmail` and `adminGoogleSub`. Everyone else who signs in is a stranger until they join by an invite or an approved request. Screens a person can see: "<domain> is invite only" with a request form ("Why do you want to join?", up to `requestReasonMaxChars` (500) characters); "Request sent"; "Not approved" with the date they may ask again; "Your account is blocked" with `contactEmail`; "Your account is deleted" with "Restore my account".
 
 - **Requests.** Pending for `pendingRequestDays` (14), then deleted with the person's sign-in record. The admin approves or rejects under Requests. A rejected person (by Google account and by email address) can ask again after `rejectionCooldownDays` (30) and cannot be invited before then.
-- **Invites.** Off until the owner sets `invitesEnabled` and `emailsEnabled` to `true` (both `false` by default; phase 6 mail must be live first). Each member has `openInvitesPerMember` (5) open invites at a time, plus any extra the admin grants. An invite works only for that address, which must be a Google account (Gmail or Google Workspace; a Workspace address needs the token's `hd` to match its domain), and expires after `inviteExpiryDays` (3). Invites cannot be cancelled: an open invite stays open until it is accepted or expires, and the slot frees then. An invite that expires unused, or is closed because its sender was blocked or deleted their account, keeps a keyed hash of the address for `inviteMemoryDays` (90), refusing new invites to it. One live invite per address. The admin is exempt from these invite limits.
+- **Invites.** Off until the owner sets `invitesEnabled` and `emailsEnabled` to `true` (both `false` by default; phase 6 mail must be live first). Each member has `openInvitesPerMember` (5) open invites at a time, plus any extra the admin grants. An invite works only for that address, which must be a Google account (Gmail or Google Workspace; a Workspace address needs the token's `hd` to match its domain), and expires after `inviteExpiryDays` (3). Invites cannot be cancelled: an open invite stays open until it is accepted or expires, and the slot frees then. An invite that expires unused, or is closed because its sender was blocked or deleted their account, keeps a keyed hash of the address for `inviteMemoryDays` (90), refusing new invites to it. One live invite per address. The admin is exempt from these invite limits, but not from `linkChecksPerDay`.
 - **Links.** Members get random codes only, at most `linksPerUserPerDay` (20) new links a day, and one destination change per link every `editCooldownHours` (24). Links disabled for safety or by the admin are locked for members. Deleting a link stops it at once and keeps it under "Deleted" for `deletedLinkRecoveryDays` (7); then the cleanup job purges it (destination, owner and all stats; the code stays as a tombstone and is never reused). The admin's all-links list moved to "All links" (`/api/admin/links`).
 - **Accounts.** "Delete my account" stops the member's links and closes open invites. Signing in within `deletedAccountRecoveryDays` (7) offers "Restore my account"; after that everything is purged and the person can be invited again as a new member. Blocking is reversible and stops all of the member's links (410 "link removed") within about a minute. A blocked person's Google account ID and email stay on record indefinitely, so they cannot request, be invited or come back. The admin can also block an email or Google account ID with no member behind it.
 - **Cleanup.** The schedule `shortlinks-<slug>-cleanup` runs the jobs Lambda `shortlinks-<slug>-jobs` daily at `cleanupHourLocal` (3):00 in `timeZone`. It deletes sign-in records of strangers older than `strangerCleanupDays` (7) with no membership, live request or open invite, deletes expired requests and invites, and purges expired deletions. It resumes where it stopped.
@@ -325,13 +324,15 @@ Each Athena query may scan at most 1 GB (the workgroup enforces it); query resul
 
 ### Alarms and investigating abuse
 
-Five alarms email `alertEmail` (default `adminEmail`) through SNS. Confirm the two AWS subscription emails after the first deploy.
+Seven alarms email `alertEmail` (default `adminEmail`) through SNS. Confirm the two AWS subscription emails after the first deploy.
 
 - WAF blocked requests of 1000 or more in 5 minutes (topic `shortlinks-<slug>-edge-alerts`, `us-east-1`).
 - Redirect Lambda throttles of 10 or more in 5 minutes (topic `shortlinks-<slug>-alerts`).
 - A stats run that fails (alarm `shortlinks-<slug>-stats-failed`, topic `shortlinks-<slug>-alerts`).
 - No successful stats run in a day, for example a schedule that stopped (alarm `shortlinks-<slug>-stats-stalled`, same topic). It is in alarm right after the first deploy, until the first successful run: expect one email.
 - A re-check run that fails (alarm `shortlinks-<slug>-recheck-failed`, topic `shortlinks-<slug>-alerts`).
+- SES bounce rate of 4 % or more (alarm `shortlinks-<slug>-mail-bounces`, same topic).
+- SES complaint rate of 0.08 % or more (alarm `shortlinks-<slug>-mail-complaints`, same topic).
 
 To see who is behind an attack, turn on logging for the web ACL `shortlinks-<slug>-redirect-acl` in the WAF console (it records client IPs). Investigate, then turn it off and delete the logs. Never rename or replace the web ACL.
 
@@ -343,16 +344,58 @@ Sites deployed before phase 6 upgrade in two steps, after the earlier phase 6 de
    `aws dynamodb describe-table --profile <profile> --region <region> --table-name shortlinks-<slug>-data --query 'Table.GlobalSecondaryIndexes[].IndexStatus'` prints `["ACTIVE"]`.
 2. Run `pnpm run migrate:phase6`. It is a dry run: it checks the AWS account, reads the whole table and prints what it would change. Then run `pnpm run migrate:phase6 --apply`. It:
    - creates your member record from `adminEmail` and `adminGoogleSub` (joined on your oldest link's date);
-   - gives you every link created by `link:put` (`seed-script`) or by your old sign-in ID;
+   - gives you every link created by the retired command line script (`seed-script`) or by your old sign-in ID;
    - turns the old "disabled" into "disabled by owner" and adds the index keys, keeping each link's status, so live links keep redirecting and disabled links stay disabled;
    - deletes the daily totals of removed links (their codes stay taken).
 3. Run `pnpm run migrate:phase6` again: it must print `updates 0` and `stats rows 0`. If the apply run printed conflicts (a link changed while it ran), run the apply again; every write checks the item is unchanged, so re-running is always safe.
 
-The script refuses to run once anyone besides you is a member. Links added with `pnpm run link:put` after the migration belong to `seed-script` until you run the migration again.
+The script refuses to run once anyone besides you is a member.
+
+### Email (SES)
+
+Mail is sent through Amazon SES from `no-reply@<mailSubdomain>.<domain>` (`mailSubdomain`, default `mail`), so complaints never touch the apex domain's own mail. The deploy creates:
+
+- the SES domain identity `<mailSubdomain>.<domain>` with Easy DKIM (three `*._domainkey.<mailSubdomain>.<domain>` CNAMEs in the hosted zone; the apex MX and SPF records are untouched; default MAIL FROM);
+- the configuration set `shortlinks-<slug>-mail`, which suppresses addresses that bounce or complain and publishes bounces, complaints and rejects to EventBridge;
+- the alarms `shortlinks-<slug>-mail-bounces` (SES bounce rate of 4 % or more) and `shortlinks-<slug>-mail-complaints` (complaint rate of 0.08 % or more) on the alerts topic.
+
+Emails sent: invites (capped site-wide at `inviteEmailsPerDay`, default 500), "You're in", a daily digest of pending requests to `alertEmail` at `requestDigestHourLocal` (default 9; a count, never the request text), and admin alerts. A hard bounce of a member's invite switches that member's invites off (`invitesOff: bounce`) and tells the admin. Gmail does not report complaints to SES.
+
+Switches, both top-level and `false` by default: with `emailsEnabled: false` nothing is emailed (alerts go only to the Lambda logs); with `invitesEnabled: false` nobody can send invites. Turn both on only after the rollout checklist.
+
+Setup:
+
+1. SES production access in `<region>`: `aws sesv2 get-account --profile <profile> --region <region>` must show `"ProductionAccessEnabled": true`; otherwise request it in the SES console.
+2. Deploy, then wait until `aws sesv2 get-email-identity --profile <profile> --region <region> --email-identity <mailSubdomain>.<domain>` shows `"VerifiedForSendingStatus": true` and `"DkimAttributes": { "Status": "SUCCESS", "SigningEnabled": true, … }` (minutes, up to 72 hours).
+3. Google Postmaster Tools (`https://postmaster.google.com`): add `<mailSubdomain>.<domain>`, add the TXT record Google shows to the hosted zone by hand (Route 53 console), then verify.
+4. Confirm the SNS subscription email for the alerts topic if you have not.
+
+### Rollout
+
+Each step is a deploy; live links keep working at every step.
+
+1. R1: `app.<domain>` goes live beside the old certificate. Check sign-in and sign-out on `https://app.<domain>/`.
+2. R2/D1: the old certificate is removed, the redirect reads both link shapes and owner state, and all config keys arrive. Check that no `admin.<domain>` records remain.
+3. D2: the owner index alone. Wait for `ACTIVE`, then run `pnpm run migrate:phase6` (dry run, then `--apply`); see "Upgrading to phase 6".
+4. D3: link safety. Create the Web Risk secret `shortlinks-<slug>/web-risk` first.
+5. D4: people (members, requests, invites still off).
+6. D5: the mail identity, the privacy page, and the old seed script removed.
+
+Then:
+
+- Raise the Lambda concurrency limit (Service Quotas, quota `L-B99A9384`, ask for 1,000), then set the reserved concurrencies (`appReservedConcurrency`, `fetcherReservedConcurrency`, `redirectReservedConcurrency`; their sum must fit the limit and be at most 900). A new account's limit is 10 until AWS approves the increase (dxb.io requested 1,000 on 2026-12-03; pending), so leave them `null` until then.
+- Restrict the Web Risk key to the Web Risk API, lower its `SearchUris` per-minute quota (for example 60; Google has no daily quota for it, the app enforces `linkChecksPerDay`) and add a billing budget alert.
+- Re-check every active link until it reports done:
+  ```sh
+  aws lambda invoke --profile <profile> --region <region> --function-name shortlinks-<slug>-recheck --cli-read-timeout 900 --cli-binary-format raw-in-base64-out --payload '{"mode":"all"}' /tmp/recheck-all.json && cat /tmp/recheck-all.json
+  ```
+  Repeat until it shows `"done":true`.
+- Set `emailsEnabled` and `invitesEnabled` to `true` and deploy.
+- Send a test invite to a second Google account you own and accept it. Sign in with a Google account that is not a test user and check the request form. Only then invite anyone.
 
 ### Remove
 
-While the distribution is on a flat-rate plan its web ACL cannot be removed or replaced, so never rename it. To tear down: cancel the plan in the CloudFront console and wait for it to end, then delete the stacks `shortlinks-<slug>-admin`, `shortlinks-<slug>-logs`, `shortlinks-<slug>-app` and `shortlinks-<slug>-edge` in CloudFormation, in that order (cancel the `app.<domain>` distribution's Free plan too). The DynamoDB table is kept on delete; remove it by hand if you no longer need the links. The click log bucket is kept too; empty and delete it by hand if you no longer need the logs. The daily totals table `shortlinks-<slug>-stats` is also kept on delete; remove it by hand if you no longer need the stats. The Athena query results bucket and stats workgroup are deleted with the app stack. The Cognito user pool `shortlinks-<slug>-users` is kept on delete; delete it by hand, and delete the secret `shortlinks-<slug>/google-oauth` if you no longer need it. Delete the secret `shortlinks-<slug>/web-risk` too if you no longer need it.
+While the distribution is on a flat-rate plan its web ACL cannot be removed or replaced, so never rename it. To tear down: cancel the plan in the CloudFront console and wait for it to end, then delete the stacks `shortlinks-<slug>-admin`, `shortlinks-<slug>-logs`, `shortlinks-<slug>-app` and `shortlinks-<slug>-edge` in CloudFormation, in that order (cancel the `app.<domain>` distribution's Free plan too). The DynamoDB table is kept on delete; remove it by hand if you no longer need the links. The click log bucket is kept too; empty and delete it by hand if you no longer need the logs. The daily totals table `shortlinks-<slug>-stats` is also kept on delete; remove it by hand if you no longer need the stats. The Athena query results bucket and stats workgroup are deleted with the app stack. The Cognito user pool `shortlinks-<slug>-users` is kept on delete; delete it by hand, and delete the secret `shortlinks-<slug>/google-oauth` if you no longer need it. Delete the secret `shortlinks-<slug>/web-risk` too if you no longer need it. The SES identity, configuration set and DKIM records go with the app stack; remove the Google Postmaster Tools TXT record from the hosted zone by hand.
 
 ## License
 

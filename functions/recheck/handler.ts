@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { liveLinkChecker } from '../../src/check/live-checker.js'
-import { logNotify } from '../../src/shared/notify.js'
+import { mailNotify } from '../../src/mail/mail-notify.js'
+import { liveSesSend, sesMailer } from '../../src/mail/ses-mailer.js'
 import { parseSettings } from '../../src/shared/settings.js'
 import { liveDocSend } from '../app/dynamo.js'
 import { runRecheck, type RecheckDeps, type RecheckResult } from './run.js'
@@ -40,6 +41,15 @@ function liveDeps(): Omit<RecheckDeps, 'remainingMs'> {
   const send = liveDocSend()
   const tableName = requireEnv('TABLE_NAME')
   const settings = parseSettings(requireEnv('SETTINGS'))
+  const mailer = sesMailer(
+    {
+      mailFrom: settings.mailFrom,
+      configurationSetName: requireEnv('MAIL_CONFIG_SET'),
+      emailsEnabled: settings.emailsEnabled,
+    },
+    liveSesSend(),
+  )
+  const notify = mailNotify(mailer, requireEnv('ALERT_EMAIL'), settings.domain)
   live = {
     tableName,
     send,
@@ -50,10 +60,10 @@ function liveDeps(): Omit<RecheckDeps, 'remainingMs'> {
       send,
       fetcherFunction: requireEnv('FETCHER_FUNCTION'),
       webRiskSecret: requireEnv('WEB_RISK_SECRET'),
-      notify: logNotify,
+      notify,
     }),
     now: () => Date.now(),
-    notify: logNotify,
+    notify,
   }
   return live
 }

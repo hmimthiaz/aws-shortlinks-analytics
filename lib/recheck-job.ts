@@ -11,8 +11,9 @@ import * as scheduler from 'aws-cdk-lib/aws-scheduler'
 import * as targets from 'aws-cdk-lib/aws-scheduler-targets'
 import type * as sns from 'aws-cdk-lib/aws-sns'
 import { Construct } from 'constructs'
-import type { DeployConfig } from '../config/schema.js'
+import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
+import { sendMailStatement } from './mail-identity.js'
 import { siteHosts, siteNames } from './naming.js'
 
 export interface RecheckJobProps {
@@ -64,6 +65,8 @@ export class RecheckJob extends Construct {
         FETCHER_FUNCTION: names.fetcherFunction,
         WEB_RISK_SECRET: names.webRiskSecret,
         SETTINGS: JSON.stringify(settingsFromConfig(config, hosts)),
+        MAIL_CONFIG_SET: siteNames(config.domain).mailConfigSet,
+        ALERT_EMAIL: alertEmail(config),
       },
       bundling: {
         format: lambdaNode.OutputFormat.ESM,
@@ -76,6 +79,7 @@ export class RecheckJob extends Construct {
       },
     })
 
+    this.fn.addToRolePolicy(sendMailStatement(this, config))
     this.role.addToPolicy(
       new iam.PolicyStatement({
         actions: ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:Scan', 'dynamodb:UpdateItem'],

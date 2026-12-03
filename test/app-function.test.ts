@@ -25,6 +25,11 @@ function synth(config: DeployConfig): Template {
 }
 
 const config = loadConfig('test/fixtures/deploy.json')
+
+const SES_RESOURCES = [
+  'arn:aws:ses:eu-west-1:111111111111:configuration-set/shortlinks-example-com-mail',
+  'arn:aws:ses:eu-west-1:111111111111:identity/mail.example.com',
+]
 const template = synth(config)
 
 interface Statement {
@@ -110,6 +115,8 @@ describe('AppFunction', () => {
       FETCHER_FUNCTION: 'shortlinks-example-com-fetcher',
       JOBS_FUNCTION: 'shortlinks-example-com-jobs',
       WEB_RISK_SECRET: 'shortlinks-example-com/web-risk',
+      MAIL_CONFIG_SET: 'shortlinks-example-com-mail',
+      ALERT_EMAIL: 'ops@example.com',
     })
   })
 
@@ -165,6 +172,7 @@ describe('AppFunction', () => {
         'dynamodb:ConditionCheckItem',
         'lambda:InvokeFunction',
         'secretsmanager:GetSecretValue',
+        'ses:SendEmail',
       ]),
     )
     for (const { action, resource } of pairs) {
@@ -179,6 +187,9 @@ describe('AppFunction', () => {
         ).toBe(true)
       } else if (action.startsWith('secretsmanager:')) {
         expect(json).toContain('secret:shortlinks-example-com/web-risk-??????')
+      } else if (action.startsWith('ses:')) {
+        expect(action).toBe('ses:SendEmail')
+        expect(SES_RESOURCES).toContainEqual(resource)
       } else if (action === 'dynamodb:Query') {
         expect(
           json.includes('table/shortlinks-example-com-stats') ||
@@ -190,5 +201,18 @@ describe('AppFunction', () => {
         expect(json).not.toContain('-stats')
       }
     }
+  })
+
+  it('grants ses:SendEmail on the mail identity and configuration set only', () => {
+    const roleId = appFunction(template).Properties.Role['Fn::GetAtt'][0]!
+    const statements = Object.values(
+      template.findResources('AWS::IAM::Policy') as Record<string, Resource>,
+    )
+      .filter((p) => JSON.stringify(p.Properties).includes(`"Ref":"${roleId}"`))
+      .flatMap((p) => p.Properties.PolicyDocument.Statement)
+    const ses = statements.filter((s) => JSON.stringify(s.Action).includes('ses:'))
+    expect(ses).toHaveLength(1)
+    expect(ses[0]!.Action).toBe('ses:SendEmail')
+    expect(ses[0]!.Resource).toEqual(SES_RESOURCES)
   })
 })

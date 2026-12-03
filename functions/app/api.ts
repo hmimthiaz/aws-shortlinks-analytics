@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { BlocklistStore } from '../../src/check/blocklist.js'
 import { checkError, type CheckResult, type LinkChecker } from '../../src/check/check-link.js'
+import type { InviteEmailCap } from '../../src/mail/invite-email-cap.js'
 import type { LoadAddressKey } from '../../src/shared/address-key.js'
 import { DestinationError, parseDestination } from '../../src/shared/destination.js'
 import type { Mailer } from '../../src/shared/mailer.js'
@@ -55,6 +56,7 @@ export interface ApiDeps {
   timeZone: string
   now: () => number
   randomToken?: () => string
+  inviteCap?: InviteEmailCap
 }
 
 export interface ApiRequest {

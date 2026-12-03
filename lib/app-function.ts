@@ -6,9 +6,10 @@ import * as lambda from 'aws-cdk-lib/aws-lambda'
 import * as lambdaNode from 'aws-cdk-lib/aws-lambda-nodejs'
 import * as logs from 'aws-cdk-lib/aws-logs'
 import { Construct } from 'constructs'
-import type { DeployConfig } from '../config/schema.js'
+import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
 import { INDEX_NAME } from '../src/shared/table-keys.js'
+import { sendMailStatement } from './mail-identity.js'
 import { siteHosts, siteNames } from './naming.js'
 
 export interface AppFunctionProps {
@@ -75,6 +76,8 @@ export class AppFunction extends Construct {
         FETCHER_FUNCTION: names.fetcherFunction,
         JOBS_FUNCTION: names.jobsFunction,
         WEB_RISK_SECRET: names.webRiskSecret,
+        MAIL_CONFIG_SET: siteNames(config.domain).mailConfigSet,
+        ALERT_EMAIL: alertEmail(config),
       },
       bundling: {
         format: lambdaNode.OutputFormat.ESM,
@@ -87,6 +90,7 @@ export class AppFunction extends Construct {
       },
     })
 
+    this.fn.addToRolePolicy(sendMailStatement(this, config))
     linkTable.grant(
       this.fn,
       'dynamodb:GetItem',

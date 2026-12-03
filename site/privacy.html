@@ -15,7 +15,7 @@
     </header>
     <main class="prose">
       <h1>Privacy</h1>
-      <p class="updated">Last updated 2 December 2026</p>
+      <p class="updated">Last updated 3 December 2026</p>
 
       <h2>Who is responsible</h2>
       <p>
@@ -25,12 +25,54 @@
 
       <h2>People who sign in</h2>
       <p>
-        Anyone with a Google account can sign in with Google through Amazon Cognito, but only
-        approved accounts can use the app; everyone else sees "Not approved yet". For every account
-        that signs in, approved or not, we keep the email address and Google account ID from that
-        sign-in, and for approved accounts the links they create. To have an unapproved sign-in
-        deleted, email <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>. The sign-in pages
-        use cookies that are strictly necessary to keep you signed in.
+        Anyone with a Google account can sign in with Google through Amazon Cognito, but
+        {{SITE_NAME}} is invite only: you become a member by accepting an invite from a member or
+        when your request to join is approved. For every sign-in we keep the email address and
+        Google account ID from that sign-in. A sign-in that has no membership, open invite or
+        request is deleted after {{STRANGER_CLEANUP_DAYS}}. The sign-in pages use cookies that are
+        strictly necessary to keep you signed in.
+      </p>
+      <h2>Members</h2>
+      <p>
+        For each member we keep the email address, the Google account ID, when and how they joined,
+        who invited them, the invites they sent and the links they create. The operator can see who
+        invited whom.
+      </p>
+      <h2>Invites</h2>
+      <p>
+        An invite keeps the invited email address until it is accepted or expires after
+        {{INVITE_EXPIRY_DAYS}}. Invite emails are sent through Amazon SES from {{MAIL_DOMAIN}} and
+        contain only the inviter's email address and the invite link. When an invite expires unused,
+        or is closed because its sender was blocked or deleted their account, the address is
+        deleted; for {{INVITE_MEMORY_DAYS}} after that we keep only a keyed hash of it, so the same
+        address cannot be invited again during that time; the hash is deleted within about two days
+        after that time ends. If an invite email bounces, the inviter's invites may be switched off.
+      </p>
+      <h2>Requests to join</h2>
+      <p>
+        A request keeps your email address, Google account ID and the reason you give. A request
+        that is not decided is deleted after {{PENDING_REQUEST_DAYS}}. A rejected request is kept
+        for {{REJECTION_COOLDOWN_DAYS}}; during that time you cannot ask again or be invited.
+      </p>
+      <h2>Link checks</h2>
+      <p>
+        Every new or changed destination is checked before it is saved, and links that are being
+        clicked are checked again from time to time: we follow the destination's redirects and send
+        each address, in full, to the Google Web Risk API, and compare it with our own blocklist. We
+        store the redirect chain as host and path only, never query strings.
+      </p>
+      <h2>Deleted links and accounts</h2>
+      <p>
+        A deleted link can be restored for {{DELETED_LINK_RECOVERY_DAYS}}. After that its
+        destination, its owner and its click totals are deleted; only the short code is kept, so it
+        is never reused. A deleted account can be restored for {{DELETED_ACCOUNT_RECOVERY_DAYS}}.
+        After that the account, its links (except their codes) and their click totals are deleted;
+        people it invited stay members.
+      </p>
+      <h2>Blocked accounts</h2>
+      <p>
+        If an account is blocked, we keep its Google account ID and normalised email address
+        indefinitely, even after the account is deleted, so that it cannot join again.
       </p>
 
       <h2>Visitors</h2>
@@ -49,13 +91,15 @@
       {{ANALYTICS_POLICY}}
 
       <h2>Where data is kept</h2>
-      <p>Data is stored on Amazon Web Services.</p>
-
+      <p>
+        Data is stored on Amazon Web Services. Database backups are kept for 35 days, so deleted
+        data leaves the backups within 35 days. Raw logs age out as described above.
+      </p>
       <h2>Your choices</h2>
       <p>
-        To ask for a copy of your data or for its deletion, email
-        <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>. Deleting an account removes the
-        account, its links and their click totals.
+        Members can delete their links and their account in the app. To ask for a copy of your data,
+        or for the deletion of a sign-in, request or invite, email
+        <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>.
       </p>
 
       <h2>Changes</h2>

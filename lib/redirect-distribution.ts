@@ -104,6 +104,8 @@ export class RedirectDistribution extends Construct {
           contactEmail: config.contactEmail,
           operatorName: config.operatorName,
           googleAnalyticsId: config.googleAnalyticsId,
+          mailDomain: `${config.mailSubdomain}.${config.domain}`,
+          limits: config.limits,
         }),
       ].map(([key, body]) => s3deploy.Source.data(key, body)),
       cacheControl: [s3deploy.CacheControl.fromString('public, max-age=300')],

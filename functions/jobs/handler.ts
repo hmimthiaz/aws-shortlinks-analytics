@@ -10,12 +10,17 @@ import { parseSettings } from '../../src/shared/settings.js'
 import { liveDocSend } from '../app/dynamo.js'
 import { dynamoInviteStore } from '../app/invite-store.js'
 import { dynamoMemberStore } from '../app/member-store.js'
+import { mailNotify } from '../../src/mail/mail-notify.js'
+import { liveSesSend, sesMailer } from '../../src/mail/ses-mailer.js'
 import { runCleanup, type CleanupDeps } from './cleanup.js'
+import { bounceEvent, handleBounce } from './bounce.js'
+import { runDigest, type MailJobDeps } from './digest.js'
 import { createPurger } from './purge.js'
 import { previewEntry, reenableEntry, sweepEntry, type JobDeps } from './sweep.js'
 
 type EntryMode = 'preview' | 'sweep' | 'reenable'
-export type JobInput = { mode: EntryMode; entryId: string } | { mode: 'cleanup' }
+export type JobInput =
+  { mode: EntryMode; entryId: string } | { mode: 'cleanup' } | { mode: 'digest' }
 
 export interface JobContext {
   getRemainingTimeInMillis(): number
@@ -28,6 +33,7 @@ const jobInput = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('sweep'), entryId }),
   z.strictObject({ mode: z.literal('reenable'), entryId }),
   z.strictObject({ mode: z.literal('cleanup') }),
+  z.strictObject({ mode: z.literal('digest') }),
 ])
 
 const jobs: Record<EntryMode, (deps: JobDeps, entryId: string) => Promise<object | undefined>> = {
@@ -39,11 +45,25 @@ const jobs: Record<EntryMode, (deps: JobDeps, entryId: string) => Promise<object
 export function createJobHandler(
   deps: JobDeps,
   cleanup?: CleanupDeps,
+  mail?: MailJobDeps,
 ): (event: unknown, context?: JobContext) => Promise<unknown> {
   return async (event, context) => {
+    const bounce = bounceEvent.safeParse(event)
+    if (bounce.success) {
+      if (!mail) throw new Error('Mail is not configured')
+      const outcome = await handleBounce(bounce.data, mail)
+      console.log('Job finished', { mode: 'bounce', outcome })
+      return outcome
+    }
     const parsed = jobInput.safeParse(event)
     if (!parsed.success) throw new Error('Invalid job input')
     const input = parsed.data
+    if (input.mode === 'digest') {
+      if (!mail) throw new Error('Mail is not configured')
+      const result = await runDigest(mail)
+      console.log('Job finished', { mode: input.mode, ...result })
+      return result
+    }
     if (input.mode === 'cleanup') {
       if (!cleanup || !context) throw new Error('Cleanup is not configured')
       const result = await runCleanup(cleanup, deps.now(), () => context.getRemainingTimeInMillis())
@@ -62,7 +82,7 @@ function requireEnv(name: string): string {
   return value
 }
 
-function liveDeps(): { jobDeps: JobDeps; cleanup: CleanupDeps } {
+function liveDeps(): { jobDeps: JobDeps; cleanup: CleanupDeps; mail: MailJobDeps } {
   const send = liveDocSend()
   const tableName = requireEnv('TABLE_NAME')
   const settings = parseSettings(requireEnv('SETTINGS'))
@@ -101,15 +121,25 @@ function liveDeps(): { jobDeps: JobDeps; cleanup: CleanupDeps } {
       settings,
     }),
   }
-  return { jobDeps, cleanup }
+  const mailer = sesMailer(
+    {
+      mailFrom: settings.mailFrom,
+      configurationSetName: requireEnv('MAIL_CONFIG_SET'),
+      emailsEnabled: settings.emailsEnabled,
+    },
+    liveSesSend(),
+  )
+  const notify = mailNotify(mailer, requireEnv('ALERT_EMAIL'), settings.domain)
+  const mail: MailJobDeps = { send, tableName, settings, notify, now: () => Date.now() }
+  return { jobDeps, cleanup, mail }
 }
 
 let live: ((event: unknown, context?: JobContext) => Promise<unknown>) | undefined
 
 export const handler = (event: unknown, context: JobContext): Promise<unknown> => {
   if (!live) {
-    const { jobDeps, cleanup } = liveDeps()
-    live = createJobHandler(jobDeps, cleanup)
+    const { jobDeps, cleanup, mail } = liveDeps()
+    live = createJobHandler(jobDeps, cleanup, mail)
   }
   return live(event, context)
 }

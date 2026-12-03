@@ -37,6 +37,8 @@ export interface SiteNames {
   recheckFunction: string
   recheckSchedule: string
   cleanupSchedule: string
+  digestSchedule: string
+  mailEventsRule: string
   appSiteStack: string
   appFunction: string
   appAcl: string
@@ -45,13 +47,19 @@ export interface SiteNames {
   googleOAuthSecret: string
   addressKeySecret: string
   webRiskSecret: string
+  mailConfigSet: string
   accessLogGroup: string
   recheckFailedAlarm: string
+  mailBounceAlarm: string
+  mailComplaintAlarm: string
 }
 
 export function siteNames(domain: string): SiteNames {
   const prefix = `shortlinks-${siteSlug(domain)}`
-  const names: Omit<SiteNames, 'accessLogGroup' | 'recheckFailedAlarm'> = {
+  const names: Omit<
+    SiteNames,
+    'accessLogGroup' | 'recheckFailedAlarm' | 'mailBounceAlarm' | 'mailComplaintAlarm'
+  > = {
     prefix,
     edgeStack: `${prefix}-edge`,
     appStack: `${prefix}-app`,
@@ -86,6 +94,8 @@ export function siteNames(domain: string): SiteNames {
     recheckFunction: `${prefix}-recheck`,
     recheckSchedule: `${prefix}-recheck`,
     cleanupSchedule: `${prefix}-cleanup`,
+    digestSchedule: `${prefix}-digest`,
+    mailEventsRule: `${prefix}-mail-events`,
     appSiteStack: `${prefix}-admin`,
     appFunction: `${prefix}-admin-api`,
     appAcl: `${prefix}-admin-acl`,
@@ -94,6 +104,7 @@ export function siteNames(domain: string): SiteNames {
     googleOAuthSecret: `${prefix}/google-oauth`,
     addressKeySecret: `${prefix}/address-key`,
     webRiskSecret: `${prefix}/web-risk`,
+    mailConfigSet: `${prefix}-mail`,
   }
   const tooLong = Object.values(names).filter((n) => n.length > 64)
   if (tooLong.length > 0) {
@@ -106,6 +117,8 @@ export function siteNames(domain: string): SiteNames {
     ...names,
     accessLogGroup: `/aws/vendedlogs/${prefix}/redirect-access`,
     recheckFailedAlarm: `${prefix}-recheck-failed`,
+    mailBounceAlarm: `${prefix}-mail-bounces`,
+    mailComplaintAlarm: `${prefix}-mail-complaints`,
   }
 }
 

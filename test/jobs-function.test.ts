@@ -1,5 +1,5 @@
 import * as cdk from 'aws-cdk-lib'
-import { Template } from 'aws-cdk-lib/assertions'
+import { Match, Template } from 'aws-cdk-lib/assertions'
 import * as cognito from 'aws-cdk-lib/aws-cognito'
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
 import { describe, expect, it } from 'vitest'
@@ -11,6 +11,11 @@ import { testApp } from './helpers/app.js'
 const FUNCTION_NAME = 'shortlinks-example-com-jobs'
 
 const config = loadConfig('test/fixtures/deploy.json')
+
+const SES_RESOURCES = [
+  'arn:aws:ses:eu-west-1:111111111111:configuration-set/shortlinks-example-com-mail',
+  'arn:aws:ses:eu-west-1:111111111111:identity/mail.example.com',
+]
 const stack = new cdk.Stack(testApp(), 'Test', {
   env: { account: '111111111111', region: 'eu-west-1' },
 })
@@ -53,11 +58,13 @@ describe('JobsFunction', () => {
     expect(Properties.Timeout).toBe(900)
   })
 
-  it('passes the table names, settings, pool id and admin sub', () => {
+  it('passes the table names, settings, pool id, admin sub and mail names', () => {
     const env = (jobsFunction().Properties.Environment as { Variables: Record<string, string> })
       .Variables
     expect(Object.keys(env).sort()).toEqual([
       'ADMIN_GOOGLE_SUB',
+      'ALERT_EMAIL',
+      'MAIL_CONFIG_SET',
       'SETTINGS',
       'STATS_TABLE_NAME',
       'TABLE_NAME',
@@ -67,6 +74,8 @@ describe('JobsFunction', () => {
     expect(env.STATS_TABLE_NAME).toBe('shortlinks-example-com-stats')
     expect(env.USER_POOL_ID).toBe('eu-west-1_TestPool')
     expect(env.ADMIN_GOOGLE_SUB).toBe(config.adminGoogleSub)
+    expect(env.MAIL_CONFIG_SET).toBe('shortlinks-example-com-mail')
+    expect(env.ALERT_EMAIL).toBe('ops@example.com')
     expect(parseSettings(env.SETTINGS!)).toEqual(
       settingsFromConfig(config, { app: `${config.subdomains.app}.${config.domain}` }),
     )
@@ -96,6 +105,7 @@ describe('JobsFunction', () => {
         'dynamodb:BatchWriteItem',
         'cognito-idp:ListUsers',
         'cognito-idp:AdminDeleteUser',
+        'ses:SendEmail',
       ]),
     )
     const tableArn = stack.resolve(linkTable.tableArn) as unknown
@@ -124,5 +134,29 @@ describe('JobsFunction', () => {
       'cognito-idp:ListUsers',
     ])
     expect(cognitoStatements[0]!.Resource).toEqual(poolArn)
+  })
+
+  it('grants ses:SendEmail on the mail identity and configuration set only', () => {
+    const ses = statements().filter((s) => actionsOf(s).some((a) => a.startsWith('ses:')))
+    expect(ses).toHaveLength(1)
+    expect(ses[0]!.Action).toBe('ses:SendEmail')
+    expect(ses[0]!.Resource).toEqual(SES_RESOURCES)
+  })
+
+  it('routes hard invite bounces from SES to the function with two retries', () => {
+    template.hasResourceProperties('AWS::Events::Rule', {
+      Name: 'shortlinks-example-com-mail-events',
+      EventPattern: {
+        source: ['aws.ses'],
+        'detail-type': ['Email Bounced'],
+        detail: {
+          mail: { tags: { 'ses:configuration-set': ['shortlinks-example-com-mail'] } },
+        },
+      },
+      Targets: [Match.objectLike({ RetryPolicy: { MaximumRetryAttempts: 2 } })],
+    })
+    template.hasResourceProperties('AWS::Lambda::Permission', {
+      Principal: 'events.amazonaws.com',
+    })
   })
 })

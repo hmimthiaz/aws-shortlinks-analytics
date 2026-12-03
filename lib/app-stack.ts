@@ -11,6 +11,7 @@ import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { AccessLogStore } from './access-log-store.js'
 import { AccessLogStream } from './access-log-stream.js'
 import { FetcherFunction } from './fetcher-function.js'
+import { MailIdentity } from './mail-identity.js'
 import { siteNames } from './naming.js'
 import { RecheckJob } from './recheck-job.js'
 import { RedirectDistribution } from './redirect-distribution.js'
@@ -42,6 +43,7 @@ export class AppStack extends cdk.Stack {
   readonly stats: StatsPipeline
   readonly fetcher: FetcherFunction
   readonly recheck: RecheckJob
+  readonly mail: MailIdentity
 
   constructor(scope: Construct, id: string, props: AppStackProps) {
     super(scope, id, { ...props, crossRegionReferences: true })
@@ -116,6 +118,7 @@ export class AppStack extends cdk.Stack {
       fetcher: this.fetcher.fn,
       alerts: this.alerts,
     })
+    this.mail = new MailIdentity(this, 'Mail', { config, alerts: this.alerts })
     new cdk.CfnOutput(this, 'DistributionDomainName', {
       value: this.cdn.distribution.distributionDomainName,
     })

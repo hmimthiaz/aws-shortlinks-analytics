@@ -64,6 +64,10 @@ function setup(over: { invitesEnabled?: boolean; emailsEnabled?: boolean } = {})
     accept: vi.fn().mockResolvedValue({ ok: true }),
   }
   const mailer = { send: vi.fn<(message: MailMessage) => Promise<void>>().mockResolvedValue() }
+  const inviteCap = {
+    reserve: vi.fn<(nowMs: number) => Promise<boolean>>().mockResolvedValue(true),
+    refund: vi.fn<(nowMs: number) => Promise<void>>().mockResolvedValue(),
+  }
   const api = createApi({
     links: {
       create: vi.fn(),
@@ -94,6 +98,7 @@ function setup(over: { invitesEnabled?: boolean; emailsEnabled?: boolean } = {})
     timeZone: 'Asia/Dubai',
     now: () => NOW,
     randomToken: () => TOKEN,
+    inviteCap,
   })
   const call = (
     method: string,
@@ -110,7 +115,7 @@ function setup(over: { invitesEnabled?: boolean; emailsEnabled?: boolean } = {})
       actor,
     })
   }
-  return { invites, mailer, call }
+  return { invites, mailer, inviteCap, call }
 }
 
 interface Body {
@@ -157,10 +162,12 @@ describe('invite routes', () => {
         isAdmin: false,
       }),
     )
+    expect(mailer.send).toHaveBeenCalledOnce()
     const message = mailer.send.mock.calls[0]![0]
     expect(message.to).toBe('johnsmith@gmail.com')
+    expect(message.subject).toBe('Me@x.test invited you to example.com')
     expect(message.text).toContain(`https://app.example.com/#/invite/${TOKEN}`)
-    expect(message.tags?.kind).toBe('invite')
+    expect(message.tags).toEqual({ kind: 'invite', inviter: '555' })
     expect(res.body).not.toContain('addr')
     expect(res.body).not.toContain('inviterSub')
   })
@@ -192,8 +199,8 @@ describe('invite routes', () => {
     expect(extra.statusCode).toBe(400)
   })
 
-  it('withdraws the invite when the mail fails', async () => {
-    const { invites, mailer, call } = setup()
+  it('withdraws the invite and refunds the cap when the mail fails', async () => {
+    const { invites, mailer, inviteCap, call } = setup()
     mailer.send.mockRejectedValueOnce(new Error('ses down'))
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const res = await call('POST', '/api/invites', post('b@x.test'))
@@ -201,6 +208,38 @@ describe('invite routes', () => {
     expect([res.statusCode, parse(res).error]).toEqual([503, 'mail_failed'])
     expect(invites.withdraw).toHaveBeenCalledOnce()
     expect(invites.withdraw).toHaveBeenCalledWith(INVITE_ID)
+    expect(inviteCap.refund).toHaveBeenCalledOnce()
+  })
+
+  it('tags an admin invite without an inviter', async () => {
+    const { mailer, call } = setup()
+    const res = await call('POST', '/api/invites', { ...post('b@x.test'), actor: actorOf(true) })
+    expect(res.statusCode).toBe(201)
+    expect(mailer.send.mock.calls[0]![0].tags).toEqual({ kind: 'invite' })
+  })
+
+  it('refuses with daily_limit when the invite email cap is spent', async () => {
+    const { invites, mailer, inviteCap, call } = setup()
+    inviteCap.reserve.mockResolvedValueOnce(false)
+    const res = await call('POST', '/api/invites', post('b@x.test'))
+    expect(res.statusCode).toBe(429)
+    expect(parse(res)).toEqual({
+      error: 'daily_limit',
+      message: 'Daily limit reached. Try again tomorrow.',
+    })
+    expect(inviteCap.reserve).toHaveBeenCalledWith(NOW)
+    expect(invites.send).not.toHaveBeenCalled()
+    expect(mailer.send).not.toHaveBeenCalled()
+  })
+
+  it('refunds the cap when the store refuses', async () => {
+    const { invites, mailer, inviteCap, call } = setup()
+    invites.send.mockResolvedValueOnce({ ok: false, reason: 'address_refused' })
+    const res = await call('POST', '/api/invites', post('b@x.test'))
+    expect([res.statusCode, parse(res).error]).toEqual([409, 'cannot_invite'])
+    expect(inviteCap.refund).toHaveBeenCalledOnce()
+    expect(inviteCap.refund).toHaveBeenCalledWith(NOW)
+    expect(mailer.send).not.toHaveBeenCalled()
   })
 
   it('lists the actor own invites and shows past-due open ones as expired', async () => {

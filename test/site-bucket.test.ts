@@ -11,6 +11,16 @@ const values = (domain: string, more: Partial<SiteValues> = {}): SiteValues => (
   domain,
   contactEmail: 'c@example.com',
   operatorName: 'Example Operator',
+  mailDomain: 'mail.example.com',
+  limits: {
+    inviteExpiryDays: 3,
+    inviteMemoryDays: 90,
+    pendingRequestDays: 14,
+    rejectionCooldownDays: 30,
+    strangerCleanupDays: 7,
+    deletedLinkRecoveryDays: 7,
+    deletedAccountRecoveryDays: 1,
+  },
   ...more,
 })
 
@@ -116,7 +126,25 @@ describe('renderSite', () => {
     expect(privacy).toContain('firewall logging')
     expect(privacy).not.toContain('only the administrator')
     expect(privacy).toContain('Anyone with a Google account can sign in')
-    expect(privacy).toContain('Not approved yet')
+    for (const text of [
+      'expires after 3 days',
+      'for 90 days after that',
+      'deleted within about two days after',
+      'deleted after 14 days',
+      'kept for 30 days',
+      'deleted after 7 days',
+      'restored for 7 days',
+      'restored for 1 day.',
+      'from mail.example.com',
+      'Google Web Risk',
+      'host and path only',
+      'indefinitely',
+      '35 days',
+    ]) {
+      expect(privacy).toContain(text)
+    }
+    expect(privacy).not.toContain('Not approved yet')
+    expect(privacy).not.toContain('Deleting an account removes')
     expect(privacy).toContain('href="mailto:c@example.com"')
     const terms = flat(site.get('terms.html'))
     expect(terms).toContain('phishing')
@@ -153,7 +181,7 @@ describe('renderSite', () => {
     writeFileSync(
       join(dir, 'page.html'),
       '{{SITE_NAME}} {{SITE_LABEL}} {{SITE_TLD}} {{CONTACT_EMAIL}} {{OPERATOR_NAME}} ' +
-        '{{ANALYTICS}} {{COOKIE_SETTINGS}} {{ANALYTICS_POLICY}}',
+        '{{ANALYTICS}} {{COOKIE_SETTINGS}} {{ANALYTICS_POLICY}} {{MAIL_DOMAIN}} {{INVITE_EXPIRY_DAYS}}',
     )
     writeFileSync(join(dir, 'partials', 'analytics-policy.html'), '{{OPERATOR_NAME}} uses GA')
     writeFileSync(join(dir, 'app.js'), 'console.log(1)')
@@ -170,6 +198,11 @@ describe('renderSite', () => {
       expect(page).not.toContain('uses GA')
       expect(out.get('app.js')).toBe('console.log(1)')
       expect([...out.keys()].some((k) => k.startsWith('partials'))).toBe(false)
+    })
+
+    it('escapes the mail domain and renders limits as days', () => {
+      const out = renderSite(dir, values('example.com', { mailDomain: 'm<x>.example.com' }))
+      expect(out.get('page.html')).toContain('m&lt;x&gt;.example.com 3 days')
     })
 
     it('adds the tag, the settings button and the policy when an id is set', () => {
