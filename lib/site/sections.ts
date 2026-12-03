@@ -1,4 +1,5 @@
 import type { SiteValues } from '../site-bucket.js'
+import { renderHead } from './head.js'
 import type { LinkContext } from './inline.js'
 
 export interface PageContext {
@@ -13,4 +14,4 @@ export interface PageContext {
 
 export type Section = (ctx: PageContext) => string
 
-export const SECTIONS: Readonly<Record<string, Section>> = {}
+export const SECTIONS: Readonly<Record<string, Section>> = { head: renderHead }

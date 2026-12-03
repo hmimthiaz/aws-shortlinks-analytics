@@ -213,13 +213,11 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
       .replaceAll('{{CONTACT_MESSAGE_DAYS}}', escapeHtml(days(limits.contactMessageDays)))
       .replaceAll('{{YEAR}}', escapeHtml(String(values.year)))
 
-  let analytics = ''
   let cookieSettings = ''
   let analyticsPolicy = ''
   if (gaId) {
     const partial = files.get(ANALYTICS_POLICY_PARTIAL)
     if (partial === undefined) throw new Error(`Missing partial: ${ANALYTICS_POLICY_PARTIAL}`)
-    analytics = `<script src="/site/assets/consent.js" data-ga-id="${escapeHtml(gaId)}" defer></script>`
     cookieSettings =
       '<button type="button" class="link" data-cookie-settings>Cookie settings</button>'
     analyticsPolicy = fill(partial)
@@ -243,11 +241,6 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
       indexed: canonical !== undefined,
     }
     const filled = fill(fillSections(body, ctx))
-      .replaceAll(
-        '{{CANONICAL_URL}}',
-        canonical === undefined ? '' : escapeHtml(`https://${domain}${canonical}`),
-      )
-      .replaceAll('{{ANALYTICS}}', analytics)
       .replaceAll('{{COOKIE_SETTINGS}}', cookieSettings)
       .replaceAll('{{ANALYTICS_POLICY}}', analyticsPolicy)
     rendered.set(key, assertFilled(decorateExternalLinks(fillIcons(filled), link), key))
