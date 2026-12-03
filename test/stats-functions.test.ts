@@ -115,8 +115,8 @@ describe('StatsFunctions', () => {
     const pairs = rolePolicyPairs(fn(WRITE).id)
     expect(new Set(pairs.map((p) => p.action))).toEqual(
       new Set([
+        'dynamodb:GetItem',
         'dynamodb:PutItem',
-        'dynamodb:ConditionCheckItem',
         'dynamodb:UpdateItem',
         'athena:GetQueryResults',
         's3:GetObject',
@@ -124,21 +124,21 @@ describe('StatsFunctions', () => {
     )
     expect(pairs.some((p) => p.resource === '*')).toBe(false)
 
-    const put = pairs.filter((p) => p.action === 'dynamodb:PutItem').map((p) => p.resource)
-    expect(put).toContainEqual({ 'Fn::GetAtt': [tableId, 'Arn'] })
-    for (const resource of put) {
-      if (JSON.stringify(resource) === JSON.stringify({ Ref: 'AWS::NoValue' })) continue
-      expect(JSON.stringify(resource)).toContain(tableId)
+    for (const action of ['dynamodb:GetItem', 'dynamodb:PutItem']) {
+      const resources = pairs.filter((p) => p.action === action).map((p) => p.resource)
+      expect(resources).toContainEqual({ 'Fn::GetAtt': [tableId, 'Arn'] })
+      for (const resource of resources) {
+        if (JSON.stringify(resource) === JSON.stringify({ Ref: 'AWS::NoValue' })) continue
+        expect(JSON.stringify(resource)).toContain(tableId)
+      }
     }
 
-    for (const action of ['dynamodb:ConditionCheckItem', 'dynamodb:UpdateItem']) {
-      const resources = pairs.filter((p) => p.action === action).map((p) => p.resource)
-      expect(resources.length).toBeGreaterThan(0)
-      expect(
-        resources.some((r) => JSON.stringify(r).includes('table/shortlinks-example-com-data')),
-      ).toBe(true)
-      for (const resource of resources) expect(JSON.stringify(resource)).not.toContain(tableId)
-    }
+    const update = pairs.filter((p) => p.action === 'dynamodb:UpdateItem').map((p) => p.resource)
+    expect(update.length).toBeGreaterThan(0)
+    expect(
+      update.some((r) => JSON.stringify(r).includes('table/shortlinks-example-com-data')),
+    ).toBe(true)
+    for (const resource of update) expect(JSON.stringify(resource)).not.toContain(tableId)
 
     const athena = pairs.filter((p) => p.action === 'athena:GetQueryResults')
     expect(athena).toHaveLength(1)

@@ -4,7 +4,12 @@ import {
   DynamoDBClient,
   TransactionCanceledException,
 } from '@aws-sdk/client-dynamodb'
-import { DynamoDBDocumentClient, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import {
+  DynamoDBDocumentClient,
+  GetCommand,
+  TransactWriteCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb'
 import type { DayTotals } from '../../src/shared/day-totals.js'
 import { linkKey } from '../../src/shared/table-keys.js'
 import { isCalendarDate } from './day-window.js'
@@ -18,7 +23,7 @@ export type GetPage = (queryExecutionId: string, nextToken?: string) => Promise<
 export type WriteOutcome = 'written' | 'skipped' | 'conflict'
 export type WriteCode = (item: DayTotals) => Promise<WriteOutcome>
 export type StampClicked = (code: string, date: string) => Promise<void>
-export type Send = (command: TransactWriteCommand | UpdateCommand) => Promise<unknown>
+export type Send = (command: GetCommand | TransactWriteCommand | UpdateCommand) => Promise<unknown>
 
 const RESULT_HEADER: readonly string[] = ['code', 'dim', 'key', 'n']
 export const MAX_WRITE_ATTEMPTS = 5
@@ -143,22 +148,47 @@ function athenaGetPage(): GetPage {
   }
 }
 
+async function readPreviousClicks(
+  statsTable: string,
+  item: DayTotals,
+  send: Send,
+): Promise<number | undefined> {
+  const out = (await send(
+    new GetCommand({
+      TableName: statsTable,
+      Key: { pk: item.pk, sk: item.sk },
+      ConsistentRead: true,
+    }),
+  )) as { Item?: Record<string, unknown> } | undefined
+  const clicks = out?.Item?.clicks
+  return typeof clicks === 'number' ? clicks : undefined
+}
+
 export function dynamoWriteCode(statsTable: string, linkTable: string, send: Send): WriteCode {
   return async (item) => {
+    const prev = await readPreviousClicks(statsTable, item, send)
+    const put =
+      prev === undefined
+        ? { ConditionExpression: 'attribute_not_exists(pk)' }
+        : { ConditionExpression: 'clicks = :prev', ExpressionAttributeValues: { ':prev': prev } }
     try {
       await send(
         new TransactWriteCommand({
           TransactItems: [
             {
-              ConditionCheck: {
+              Update: {
                 TableName: linkTable,
                 Key: linkKey(codeOf(item)),
+                UpdateExpression: 'ADD clicks :delta',
                 ConditionExpression: LIVE_LINK_CONDITION,
                 ExpressionAttributeNames: LIVE_LINK_NAMES,
-                ExpressionAttributeValues: LIVE_LINK_VALUES,
+                ExpressionAttributeValues: {
+                  ...LIVE_LINK_VALUES,
+                  ':delta': item.clicks - (prev ?? 0),
+                },
               },
             },
-            { Put: { TableName: statsTable, Item: item } },
+            { Put: { TableName: statsTable, Item: item, ...put } },
           ],
         }),
       )
@@ -167,6 +197,7 @@ export function dynamoWriteCode(statsTable: string, linkTable: string, send: Sen
       if (error instanceof TransactionCanceledException) {
         const reasons = error.CancellationReasons ?? []
         if (reasons[0]?.Code === 'ConditionalCheckFailed') return 'skipped'
+        if (reasons[1]?.Code === 'ConditionalCheckFailed') return 'conflict'
         if (reasons.some((reason) => reason.Code === 'TransactionConflict')) return 'conflict'
       }
       throw error

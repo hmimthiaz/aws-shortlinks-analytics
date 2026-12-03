@@ -2,7 +2,7 @@ import {
   ConditionalCheckFailedException,
   TransactionCanceledException,
 } from '@aws-sdk/client-dynamodb'
-import { TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import { GetCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
 import type { DayTotals } from '../src/shared/day-totals.js'
 import {
@@ -174,26 +174,75 @@ describe('writeAll', () => {
 })
 
 describe('dynamoWriteCode', () => {
-  it('checks the link and puts the totals in one transaction', async () => {
-    const send = vi.fn<Send>(() => Promise.resolve({}))
-    expect(await dynamoWriteCode('stats', 'data', send)(item('abc'))).toBe('written')
-    expect(send).toHaveBeenCalledTimes(1)
-    const command = send.mock.calls[0]![0]
+  function withClicks(code: string, clicks: number): DayTotals {
+    return { ...item(code), clicks }
+  }
+
+  function sendAfterGet(stored: DayTotals | undefined, transact: () => Promise<unknown>) {
+    return vi
+      .fn<Send>()
+      .mockResolvedValueOnce(stored ? { Item: stored } : {})
+      .mockImplementationOnce(transact)
+  }
+
+  it.each([
+    {
+      name: 'a first write',
+      stored: undefined,
+      clicks: 5,
+      delta: 5,
+      put: { ConditionExpression: 'attribute_not_exists(pk)' },
+    },
+    {
+      name: 'a grown day',
+      stored: withClicks('abc', 5),
+      clicks: 8,
+      delta: 3,
+      put: { ConditionExpression: 'clicks = :prev', ExpressionAttributeValues: { ':prev': 5 } },
+    },
+    {
+      name: 'an unchanged rerun',
+      stored: withClicks('abc', 5),
+      clicks: 5,
+      delta: 0,
+      put: { ConditionExpression: 'clicks = :prev', ExpressionAttributeValues: { ':prev': 5 } },
+    },
+  ])('adds the day delta to the link for $name', async ({ stored, clicks, delta, put }) => {
+    const send = sendAfterGet(stored, () => Promise.resolve({}))
+    const next = withClicks('abc', clicks)
+    expect(await dynamoWriteCode('stats', 'data', send)(next)).toBe('written')
+    expect(send).toHaveBeenCalledTimes(2)
+    const get = send.mock.calls[0]![0]
+    expect(get).toBeInstanceOf(GetCommand)
+    expect(get.input).toEqual({
+      TableName: 'stats',
+      Key: { pk: 'LINK#abc', sk: 'DAY#2026-12-01' },
+      ConsistentRead: true,
+    })
+    const command = send.mock.calls[1]![0]
     expect(command).toBeInstanceOf(TransactWriteCommand)
     expect(command.input).toEqual({
       TransactItems: [
         {
-          ConditionCheck: {
+          Update: {
             TableName: 'data',
             Key: { pk: 'LINK#abc', sk: 'LINK' },
+            UpdateExpression: 'ADD clicks :delta',
             ConditionExpression: LIVE_LINK_CONDITION,
             ExpressionAttributeNames: { '#s': 'status' },
-            ExpressionAttributeValues: { ':removed': 'removed' },
+            ExpressionAttributeValues: { ':removed': 'removed', ':delta': delta },
           },
         },
-        { Put: { TableName: 'stats', Item: item('abc') } },
+        { Put: { TableName: 'stats', Item: next, ...put } },
       ],
     })
+  })
+
+  it('rejects when the previous day read fails', async () => {
+    const error = new Error('get failed')
+    const send = vi.fn<Send>(() => Promise.reject(error))
+    await expect(dynamoWriteCode('stats', 'data', send)(item('abc'))).rejects.toBe(error)
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
   it('pins the live-link condition', () => {
@@ -204,16 +253,17 @@ describe('dynamoWriteCode', () => {
 
   it.each([
     [['ConditionalCheckFailed', 'None'], 'skipped'],
+    [['None', 'ConditionalCheckFailed'], 'conflict'],
     [['None', 'TransactionConflict'], 'conflict'],
   ])('maps cancellation reasons %j to %s', async (codes, outcome) => {
-    const send = vi.fn<Send>(() => Promise.reject(canceled(codes)))
+    const send = sendAfterGet(undefined, () => Promise.reject(canceled(codes)))
     expect(await dynamoWriteCode('stats', 'data', send)(item('abc'))).toBe(outcome)
   })
 
   it.each([canceled(['None', 'ValidationError']), new Error('boom')])(
     'rejects on %s',
     async (error) => {
-      const send = vi.fn<Send>(() => Promise.reject(error))
+      const send = sendAfterGet(undefined, () => Promise.reject(error))
       await expect(dynamoWriteCode('stats', 'data', send)(item('abc'))).rejects.toBe(error)
     },
   )
