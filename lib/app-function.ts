@@ -8,7 +8,7 @@ import * as logs from 'aws-cdk-lib/aws-logs'
 import { Construct } from 'constructs'
 import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
-import { INDEX_NAME } from '../src/shared/table-keys.js'
+import { ALL_LINKS_INDEX, INDEX_NAME } from '../src/shared/table-keys.js'
 import { sendMailStatement } from './mail-identity.js'
 import { siteHosts, siteNames } from './naming.js'
 import { acknowledge, NODE_LTS_RUNTIME } from './nag.js'
@@ -117,6 +117,12 @@ export class AppFunction extends Construct {
       new iam.PolicyStatement({
         actions: ['dynamodb:Query'],
         resources: [`${linkTable.tableArn}/index/${INDEX_NAME}`],
+      }),
+    )
+    this.role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['dynamodb:Query'],
+        resources: [`${linkTable.tableArn}/index/${ALL_LINKS_INDEX}`],
       }),
     )
     this.role.addToPolicy(

@@ -129,7 +129,7 @@ describe('AppStack', () => {
     expect(JSON.stringify(policies)).toContain('"aws:SecureTransport":"false"')
   })
 
-  it('adds the owner index gsi1 and nothing else to the data table', () => {
+  it('adds the owner index gsi1 and the all-links index gsi2 to the data table', () => {
     const tables = synth().findResources('AWS::DynamoDB::Table') as Record<
       string,
       { Properties: Record<string, unknown> }
@@ -146,12 +146,22 @@ describe('AppStack', () => {
         ],
         Projection: { ProjectionType: 'ALL' },
       },
+      {
+        IndexName: 'gsi2',
+        KeySchema: [
+          { AttributeName: 'gsi2pk', KeyType: 'HASH' },
+          { AttributeName: 'gsi2sk', KeyType: 'RANGE' },
+        ],
+        Projection: { ProjectionType: 'ALL' },
+      },
     ])
     expect(data?.Properties.AttributeDefinitions).toEqual([
       { AttributeName: 'pk', AttributeType: 'S' },
       { AttributeName: 'sk', AttributeType: 'S' },
       { AttributeName: 'gsi1pk', AttributeType: 'S' },
       { AttributeName: 'gsi1sk', AttributeType: 'S' },
+      { AttributeName: 'gsi2pk', AttributeType: 'S' },
+      { AttributeName: 'gsi2sk', AttributeType: 'S' },
     ])
     expect(
       byName('shortlinks-example-com-stats')?.Properties.GlobalSecondaryIndexes,
