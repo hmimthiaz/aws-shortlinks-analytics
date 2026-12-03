@@ -11,7 +11,11 @@ import {
 import { describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { DocCommand, DocOutput, DocSend } from '../functions/app/dynamo.js'
-import { dynamoInviteStore, type InviteItem } from '../functions/app/invite-store.js'
+import {
+  dynamoInviteStore,
+  inviteSearchFields,
+  type InviteItem,
+} from '../functions/app/invite-store.js'
 import { settingsFromConfig, type RuntimeSettings } from '../src/shared/settings.js'
 
 const config = loadConfig('test/fixtures/deploy.json')
@@ -84,6 +88,18 @@ function transactItems(command: DocCommand) {
   return (command as TransactWriteCommand).input.TransactItems!
 }
 
+describe('invite search fields', () => {
+  it('lowercases the address as typed, preferring sentTo', () => {
+    expect(
+      inviteSearchFields({ sentTo: 'Promo.Team1@Gmail.com', email: 'promo.team1@gmail.com' }),
+    ).toEqual({ search: 'promo.team1@gmail.com' })
+  })
+
+  it('falls back to email when there is no sentTo', () => {
+    expect(inviteSearchFields({ email: 'a@x.test' })).toEqual({ search: 'a@x.test' })
+  })
+})
+
 describe('invite store: member send', () => {
   it('claims the first free slot with the five items in order', async () => {
     const { send, store } = setup()
@@ -146,6 +162,7 @@ describe('invite store: member send', () => {
         gsi1sk: '2026-12-03T10:00:00.000Z#inv1',
         state: 'open',
         slot: '01',
+        search: 'b@x.test',
       },
       ConditionExpression: 'attribute_not_exists(pk)',
     })
@@ -259,6 +276,7 @@ describe('invite store: admin send', () => {
     )
     expect(items[0]!.Update!.ExpressionAttributeValues).not.toHaveProperty(':mem')
     expect(items[1]!.Put!.Item).not.toHaveProperty('slot')
+    expect(items[1]!.Put!.Item).toMatchObject({ search: 'b@x.test' })
     expect(items[2]!.ConditionCheck!.Key).toEqual({ pk: 'BLOCK#EMAIL#b@x.test', sk: 'BLOCK' })
   })
 
@@ -314,9 +332,9 @@ describe('invite store: close', () => {
     expect(items).toHaveLength(2)
     expect(items[0]!.Update).toMatchObject({
       Key: { pk: 'INVITE#inv1', sk: 'INVITE' },
-      UpdateExpression: 'SET #st = :to REMOVE email, sentTo',
+      UpdateExpression: 'SET #st = :to REMOVE email, sentTo, #search',
       ConditionExpression: '#st = :open',
-      ExpressionAttributeNames: { '#st': 'state' },
+      ExpressionAttributeNames: { '#st': 'state', '#search': 'search' },
       ExpressionAttributeValues: { ':to': 'cancelled', ':open': 'open' },
     })
     expect(items[1]!.Update).toMatchObject({
@@ -451,8 +469,9 @@ describe('invite store: expire and withdraw', () => {
     const items = transactItems(commands(send)[1]!)
     expect(items).toHaveLength(1)
     expect(items[0]!.Update).toMatchObject({
-      UpdateExpression: 'SET #st = :to REMOVE email, sentTo',
+      UpdateExpression: 'SET #st = :to REMOVE email, sentTo, #search',
       ConditionExpression: '#st = :open AND expiresAt <= :now',
+      ExpressionAttributeNames: { '#st': 'state', '#search': 'search' },
       ExpressionAttributeValues: { ':to': 'expired', ':open': 'open', ':now': NOW },
     })
     const update = commands(send)[3] as UpdateCommand
@@ -512,7 +531,16 @@ describe('invite store: reads', () => {
   it('lists by inviter newest first', async () => {
     const { send, store } = setup()
     send.mockResolvedValueOnce({
-      Items: [{ pk: 'INVITE#inv1', sk: 'INVITE', gsi1pk: 'g', gsi1sk: 's', ...openInvite }],
+      Items: [
+        {
+          pk: 'INVITE#inv1',
+          sk: 'INVITE',
+          gsi1pk: 'g',
+          gsi1sk: 's',
+          search: 'b@x.test',
+          ...openInvite,
+        },
+      ],
     })
     expect(await store.listByInviter('111')).toEqual({ invites: [openInvite] })
     const query = commands(send)[0] as QueryCommand
@@ -539,9 +567,9 @@ describe('invite store: accept', () => {
     expect(items).toHaveLength(8)
     expect(items[0]!.Update).toMatchObject({
       Key: { pk: 'INVITE#inv1', sk: 'INVITE' },
-      UpdateExpression: 'SET #st = :accepted, acceptedBy = :sub REMOVE email, sentTo',
+      UpdateExpression: 'SET #st = :accepted, acceptedBy = :sub REMOVE email, sentTo, #search',
       ConditionExpression: '#st = :open AND expiresAt > :now AND email = :email',
-      ExpressionAttributeNames: { '#st': 'state' },
+      ExpressionAttributeNames: { '#st': 'state', '#search': 'search' },
       ExpressionAttributeValues: {
         ':accepted': 'accepted',
         ':sub': '777',

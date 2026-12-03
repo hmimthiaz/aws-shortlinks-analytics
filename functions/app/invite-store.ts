@@ -22,6 +22,7 @@ import {
   requestKey,
   slotKey,
 } from '../../src/shared/table-keys.js'
+import { searchText } from '../../src/shared/search.js'
 import { DAY_MS } from '../../src/shared/time.js'
 import type { DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
@@ -95,7 +96,7 @@ interface SlotItem {
   expiresAt?: number
 }
 
-const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk']
+const KEY_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk', 'search']
 const SLOT_PREFIX = 'SLOT#'
 const INVITE_TTL_GRACE_S = 30 * 86_400
 
@@ -103,6 +104,12 @@ function toInvite(item: Record<string, unknown>): InviteItem {
   const invite = { ...item }
   for (const name of KEY_ATTRIBUTES) delete invite[name]
   return invite as unknown as InviteItem
+}
+
+export function inviteSearchFields(invite: Pick<InviteItem, 'sentTo' | 'email'>): {
+  search: string
+} {
+  return { search: searchText(invite.sentTo ?? invite.email) }
 }
 
 function slotBusy(item: SlotItem, now: number): boolean {
@@ -190,6 +197,7 @@ export function dynamoInviteStore(
           ...inviteKey(invite.inviteId),
           ...inviteIndexKey(invite.inviterSub, invite.sentAt, invite.inviteId),
           ...invite,
+          ...inviteSearchFields(invite),
         },
         ConditionExpression: 'attribute_not_exists(pk)',
       },
@@ -501,9 +509,9 @@ export function dynamoInviteStore(
         Update: {
           TableName: tableName,
           Key: inviteKey(invite.inviteId),
-          UpdateExpression: 'SET #st = :accepted, acceptedBy = :sub REMOVE email, sentTo',
+          UpdateExpression: 'SET #st = :accepted, acceptedBy = :sub REMOVE email, sentTo, #search',
           ConditionExpression: '#st = :open AND expiresAt > :now AND email = :email',
-          ExpressionAttributeNames: { '#st': 'state' },
+          ExpressionAttributeNames: { '#st': 'state', '#search': 'search' },
           ExpressionAttributeValues: {
             ':accepted': 'accepted',
             ':sub': member.googleSub,
@@ -570,9 +578,9 @@ export function dynamoInviteStore(
       Update: {
         TableName: tableName,
         Key: inviteKey(inviteId),
-        UpdateExpression: 'SET #st = :to REMOVE email, sentTo',
+        UpdateExpression: 'SET #st = :to REMOVE email, sentTo, #search',
         ConditionExpression: condition,
-        ExpressionAttributeNames: { '#st': 'state' },
+        ExpressionAttributeNames: { '#st': 'state', '#search': 'search' },
         ExpressionAttributeValues: {
           ':to': to,
           ':open': 'open',
