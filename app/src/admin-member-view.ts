@@ -1,4 +1,5 @@
 import { api } from './api.js'
+import { avatar, personLabel, type Person } from './avatar.js'
 import { clear, h } from './dom.js'
 import { errorText, type InviteView } from './format.js'
 
@@ -11,16 +12,19 @@ interface Member {
   invitedBy?: string
   invitesOff?: boolean
   extraInvites?: number
+  name?: string
+  picture?: string
 }
 
 interface DetailBody {
   member: Member
+  inviter?: Person & { googleSub: string }
   invites: InviteView[]
   nextCursor: string | null
 }
 
-function memberLink(sub: string): HTMLElement {
-  return h('a', { href: `#/admin/members/${encodeURIComponent(sub)}` }, sub)
+function memberLink(sub: string, text = sub): HTMLElement {
+  return h('a', { href: `#/admin/members/${encodeURIComponent(sub)}` }, text)
 }
 
 function inviteRow(invite: InviteView): HTMLElement {
@@ -33,6 +37,12 @@ function inviteRow(invite: InviteView): HTMLElement {
     h('td', {}, invite.expiresAt.slice(0, 10)),
     h('td', {}, invite.acceptedBy ? memberLink(invite.acceptedBy) : '—'),
   )
+}
+
+function invitedBy(sub: string | undefined, inviter: DetailBody['inviter']): (Node | string)[] {
+  if (sub === undefined) return ['—']
+  if (inviter?.googleSub !== sub) return [memberLink(sub)]
+  return [avatar(inviter, 'sm'), ' ', memberLink(sub, personLabel(inviter))]
 }
 
 export async function renderAdminMember(
@@ -49,6 +59,7 @@ export async function renderAdminMember(
   more.hidden = true
   let cursor: string | null = null
   let member: Member | undefined
+  let inviter: DetailBody['inviter']
 
   async function act(
     button: HTMLButtonElement,
@@ -118,12 +129,13 @@ export async function renderAdminMember(
     })
 
     head.append(
-      h('h1', {}, m.email),
+      h('h1', {}, avatar(m, 'md'), ' ', m.email),
+      ...(m.name === undefined ? [] : [h('p', {}, `Name: ${m.name}`)]),
       h('p', {}, `Google ID: ${m.googleSub}`),
       h('p', {}, `Status: ${m.status}`),
       h('p', {}, `Joined: ${m.joinedAt.slice(0, 10)}`),
       h('p', {}, `Via: ${m.via}`),
-      h('p', {}, 'Invited by: ', m.invitedBy ? memberLink(m.invitedBy) : '—'),
+      h('p', {}, 'Invited by: ', ...invitedBy(m.invitedBy, inviter)),
       h('p', {}, toggle),
       extraForm,
       blockControls,
@@ -149,6 +161,7 @@ export async function renderAdminMember(
     }
     const body = res.body as DetailBody
     member = body.member
+    inviter = body.inviter
     drawHead(member)
     for (const invite of body.invites) tbody.append(inviteRow(invite))
     cursor = body.nextCursor

@@ -5,6 +5,7 @@ import { renderAdminMember } from './admin-member-view.js'
 import { renderAdminMembers } from './admin-members-view.js'
 import { renderAdminRequests } from './admin-requests-view.js'
 import { api } from './api.js'
+import { avatar, personLabel } from './avatar.js'
 import { renderBlocklist } from './blocklist-view.js'
 import { clear, h } from './dom.js'
 import { errorText } from './format.js'
@@ -133,8 +134,8 @@ function adminNav(): HTMLElement {
   )
 }
 
-function signedInHeader(email: string): HTMLElement[] {
-  return [h('p', {}, `Signed in as ${email}`), ...signOutControls()]
+function signedInHeader(me: Me): HTMLElement[] {
+  return [h('p', {}, avatar(me, 'sm'), ' ', personLabel(me)), ...signOutControls()]
 }
 
 function unavailable(page: HTMLElement): void {
@@ -208,18 +209,13 @@ async function boot(root: HTMLElement): Promise<void> {
   if (me.state === 'member') {
     viewSlot = h('div')
     currentMe = me
-    page.append(
-      ...signedInHeader(me.email),
-      memberNav(),
-      ...(me.isAdmin ? [adminNav()] : []),
-      viewSlot,
-    )
+    page.append(...signedInHeader(me), memberNav(), ...(me.isAdmin ? [adminNav()] : []), viewSlot)
     showRoute(root)
     return
   }
   const view = h('div')
   if (notice) view.append(h('p', { role: 'alert' }, notice))
-  page.append(...signedInHeader(me.email), view)
+  page.append(...signedInHeader(me), view)
   renderState(view, me, () => {
     void boot(root)
   })

@@ -1,4 +1,5 @@
 import { api } from './api.js'
+import { avatar } from './avatar.js'
 import { clear, h } from './dom.js'
 import { errorText } from './format.js'
 
@@ -9,6 +10,8 @@ interface MemberItem {
   joinedAt: string
   via: string
   invitedBy?: string
+  name?: string
+  picture?: string
 }
 
 interface ListBody {
@@ -24,7 +27,14 @@ function row(member: MemberItem): HTMLElement {
   return h(
     'tr',
     {},
-    h('td', {}, memberLink(member.googleSub, member.email)),
+    h(
+      'td',
+      {},
+      avatar(member, 'sm'),
+      ' ',
+      memberLink(member.googleSub, member.email),
+      ...(member.name === undefined ? [] : [` ${member.name}`]),
+    ),
     h('td', {}, member.joinedAt.slice(0, 10)),
     h('td', {}, member.via),
     h('td', {}, member.invitedBy ? memberLink(member.invitedBy, member.invitedBy) : '—'),

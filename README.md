@@ -221,6 +221,7 @@ The hostnames below use the default subdomains; with `subdomains` set, use yours
    aws cognito-idp update-identity-provider --profile <profile> --region <region> --user-pool-id <pool id> --provider-name Google --provider-details "file://$d/provider.json"
    rm -rf "$d"
    ```
+8. Names and pictures: each sign-in maps the Google name and profile picture address to the user pool's standard `name` and `picture` attributes; the app keeps them on the member record (and a pending request) from the latest sign-in, name cleaned and capped at 100 characters, picture only from `https://*.googleusercontent.com`. The app shows them in the header, on the Account page and on the admin's Members, Requests and Blocks pages and a member's "invited by"; the browser loads the picture from Google without a referrer and shows initials if it fails. The image is never copied. Members who joined earlier get theirs at their next sign-in.
 
 ### Members, requests and invites
 

@@ -1,4 +1,5 @@
 import { api } from './api.js'
+import { avatar } from './avatar.js'
 import { clear, h } from './dom.js'
 import { errorText } from './format.js'
 import type { Me } from './me.js'
@@ -6,7 +7,18 @@ import type { Me } from './me.js'
 export function renderAccount(root: HTMLElement, me: Me, onSignedOut: () => void): Promise<void> {
   clear(root)
   const alert = h('p', { role: 'alert' })
-  root.append(h('h1', {}, 'Account'), h('p', {}, `Signed in as ${me.email}`), alert)
+  root.append(
+    h('h1', {}, 'Account'),
+    h(
+      'p',
+      {},
+      avatar(me, 'md'),
+      ' ',
+      ...(me.name === undefined ? [] : [`${me.name} · `]),
+      `Signed in as ${me.email}`,
+    ),
+    alert,
+  )
   if (me.isAdmin) return Promise.resolve()
   const remove = h('button', { type: 'button' }, 'Delete my account') as HTMLButtonElement
   remove.addEventListener('click', () => {

@@ -1,4 +1,5 @@
 import { api } from './api.js'
+import { avatar } from './avatar.js'
 import { clear, h } from './dom.js'
 import { errorText } from './format.js'
 
@@ -8,6 +9,8 @@ interface BlockItem {
   emailNorm?: string
   reason?: string
   createdAt: string
+  name?: string
+  picture?: string
 }
 
 interface ListBody {
@@ -57,7 +60,15 @@ export async function renderAdminBlocks(root: HTMLElement, onSignedOut: () => vo
       'tr',
       {},
       h('td', {}, item.kind === 'email' ? 'Email' : 'Google ID'),
-      h('td', {}, value ?? ''),
+      h(
+        'td',
+        {},
+        ...(item.name === undefined && item.picture === undefined
+          ? []
+          : [avatar({ email: value ?? '', ...item }, 'sm'), ' ']),
+        value ?? '',
+        ...(item.name === undefined ? [] : [` ${item.name}`]),
+      ),
       h('td', {}, other ?? ''),
       h('td', {}, item.reason ?? ''),
       h('td', {}, item.createdAt.slice(0, 10)),

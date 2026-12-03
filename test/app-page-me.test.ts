@@ -69,6 +69,17 @@ describe('parseMe', () => {
     expect(parseMe(stranger)?.state).toBe('stranger')
   })
 
+  it('keeps an optional name and picture, and rejects them when not text', () => {
+    const named = parseMe({
+      ...stranger,
+      name: 'Ann Lee',
+      picture: 'https://lh3.googleusercontent.com/a',
+    })
+    expect(named).toMatchObject({ name: 'Ann Lee', picture: 'https://lh3.googleusercontent.com/a' })
+    expect(parseMe({ ...stranger, name: 7 })).toBeUndefined()
+    expect(parseMe({ ...stranger, picture: {} })).toBeUndefined()
+  })
+
   it('rejects bad bodies', () => {
     const noDomain: Record<string, unknown> = { ...stranger }
     delete noDomain.domain
