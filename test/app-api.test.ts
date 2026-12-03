@@ -91,14 +91,17 @@ function setup() {
     checkLink,
     blocklist,
     startJob,
-    requests: { get: vi.fn() } as unknown as RequestStore,
+    requests: {
+      get: vi.fn(),
+      countByState: vi.fn().mockResolvedValue(2),
+    } as unknown as RequestStore,
     invites: {
       counts: vi.fn().mockResolvedValue({ pending: 1, available: 4 }),
       get: vi.fn().mockResolvedValue(undefined),
     } as unknown as InviteStore,
     members: members as never,
     tableName: 'data',
-    send: vi.fn(),
+    send: vi.fn().mockResolvedValue({}),
     mailer: disabledMailer(),
     loadAddressKey: () => Promise.resolve('k'),
     admin: ADMIN,
@@ -137,6 +140,7 @@ describe('app api', () => {
     const res = await call('GET', '/api/me', { claims: STRANGER, actor })
     expect(res.statusCode).toBe(200)
     expect(parse(res)).toEqual({
+      settings: expect.anything() as unknown,
       email: 'Someone@X.test',
       googleSub: '555',
       state: 'stranger',
@@ -202,6 +206,45 @@ describe('app api', () => {
     const admin = await call('GET', '/api/me')
     expect(parse(admin)).not.toHaveProperty('invites')
     expect(parse(admin)).toHaveProperty('invitesOpen', false)
+  })
+
+  it('sends settings to everyone, links today to members and pending requests to the admin', async () => {
+    const { call } = setup()
+    const member = parse(
+      await call('GET', '/api/me', { claims: STRANGER, actor: actorFor(STRANGER) }),
+    )
+    expect(member).toMatchObject({
+      settings: { linksPerUserPerDay: settings.limits.linksPerUserPerDay },
+      linksToday: 0,
+    })
+    expect(member).not.toHaveProperty('pendingRequests')
+    const admin = parse(await call('GET', '/api/me'))
+    expect(admin).toMatchObject({ pendingRequests: 2 })
+    expect(admin).not.toHaveProperty('linksToday')
+    const stranger = parse(
+      await call('GET', '/api/me', {
+        claims: STRANGER,
+        actor: actorFor(STRANGER, { state: 'stranger' }),
+      }),
+    )
+    expect(stranger).toHaveProperty('settings')
+    expect(stranger).not.toHaveProperty('linksToday')
+    expect(stranger).not.toHaveProperty('pendingRequests')
+    expect(Object.keys(member.settings as object).sort()).toEqual(
+      [
+        'timeZone',
+        'linksPerUserPerDay',
+        'openInvitesPerMember',
+        'inviteExpiryDays',
+        'deletedLinkRecoveryDays',
+        'deletedAccountRecoveryDays',
+        'editCooldownHours',
+        'recheckIntervalDays',
+        'maxRedirectHops',
+        'pendingRequestDays',
+        'rejectionCooldownDays',
+      ].sort(),
+    )
   })
 
   it('gates routes by actor state and role', async () => {

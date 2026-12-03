@@ -35,6 +35,7 @@ import {
 } from './link-store.js'
 import { qParam } from './list-query.js'
 import type { MemberQuota } from './member-quota.js'
+import { linksToday } from './member-activity.js'
 import type { MemberStore } from './member-store.js'
 import { ACCEPT_PATH, createInviteRoutes, inviteSlots, invitesOpen } from './invite-routes.js'
 import type { InviteStore } from './invite-store.js'
@@ -408,6 +409,24 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
             ),
           }
         : {}
+    const activity =
+      actor.state === 'member' && !actor.isAdmin
+        ? {
+            linksToday: await linksToday(
+              {
+                tableName: deps.tableName,
+                send: deps.send,
+                timeZone: deps.timeZone,
+                now: deps.now,
+              },
+              actor.googleSub,
+            ),
+          }
+        : {}
+    const pending = actor.isAdmin
+      ? { pendingRequests: await deps.requests.countByState('pending') }
+      : {}
+    const { limits } = settings
     const adminSetup =
       adminEmailMatches(claims, deps.admin.email) && claims.googleSub !== deps.admin.googleSub
     return json(200, {
@@ -421,7 +440,22 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       contactEmail: settings.contactEmail,
       requestReasonMaxChars: settings.limits.requestReasonMaxChars,
       requestsOpen: settings.invitesEnabled,
+      settings: {
+        timeZone: settings.timeZone,
+        linksPerUserPerDay: limits.linksPerUserPerDay,
+        openInvitesPerMember: limits.openInvitesPerMember,
+        inviteExpiryDays: limits.inviteExpiryDays,
+        deletedLinkRecoveryDays: limits.deletedLinkRecoveryDays,
+        deletedAccountRecoveryDays: limits.deletedAccountRecoveryDays,
+        editCooldownHours: limits.editCooldownHours,
+        recheckIntervalDays: limits.recheckIntervalDays,
+        maxRedirectHops: limits.maxRedirectHops,
+        pendingRequestDays: limits.pendingRequestDays,
+        rejectionCooldownDays: limits.rejectionCooldownDays,
+      },
       ...counts,
+      ...activity,
+      ...pending,
       ...(actor.state === 'member' ? { invitesOpen: invitesOpen(settings, actor) } : {}),
       ...(actor.retryAfter === undefined ? {} : { retryAfter: iso(actor.retryAfter) }),
       ...(actor.restoreUntil === undefined ? {} : { restoreUntil: iso(actor.restoreUntil) }),
