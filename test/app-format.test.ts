@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { errorText, shortUrl, statsQuery } from '../admin/src/format.js'
+import { errorText, shortUrl, statsQuery } from '../app/src/format.js'
 
 describe('shortUrl', () => {
   it('drops the first hostname label', () => {
-    expect(shortUrl('abc', 'admin.example.com')).toBe('https://example.com/abc')
+    expect(shortUrl('abc', 'app.example.com')).toBe('https://example.com/abc')
     expect(shortUrl('abc', 'manage.example.co.uk')).toBe('https://example.co.uk/abc')
   })
 })

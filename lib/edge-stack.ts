@@ -11,7 +11,7 @@ import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { siteHosts, siteNames } from './naming.js'
 
 const WAF_BLOCKED_THRESHOLD = 1000
-const ADMIN_RATE_LIMIT_PER_5_MIN = 300
+const APP_RATE_LIMIT_PER_5_MIN = 300
 
 export interface EdgeStackProps extends cdk.StackProps {
   config: DeployConfig
@@ -20,9 +20,10 @@ export interface EdgeStackProps extends cdk.StackProps {
 export class EdgeStack extends cdk.Stack {
   readonly certificate: acm.ICertificate
   readonly webAclArn: string
-  readonly adminCertificate: acm.ICertificate
+  readonly legacyCertificate: acm.ICertificate
+  readonly appCertificate: acm.ICertificate
   readonly authCertificate: acm.ICertificate
-  readonly adminWebAclArn: string
+  readonly appWebAclArn: string
 
   constructor(scope: Construct, id: string, props: EdgeStackProps) {
     super(scope, id, { ...props, crossRegionReferences: true })
@@ -72,8 +73,12 @@ export class EdgeStack extends cdk.Stack {
     const names = siteNames(config.domain)
     const hosts = siteHosts(config.domain, config.subdomains)
 
-    this.adminCertificate = new acm.Certificate(this, 'AdminCertificate', {
-      domainName: hosts.admin,
+    this.legacyCertificate = new acm.Certificate(this, 'AdminCertificate', {
+      domainName: `admin.${config.domain}`,
+      validation: acm.CertificateValidation.fromDns(zone),
+    })
+    this.appCertificate = new acm.Certificate(this, 'AppCertificate', {
+      domainName: hosts.app,
       validation: acm.CertificateValidation.fromDns(zone),
     })
     this.authCertificate = new acm.Certificate(this, 'AuthCertificate', {
@@ -81,8 +86,8 @@ export class EdgeStack extends cdk.Stack {
       validation: acm.CertificateValidation.fromDns(zone),
     })
 
-    const adminAcl = new wafv2.CfnWebACL(this, 'AdminAcl', {
-      name: names.adminAcl,
+    const appAcl = new wafv2.CfnWebACL(this, 'AdminAcl', {
+      name: names.appAcl,
       scope: 'CLOUDFRONT',
       defaultAction: { allow: {} },
       visibilityConfig: {
@@ -97,7 +102,7 @@ export class EdgeStack extends cdk.Stack {
           action: { block: {} },
           statement: {
             rateBasedStatement: {
-              limit: ADMIN_RATE_LIMIT_PER_5_MIN,
+              limit: APP_RATE_LIMIT_PER_5_MIN,
               aggregateKeyType: 'IP',
               evaluationWindowSec: 300,
             },
@@ -110,7 +115,7 @@ export class EdgeStack extends cdk.Stack {
         },
       ],
     })
-    this.adminWebAclArn = adminAcl.attrArn
+    this.appWebAclArn = appAcl.attrArn
 
     const topic = new sns.Topic(this, 'EdgeAlerts', { topicName: names.edgeAlertsTopic })
     topic.addSubscription(new subs.EmailSubscription(alertEmail(config)))

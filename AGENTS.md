@@ -13,6 +13,7 @@ Step Functions, Athena). Open source (MIT).
 - Free tools only; no paid auth services.
 - Days and schedules use the configured IANA time zone (the example uses `Asia/Dubai`).
 - No IP addresses stored; referrer domain only.
+- Renames never change deployed identity: `test/stack-identity.test.ts` pins every stack's logical IDs and physical names; list a planned change in its `PLANNED_CHANGES` and never regenerate its fixture.
 
 ## Commands
 

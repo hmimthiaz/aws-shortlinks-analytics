@@ -11,7 +11,7 @@
   "googleAnalyticsId": null,
   "adminGoogleSub": null,
   "timeZone": "Asia/Dubai",
-  "subdomains": { "admin": "admin", "auth": "auth" },
+  "subdomains": { "app": "app", "auth": "auth" },
   "limits": {
     "linksPerUserPerDay": 20,
     "redirectReservedConcurrency": null,

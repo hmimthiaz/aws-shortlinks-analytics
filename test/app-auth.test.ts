@@ -1,21 +1,21 @@
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAuthRoutes } from '../functions/admin/auth.js'
-import type { Result } from '../functions/admin/http.js'
-import type { IdClaims, VerifyIdToken } from '../functions/admin/id-token.js'
+import { createAuthRoutes } from '../functions/app/auth.js'
+import type { Result } from '../functions/app/http.js'
+import type { IdClaims, VerifyIdToken } from '../functions/app/id-token.js'
 import {
   createPkce,
   TokenEndpointError,
   TokenRejectedError,
   type OAuthConfig,
   type TokenClient,
-} from '../functions/admin/oauth.js'
+} from '../functions/app/oauth.js'
 
 const oauth: OAuthConfig = {
   authOrigin: 'https://auth.example.com',
   clientId: 'client123',
-  redirectUri: 'https://admin.example.com/api/auth/callback',
-  logoutUri: 'https://admin.example.com/',
+  redirectUri: 'https://app.example.com/api/auth/callback',
+  logoutUri: 'https://app.example.com/',
 }
 const random = (n: number) => Buffer.alloc(n, 7)
 const pkce = createPkce(random)
@@ -235,7 +235,7 @@ describe('refresh', () => {
 
 describe('logout', () => {
   const logoutUrl =
-    'https://auth.example.com/logout?client_id=client123&logout_uri=https%3A%2F%2Fadmin.example.com%2F'
+    'https://auth.example.com/logout?client_id=client123&logout_uri=https%3A%2F%2Fapp.example.com%2F'
 
   function expectLoggedOut(result: Result) {
     expect(result.statusCode).toBe(200)

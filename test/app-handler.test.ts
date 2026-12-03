@@ -1,8 +1,8 @@
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createHandler, type AdminDeps } from '../functions/admin/handler.js'
-import { json, type Result } from '../functions/admin/http.js'
-import type { AdminIdentity, IdClaims } from '../functions/admin/id-token.js'
+import { createHandler, type AppDeps } from '../functions/app/handler.js'
+import { json, type Result } from '../functions/app/http.js'
+import type { AdminIdentity, IdClaims } from '../functions/app/id-token.js'
 
 const ADMIN_CLAIMS: IdClaims = {
   sub: 'sub-1',
@@ -30,7 +30,7 @@ function setup(claims: IdClaims = ADMIN_CLAIMS, admin: AdminIdentity = ADMIN) {
       logout: route('logout'),
     },
     api: route('api'),
-  } satisfies AdminDeps
+  } satisfies AppDeps
   return { deps, handle: createHandler(deps) }
 }
 
@@ -42,7 +42,7 @@ function event(
   return {
     rawPath: path,
     requestContext: { http: { method } },
-    headers: options.csrf ? { 'x-shortlinks-admin': '1' } : {},
+    headers: options.csrf ? { 'x-shortlinks-app': '1' } : {},
     cookies: options.cookie ? [options.cookie] : undefined,
     body: options.body,
     isBase64Encoded: false,
@@ -241,7 +241,7 @@ describe('errors', () => {
     expect(result.statusCode).toBe(500)
     expect(body(result)).toEqual({ error: 'internal' })
     expect(log).toHaveBeenCalledWith(
-      'Admin request failed',
+      'App request failed',
       expect.objectContaining({ method: 'GET', path: '/api/links' }),
     )
   })

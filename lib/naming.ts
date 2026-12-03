@@ -32,9 +32,9 @@ export interface SiteNames {
   statsShortSchedule: string
   statsFailedAlarm: string
   statsStalledAlarm: string
-  adminStack: string
-  adminFunction: string
-  adminAcl: string
+  appSiteStack: string
+  appFunction: string
+  appAcl: string
   userPool: string
   userPoolClient: string
   googleOAuthSecret: string
@@ -73,9 +73,9 @@ export function siteNames(domain: string): SiteNames {
     statsShortSchedule: `${prefix}-stats-short`,
     statsFailedAlarm: `${prefix}-stats-failed`,
     statsStalledAlarm: `${prefix}-stats-stalled`,
-    adminStack: `${prefix}-admin`,
-    adminFunction: `${prefix}-admin-api`,
-    adminAcl: `${prefix}-admin-acl`,
+    appSiteStack: `${prefix}-admin`,
+    appFunction: `${prefix}-admin-api`,
+    appAcl: `${prefix}-admin-acl`,
     userPool: `${prefix}-users`,
     userPoolClient: `${prefix}-admin-web`,
     googleOAuthSecret: `${prefix}/google-oauth`,
@@ -91,15 +91,15 @@ export function siteNames(domain: string): SiteNames {
 }
 
 export interface SiteHosts {
-  admin: string
+  app: string
   auth: string
 }
 
-export function siteHosts(domain: string, subdomains: { admin: string; auth: string }): SiteHosts {
-  const hosts = { admin: `${subdomains.admin}.${domain}`, auth: `${subdomains.auth}.${domain}` }
+export function siteHosts(domain: string, subdomains: { app: string; auth: string }): SiteHosts {
+  const hosts = { app: `${subdomains.app}.${domain}`, auth: `${subdomains.auth}.${domain}` }
   for (const host of Object.values(hosts)) {
     if (host.length > 64) {
-      throw new Error(`Domain ${domain} is too long for the admin hostnames (max 64): ${host}`)
+      throw new Error(`Domain ${domain} is too long for the app hostnames (max 64): ${host}`)
     }
   }
   return hosts

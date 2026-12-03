@@ -1,13 +1,13 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import { GetCommand, PutCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
-import type { DocSend } from '../functions/admin/dynamo.js'
+import type { DocSend } from '../functions/app/dynamo.js'
 import {
   decodeCursor,
   dynamoLinkStore,
   encodeCursor,
   type TableKey,
-} from '../functions/admin/link-store.js'
+} from '../functions/app/link-store.js'
 import { linkKey } from '../src/shared/link-item.js'
 
 const NOW = '2026-12-02T10:00:00.000Z'

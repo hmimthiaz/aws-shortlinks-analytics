@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createApi, type ApiRequest } from '../functions/admin/api.js'
-import { encodeCursor, type LinkView } from '../functions/admin/link-store.js'
+import { createApi, type ApiRequest } from '../functions/app/api.js'
+import { encodeCursor, type LinkView } from '../functions/app/link-store.js'
 import { linkKey } from '../src/shared/link-item.js'
 
 const claims = {
@@ -42,7 +42,7 @@ function setup() {
 const parse = (result: { body?: string }) =>
   JSON.parse(result.body ?? '') as Record<string, unknown> & { nextCursor?: unknown }
 
-describe('admin api', () => {
+describe('app api', () => {
   it('returns the signed-in email', async () => {
     const { call } = setup()
     const res = await call('GET', '/api/me')

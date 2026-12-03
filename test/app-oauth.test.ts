@@ -9,13 +9,13 @@ import {
   logoutUrl,
   type FetchFn,
   type OAuthConfig,
-} from '../functions/admin/oauth.js'
+} from '../functions/app/oauth.js'
 
 const config: OAuthConfig = {
   authOrigin: 'https://auth.example.com',
   clientId: 'client123',
-  redirectUri: 'https://admin.example.com/api/auth/callback',
-  logoutUri: 'https://admin.example.com/',
+  redirectUri: 'https://app.example.com/api/auth/callback',
+  logoutUri: 'https://app.example.com/',
 }
 
 function reply(body: unknown, status = 200): Response {
@@ -61,7 +61,7 @@ describe('urls', () => {
 
   it('builds the logout url', () => {
     expect(logoutUrl(config)).toBe(
-      'https://auth.example.com/logout?client_id=client123&logout_uri=https%3A%2F%2Fadmin.example.com%2F',
+      'https://auth.example.com/logout?client_id=client123&logout_uri=https%3A%2F%2Fapp.example.com%2F',
     )
   })
 })

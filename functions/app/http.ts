@@ -1,7 +1,7 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda'
 
 export type Result = APIGatewayProxyStructuredResultV2
-export const CSRF_HEADER = 'x-shortlinks-admin'
+export const CSRF_HEADER = 'x-shortlinks-app'
 export const MAX_BODY_BYTES = 8192
 export const ID_COOKIE = '__Host-shortlinks-id'
 export const REFRESH_COOKIE = '__Host-shortlinks-refresh'

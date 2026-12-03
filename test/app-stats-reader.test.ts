@@ -1,7 +1,7 @@
 import { QueryCommand } from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
-import type { DocSend } from '../functions/admin/dynamo.js'
-import { dynamoReadDays, parseRange, summarize } from '../functions/admin/stats-reader.js'
+import type { DocSend } from '../functions/app/dynamo.js'
+import { dynamoReadDays, parseRange, summarize } from '../functions/app/stats-reader.js'
 import type { DayTotals } from '../src/shared/day-totals.js'
 
 function day(date: string, over: Partial<DayTotals> = {}): Record<string, unknown> & DayTotals {

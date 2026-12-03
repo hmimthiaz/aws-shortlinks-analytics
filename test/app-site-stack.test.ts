@@ -1,7 +1,7 @@
 import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
-import { AdminStack } from '../lib/admin-stack.js'
+import { AppSiteStack } from '../lib/app-site-stack.js'
 import { EdgeStack } from '../lib/edge-stack.js'
 import { testApp } from './helpers/app.js'
 
@@ -16,14 +16,15 @@ const edge = new EdgeStack(app, 'Edge', {
   config,
   env: { account: '111111111111', region: 'us-east-1' },
 })
-const admin = new AdminStack(app, 'Admin', {
+const appSite = new AppSiteStack(app, 'Admin', {
   config,
   env: { account: '111111111111', region: 'eu-west-1' },
-  adminCertificate: edge.adminCertificate,
+  appCertificate: edge.appCertificate,
+  legacyCertificate: edge.legacyCertificate,
   authCertificate: edge.authCertificate,
-  webAclArn: edge.adminWebAclArn,
+  webAclArn: edge.appWebAclArn,
 })
-const template = Template.fromStack(admin)
+const template = Template.fromStack(appSite)
 
 interface Behavior {
   PathPattern?: string
@@ -57,10 +58,10 @@ function recordSets(): { Name: string; Type: string }[] {
   )
 }
 
-describe('AdminStack', () => {
-  it('serves admin.<domain> behind the admin web ACL with no error rewrites', () => {
+describe('AppSiteStack', () => {
+  it('serves app.<domain> behind the app web ACL with no error rewrites', () => {
     const dist = distributionConfig()
-    expect(dist.Aliases).toEqual(['admin.example.com'])
+    expect(dist.Aliases).toEqual(['app.example.com'])
     expect(dist.DefaultRootObject).toBe('index.html')
     expect(dist.WebACLId).toBeDefined()
     expect(dist.CustomErrorResponses).toBeUndefined()
@@ -119,12 +120,18 @@ describe('AdminStack', () => {
     })
   })
 
-  it('creates the admin and auth DNS records', () => {
+  it('keeps the legacy admin certificate referenced through an output', () => {
+    const outputs = template.toJSON().Outputs as Record<string, { Value: unknown }>
+    expect(outputs.LegacyAdminCertificateArn).toBeDefined()
+    expect(JSON.stringify(outputs.LegacyAdminCertificateArn!.Value)).toContain('AdminCertificate')
+  })
+
+  it('creates the app and auth DNS records', () => {
     const records = recordSets()
     expect(records).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ Name: 'admin.example.com.', Type: 'A' }),
-        expect.objectContaining({ Name: 'admin.example.com.', Type: 'AAAA' }),
+        expect.objectContaining({ Name: 'app.example.com.', Type: 'A' }),
+        expect.objectContaining({ Name: 'app.example.com.', Type: 'AAAA' }),
         expect.objectContaining({ Name: 'auth.example.com.', Type: 'A' }),
       ]),
     )

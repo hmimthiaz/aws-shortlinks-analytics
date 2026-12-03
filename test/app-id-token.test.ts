@@ -7,7 +7,7 @@ import {
   createIdTokenVerifier,
   isAdmin,
   type IdClaims,
-} from '../functions/admin/id-token.js'
+} from '../functions/app/id-token.js'
 
 const POOL = 'eu-west-1_TestPool1'
 const CLIENT = 'client123'

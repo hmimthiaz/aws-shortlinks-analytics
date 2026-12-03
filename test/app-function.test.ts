@@ -4,7 +4,7 @@ import * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { DeployConfig } from '../config/schema.js'
-import { AdminFunction } from '../lib/admin-function.js'
+import { AppFunction } from '../lib/app-function.js'
 import { testApp } from './helpers/app.js'
 
 const FUNCTION_NAME = 'shortlinks-example-com-admin-api'
@@ -13,7 +13,7 @@ function synth(config: DeployConfig): Template {
   const stack = new cdk.Stack(testApp(), 'Test', {
     env: { account: '111111111111', region: 'eu-west-1' },
   })
-  new AdminFunction(stack, 'Admin', {
+  new AppFunction(stack, 'App', {
     config,
     linkTable: dynamodb.Table.fromTableName(stack, 'Links', 'shortlinks-example-com-data'),
     statsTable: dynamodb.Table.fromTableName(stack, 'Stats', 'shortlinks-example-com-stats'),
@@ -48,7 +48,7 @@ interface Resource {
   Properties: Props
 }
 
-function adminFunction(t: Template): Resource {
+function appFunction(t: Template): Resource {
   const found = t.findResources('AWS::Lambda::Function', {
     Properties: { FunctionName: FUNCTION_NAME },
   }) as Record<string, Resource>
@@ -76,9 +76,9 @@ function rolePairs(): Pair[] {
   return pairs
 }
 
-describe('AdminFunction', () => {
+describe('AppFunction', () => {
   it('configures the function', () => {
-    const fn = adminFunction(template)
+    const fn = appFunction(template)
     expect(fn.Properties.Runtime).toBe('nodejs24.x')
     expect(fn.Properties.Architectures).toEqual(['arm64'])
     expect(fn.Properties.MemorySize).toBe(256)
@@ -92,7 +92,7 @@ describe('AdminFunction', () => {
       ADMIN_EMAIL: 'ops@example.com',
       USER_POOL_ID: 'eu-west-1_TestPool1',
       USER_POOL_CLIENT_ID: 'client123',
-      ADMIN_ORIGIN: 'https://admin.example.com',
+      APP_ORIGIN: 'https://app.example.com',
       AUTH_ORIGIN: 'https://auth.example.com',
     })
   })
@@ -109,15 +109,15 @@ describe('AdminFunction', () => {
   })
 
   it('passes ADMIN_GOOGLE_SUB only when configured', () => {
-    const withSub = adminFunction(synth({ ...config, adminGoogleSub: '1234567890' }))
+    const withSub = appFunction(synth({ ...config, adminGoogleSub: '1234567890' }))
     expect(withSub.Properties.Environment.Variables.ADMIN_GOOGLE_SUB).toBe('1234567890')
-    expect(adminFunction(template).Properties.Environment.Variables).not.toHaveProperty(
+    expect(appFunction(template).Properties.Environment.Variables).not.toHaveProperty(
       'ADMIN_GOOGLE_SUB',
     )
   })
 
   it('uses an explicit role without managed policies', () => {
-    const fn = adminFunction(template)
+    const fn = appFunction(template)
     const roleId = fn.Properties.Role['Fn::GetAtt'][0]!
     const role = (template.toJSON().Resources as Record<string, Resource>)[roleId]!
     expect(role.Type).toBe('AWS::IAM::Role')

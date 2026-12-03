@@ -4,7 +4,7 @@ import * as acm from 'aws-cdk-lib/aws-certificatemanager'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { DeployConfig } from '../config/schema.js'
-import { AdminCognito } from '../lib/admin-cognito.js'
+import { AppCognito } from '../lib/app-cognito.js'
 import { testApp } from './helpers/app.js'
 
 const CERT_ARN = 'arn:aws:acm:us-east-1:111111111111:certificate/test'
@@ -14,7 +14,7 @@ function synth(config: DeployConfig): Template {
     env: { account: '111111111111', region: 'eu-west-1' },
   })
   const certificate = acm.Certificate.fromCertificateArn(stack, 'Cert', CERT_ARN)
-  new AdminCognito(stack, 'Cognito', { config, certificate })
+  new AppCognito(stack, 'Cognito', { config, certificate })
   return Template.fromStack(stack)
 }
 
@@ -27,7 +27,7 @@ function onlyLogicalId(template: Template, type: string): string {
 const config = loadConfig('test/fixtures/deploy.json')
 const template = synth(config)
 
-describe('AdminCognito', () => {
+describe('AppCognito', () => {
   it('creates a retained Google-only user pool on the Lite plan', () => {
     template.resourceCountIs('AWS::Cognito::UserPool', 1)
     template.hasResource('AWS::Cognito::UserPool', {
@@ -67,8 +67,8 @@ describe('AdminCognito', () => {
       AllowedOAuthFlows: ['code'],
       AllowedOAuthFlowsUserPoolClient: true,
       AllowedOAuthScopes: ['openid', 'email', 'profile'],
-      CallbackURLs: ['https://admin.example.com/api/auth/callback'],
-      LogoutURLs: ['https://admin.example.com/'],
+      CallbackURLs: ['https://app.example.com/api/auth/callback'],
+      LogoutURLs: ['https://app.example.com/'],
       SupportedIdentityProviders: ['Google'],
       ExplicitAuthFlows: ['ALLOW_REFRESH_TOKEN_AUTH'],
       IdTokenValidity: 60,
@@ -111,7 +111,7 @@ describe('AdminCognito', () => {
   })
 
   it('uses the configured subdomain labels', () => {
-    const custom = synth({ ...config, subdomains: { admin: 'manage', auth: 'login' } })
+    const custom = synth({ ...config, subdomains: { app: 'manage', auth: 'login' } })
     custom.hasResourceProperties('AWS::Cognito::UserPoolDomain', { Domain: 'login.example.com' })
     custom.hasResourceProperties('AWS::Cognito::UserPoolClient', {
       CallbackURLs: ['https://manage.example.com/api/auth/callback'],

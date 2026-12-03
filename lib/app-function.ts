@@ -9,7 +9,7 @@ import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { siteHosts, siteNames } from './naming.js'
 
-export interface AdminFunctionProps {
+export interface AppFunctionProps {
   config: DeployConfig
   linkTable: dynamodb.ITable
   statsTable: dynamodb.ITable
@@ -17,15 +17,15 @@ export interface AdminFunctionProps {
   userPoolClientId: string
 }
 
-export class AdminFunction extends Construct {
+export class AppFunction extends Construct {
   readonly fn: lambdaNode.NodejsFunction
   readonly url: lambda.FunctionUrl
   readonly role: iam.Role
 
-  constructor(scope: Construct, id: string, props: AdminFunctionProps) {
+  constructor(scope: Construct, id: string, props: AppFunctionProps) {
     super(scope, id)
     const { config, linkTable, statsTable, userPoolId, userPoolClientId } = props
-    const functionName = siteNames(config.domain).adminFunction
+    const functionName = siteNames(config.domain).appFunction
     const hosts = siteHosts(config.domain, config.subdomains)
 
     const logGroup = new logs.LogGroup(this, 'Logs', {
@@ -46,7 +46,7 @@ export class AdminFunction extends Construct {
 
     this.fn = new lambdaNode.NodejsFunction(this, 'Function', {
       functionName,
-      entry: fileURLToPath(new URL('../functions/admin/handler.ts', import.meta.url)),
+      entry: fileURLToPath(new URL('../functions/app/handler.ts', import.meta.url)),
       runtime: lambda.Runtime.NODEJS_24_X,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
@@ -62,7 +62,7 @@ export class AdminFunction extends Construct {
         ...(config.adminGoogleSub ? { ADMIN_GOOGLE_SUB: config.adminGoogleSub } : {}),
         USER_POOL_ID: userPoolId,
         USER_POOL_CLIENT_ID: userPoolClientId,
-        ADMIN_ORIGIN: `https://${hosts.admin}`,
+        APP_ORIGIN: `https://${hosts.app}`,
         AUTH_ORIGIN: `https://${hosts.auth}`,
       },
       bundling: {

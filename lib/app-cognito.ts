@@ -7,18 +7,18 @@ import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { siteHosts, siteNames } from './naming.js'
 
-export interface AdminCognitoProps {
+export interface AppCognitoProps {
   config: DeployConfig
   // Must be in us-east-1 and cover auth.<domain>.
   certificate: acm.ICertificate
 }
 
-export class AdminCognito extends Construct {
+export class AppCognito extends Construct {
   readonly userPool: cognito.UserPool
   readonly client: cognito.UserPoolClient
   readonly domain: cognito.UserPoolDomain
 
-  constructor(scope: Construct, id: string, props: AdminCognitoProps) {
+  constructor(scope: Construct, id: string, props: AppCognitoProps) {
     super(scope, id)
     const { config, certificate } = props
     const names = siteNames(config.domain)
@@ -54,8 +54,8 @@ export class AdminCognito extends Construct {
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
-        callbackUrls: [`https://${hosts.admin}/api/auth/callback`],
-        logoutUrls: [`https://${hosts.admin}/`],
+        callbackUrls: [`https://${hosts.app}/api/auth/callback`],
+        logoutUrls: [`https://${hosts.app}/`],
       },
       supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.GOOGLE],
       idTokenValidity: cdk.Duration.hours(1),

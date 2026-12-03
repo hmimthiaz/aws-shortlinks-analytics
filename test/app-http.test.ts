@@ -12,7 +12,7 @@ import {
   readJsonBody,
   redirect,
   setCookie,
-} from '../functions/admin/http.js'
+} from '../functions/app/http.js'
 
 function event(parts: Record<string, unknown> = {}): APIGatewayProxyEventV2 {
   return {
@@ -78,8 +78,8 @@ describe('cookies', () => {
 
 describe('hasCsrfHeader', () => {
   it('is true only for 1', () => {
-    expect(hasCsrfHeader(event({ headers: { 'x-shortlinks-admin': '1' } }))).toBe(true)
-    expect(hasCsrfHeader(event({ headers: { 'x-shortlinks-admin': '0' } }))).toBe(false)
+    expect(hasCsrfHeader(event({ headers: { 'x-shortlinks-app': '1' } }))).toBe(true)
+    expect(hasCsrfHeader(event({ headers: { 'x-shortlinks-app': '0' } }))).toBe(false)
     expect(hasCsrfHeader(event({ headers: {} }))).toBe(false)
     expect(hasCsrfHeader(event())).toBe(false)
   })

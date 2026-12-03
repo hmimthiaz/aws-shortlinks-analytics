@@ -1,4 +1,4 @@
-export const CSRF_HEADER = 'x-shortlinks-admin'
+export const CSRF_HEADER = 'x-shortlinks-app'
 
 export interface ApiResponse {
   status: number

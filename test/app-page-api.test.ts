@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { CSRF_HEADER as SERVER_CSRF_HEADER } from '../functions/admin/http.js'
-import { CSRF_HEADER, api, sha256Hex, type FetchLike } from '../admin/src/api.js'
-import { parseRoute } from '../admin/src/route.js'
+import { CSRF_HEADER as SERVER_CSRF_HEADER } from '../functions/app/http.js'
+import { CSRF_HEADER, api, sha256Hex, type FetchLike } from '../app/src/api.js'
+import { parseRoute } from '../app/src/route.js'
 
 const EMPTY_HASH = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
 

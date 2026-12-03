@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { buildSync } from 'esbuild'
 
-export const ADMIN_DIR = fileURLToPath(new URL('../admin', import.meta.url))
+export const APP_DIR = fileURLToPath(new URL('../app', import.meta.url))
 
-export function buildAdminSite(domain: string): Map<string, string> {
+export function buildAppPages(domain: string): Map<string, string> {
   const result = buildSync({
-    entryPoints: [fileURLToPath(new URL('../admin/src/main.ts', import.meta.url))],
+    entryPoints: [fileURLToPath(new URL('../app/src/main.ts', import.meta.url))],
     bundle: true,
     write: false,
     format: 'esm',
@@ -18,8 +18,8 @@ export function buildAdminSite(domain: string): Map<string, string> {
     outfile: 'app.js',
   })
   const js = result.outputFiles[0]?.text ?? ''
-  const html = readFileSync(fileURLToPath(new URL('../admin/index.html', import.meta.url)), 'utf8')
-  const css = readFileSync(fileURLToPath(new URL('../admin/app.css', import.meta.url)), 'utf8')
+  const html = readFileSync(fileURLToPath(new URL('../app/index.html', import.meta.url)), 'utf8')
+  const css = readFileSync(fileURLToPath(new URL('../app/app.css', import.meta.url)), 'utf8')
   return new Map([
     ['index.html', html.replaceAll('{{SITE_NAME}}', domain)],
     ['app.css', css],

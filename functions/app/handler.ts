@@ -23,7 +23,7 @@ import { dynamoLinkStore } from './link-store.js'
 import { createTokenClient, type OAuthConfig } from './oauth.js'
 import { dynamoReadDays } from './stats-reader.js'
 
-export interface AdminDeps {
+export interface AppDeps {
   admin: AdminIdentity
   verifyIdToken: VerifyIdToken
   auth: AuthRoutes
@@ -63,7 +63,7 @@ function notApproved(claims: IdClaims, admin: AdminIdentity, path: string, metho
   )
 }
 
-export function createHandler(deps: AdminDeps): Handler {
+export function createHandler(deps: AppDeps): Handler {
   async function dispatch(event: APIGatewayProxyEventV2, method: string, path: string) {
     if (method !== 'GET' && !hasCsrfHeader(event)) return errorResult(403, 'csrf_header_missing')
     if (path.startsWith(AUTH_PREFIX)) return authRoute(deps.auth, method, path, event)
@@ -89,7 +89,7 @@ export function createHandler(deps: AdminDeps): Handler {
     try {
       return await dispatch(event, method, path)
     } catch (error) {
-      console.error('Admin request failed', { method, path, error })
+      console.error('App request failed', { method, path, error })
       return errorResult(500, 'internal')
     }
   }
@@ -101,15 +101,15 @@ function requireEnv(name: string): string {
   return value
 }
 
-function liveDeps(): AdminDeps {
+function liveDeps(): AppDeps {
   const send = liveDocSend()
-  const adminOrigin = requireEnv('ADMIN_ORIGIN')
+  const appOrigin = requireEnv('APP_ORIGIN')
   const clientId = requireEnv('USER_POOL_CLIENT_ID')
   const oauth: OAuthConfig = {
     authOrigin: requireEnv('AUTH_ORIGIN'),
     clientId,
-    redirectUri: `${adminOrigin}/api/auth/callback`,
-    logoutUri: `${adminOrigin}/`,
+    redirectUri: `${appOrigin}/api/auth/callback`,
+    logoutUri: `${appOrigin}/`,
   }
   const verifyIdToken = createIdTokenVerifier(requireEnv('USER_POOL_ID'), clientId)
   return {

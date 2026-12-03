@@ -14,7 +14,7 @@ const isTimeZone = (tz: string): boolean => {
 
 const label = z
   .string()
-  .regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/, 'must be one lowercase DNS label such as admin')
+  .regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/, 'must be one lowercase DNS label such as app')
   .refine((v) => v !== 'www', 'must not be www')
 
 export const deployConfigSchema = z.strictObject({
@@ -49,15 +49,15 @@ export const deployConfigSchema = z.strictObject({
     .string()
     .regex(
       /^\d{1,255}$/,
-      'must be your Google account ID (digits only, shown on the admin page after the first sign-in)',
+      'must be your Google account ID (digits only, shown in the app after the first sign-in)',
     )
     .nullable()
     .optional()
     .transform((v) => v ?? undefined),
   subdomains: z
-    .strictObject({ admin: label.default('admin'), auth: label.default('auth') })
-    .refine((s) => s.admin !== s.auth, { message: 'admin and auth must differ' })
-    .default({ admin: 'admin', auth: 'auth' }),
+    .strictObject({ app: label.default('app'), auth: label.default('auth') })
+    .refine((s) => s.app !== s.auth, { message: 'app and auth must differ' })
+    .default({ app: 'app', auth: 'auth' }),
   limits: z.strictObject({
     linksPerUserPerDay: z.int().min(1).max(1000).default(20),
     redirectReservedConcurrency: z.int().min(1).nullable().default(null),

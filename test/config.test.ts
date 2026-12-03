@@ -31,13 +31,13 @@ describe('loadConfig', () => {
 
   it('defaults subdomains and leaves adminGoogleSub unset', () => {
     const config = loadConfig(fixturePath)
-    expect(config.subdomains).toEqual({ admin: 'admin', auth: 'auth' })
+    expect(config.subdomains).toEqual({ app: 'app', auth: 'auth' })
     expect(config.adminGoogleSub).toBeUndefined()
   })
 
   it('fills a missing subdomain with its default', () => {
-    expect(load({ subdomains: { admin: 'manage' } }).subdomains).toEqual({
-      admin: 'manage',
+    expect(load({ subdomains: { app: 'manage' } }).subdomains).toEqual({
+      app: 'manage',
       auth: 'auth',
     })
   })
@@ -102,24 +102,26 @@ describe('loadConfig', () => {
     expect(() => load({ adminGoogleSub })).toThrow('adminGoogleSub')
   })
 
-  it.each(['www', 'Admin', 'a.b', '-a', 'a'.repeat(64)])('rejects subdomain %s', (admin) => {
-    expect(() => load({ subdomains: { admin } })).toThrow('subdomains.admin')
+  it.each(['www', 'App', 'a.b', '-a', 'a'.repeat(64)])('rejects subdomain %s', (app) => {
+    expect(() => load({ subdomains: { app } })).toThrow('subdomains.app')
   })
 
   it('rejects www with its own message', () => {
-    expect(() => load({ subdomains: { admin: 'www' } })).toThrow(
-      'subdomains.admin: must not be www',
-    )
+    expect(() => load({ subdomains: { app: 'www' } })).toThrow('subdomains.app: must not be www')
   })
 
-  it('rejects identical admin and auth subdomains', () => {
-    expect(() => load({ subdomains: { admin: 'x', auth: 'x' } })).toThrow(
-      'subdomains: admin and auth must differ',
+  it('rejects identical app and auth subdomains', () => {
+    expect(() => load({ subdomains: { app: 'x', auth: 'x' } })).toThrow(
+      'subdomains: app and auth must differ',
     )
   })
 
   it('rejects unknown subdomain keys', () => {
     expect(() => load({ subdomains: { foo: 'x' } })).toThrow('subdomains')
+  })
+
+  it('rejects the old admin subdomain key', () => {
+    expect(() => load({ subdomains: { admin: 'admin' } })).toThrow('subdomains')
   })
 
   it('applies limit defaults', () => {

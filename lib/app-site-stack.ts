@@ -9,33 +9,34 @@ import * as targets from 'aws-cdk-lib/aws-route53-targets'
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment'
 import type { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
-import { AdminCognito } from './admin-cognito.js'
-import { AdminFunction } from './admin-function.js'
-import { buildAdminSite } from './admin-site.js'
+import { AppCognito } from './app-cognito.js'
+import { AppFunction } from './app-function.js'
+import { buildAppPages } from './app-pages.js'
 import { siteHosts, siteNames } from './naming.js'
 import { SiteBucket } from './site-bucket.js'
 
-export interface AdminStackProps extends cdk.StackProps {
+export interface AppSiteStackProps extends cdk.StackProps {
   config: DeployConfig
-  adminCertificate: acm.ICertificate
+  appCertificate: acm.ICertificate
+  legacyCertificate: acm.ICertificate
   authCertificate: acm.ICertificate
   webAclArn: string
 }
 
-export class AdminStack extends cdk.Stack {
-  readonly cognito: AdminCognito
-  readonly api: AdminFunction
+export class AppSiteStack extends cdk.Stack {
+  readonly cognito: AppCognito
+  readonly api: AppFunction
   readonly pages: SiteBucket
   readonly distribution: cloudfront.Distribution
 
-  constructor(scope: Construct, id: string, props: AdminStackProps) {
+  constructor(scope: Construct, id: string, props: AppSiteStackProps) {
     super(scope, id, { ...props, crossRegionReferences: true })
-    const { config, adminCertificate, authCertificate, webAclArn } = props
+    const { config, appCertificate, legacyCertificate, authCertificate, webAclArn } = props
     const names = siteNames(config.domain)
     const hosts = siteHosts(config.domain, config.subdomains)
 
-    this.cognito = new AdminCognito(this, 'Auth', { config, certificate: authCertificate })
-    this.api = new AdminFunction(this, 'Api', {
+    this.cognito = new AppCognito(this, 'Auth', { config, certificate: authCertificate })
+    this.api = new AppFunction(this, 'Api', {
       config,
       linkTable: dynamodb.Table.fromTableName(this, 'Links', names.table),
       statsTable: dynamodb.Table.fromTableName(this, 'Stats', names.statsTable),
@@ -45,8 +46,8 @@ export class AdminStack extends cdk.Stack {
     this.pages = new SiteBucket(this, 'Pages')
 
     this.distribution = new cloudfront.Distribution(this, 'Distribution', {
-      domainNames: [hosts.admin],
-      certificate: adminCertificate,
+      domainNames: [hosts.app],
+      certificate: appCertificate,
       webAclId: webAclArn,
       defaultRootObject: 'index.html',
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
@@ -75,7 +76,7 @@ export class AdminStack extends cdk.Stack {
 
     new s3deploy.BucketDeployment(this, 'PageFiles', {
       destinationBucket: this.pages.bucket,
-      sources: [...buildAdminSite(config.domain)].map(([key, body]) =>
+      sources: [...buildAppPages(config.domain)].map(([key, body]) =>
         s3deploy.Source.data(key, body),
       ),
       cacheControl: [s3deploy.CacheControl.fromString('no-cache')],
@@ -92,7 +93,11 @@ export class AdminStack extends cdk.Stack {
       zoneName: config.domain,
     })
     const target = route53.RecordTarget.fromAlias(new targets.CloudFrontTarget(this.distribution))
-    new route53.ARecord(this, 'AdminRecord', { zone, recordName: hosts.admin, target })
-    new route53.AaaaRecord(this, 'AdminRecordIpv6', { zone, recordName: hosts.admin, target })
+    new route53.ARecord(this, 'AdminRecord', { zone, recordName: hosts.app, target })
+    new route53.AaaaRecord(this, 'AdminRecordIpv6', { zone, recordName: hosts.app, target })
+
+    new cdk.CfnOutput(this, 'LegacyAdminCertificateArn', {
+      value: legacyCertificate.certificateArn,
+    })
   }
 }
