@@ -1,5 +1,6 @@
 import type { SiteValues } from '../site-bucket.js'
 import { renderFooter, renderHeader } from './chrome.js'
+import { renderFeatures } from './features.js'
 import { renderHead } from './head.js'
 import { renderHero } from './home.js'
 import type { LinkContext } from './inline.js'
@@ -21,4 +22,5 @@ export const SECTIONS: Readonly<Record<string, Section>> = {
   header: renderHeader,
   footer: renderFooter,
   'home-hero': renderHero,
+  features: renderFeatures,
 }

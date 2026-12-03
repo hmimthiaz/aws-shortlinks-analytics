@@ -80,6 +80,25 @@ describe('site.css', () => {
     expect(font.subarray(0, 4).toString('latin1')).toBe('wOF2')
   })
 
+  it('never loops an animation', () => {
+    expect(source).not.toContain('infinite')
+  })
+
+  it('keeps animation-timeline inside the @supports (animation-timeline: view()) block', () => {
+    const guard = '@supports (animation-timeline: view()) {'
+    const start = source.indexOf(guard)
+    expect(start).toBeGreaterThan(-1)
+    let depth = 0
+    let end = start + guard.length - 1
+    for (; end < source.length; end++) {
+      if (source[end] === '{') depth++
+      if (source[end] === '}' && --depth === 0) break
+    }
+    const outside = source.slice(0, start) + source.slice(end + 1)
+    expect(outside).not.toContain('animation-timeline')
+    expect(source.slice(start, end)).toContain('animation-timeline: view()')
+  })
+
   it('compiles every class used in an icon token (Tailwind skips {{…}})', () => {
     const sources = ['site', 'lib/site'].flatMap((dir) =>
       readdirSync(dir, { recursive: true, encoding: 'utf8' })

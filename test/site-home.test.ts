@@ -61,7 +61,7 @@ describe('home hero', () => {
     for (const text of ['Badge words', 'Headline words', 'Accent words', 'Intro words']) {
       expect(html).toContain(text)
     }
-    expect(html).not.toContain('Private by design')
+    expect(html).not.toContain('Invite-only · Private by design')
     expect(html).not.toContain('Short links with')
     expect(html).not.toContain('real click analytics.')
     expect(html).toContain('Sign in with Google')
