@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { configPath, loadConfig } from '../config/load.js'
-import { alertEmail } from '../config/schema.js'
+import { alertEmail, deployConfigSchema } from '../config/schema.js'
+import { keyPaths } from './helpers/schema-keys.js'
 
 const fixturePath = 'test/fixtures/deploy.json'
 const fixture = JSON.parse(readFileSync(fixturePath, 'utf8')) as Record<string, unknown>
@@ -27,6 +28,30 @@ describe('loadConfig', () => {
 
   it('loads the example file', () => {
     expect(() => loadConfig('config/deploy.example.json')).not.toThrow()
+  })
+
+  it('shows every schema setting except recaptcha.* in the example file', () => {
+    const example = JSON.parse(readFileSync('config/deploy.example.json', 'utf8')) as unknown
+    const has = (path: string) =>
+      path.split('.').reduce<unknown>((node, key) => {
+        if (node === undefined || node === null) return undefined
+        return (node as Record<string, unknown>)[key]
+      }, example) !== undefined
+    const missing = keyPaths(deployConfigSchema).filter(
+      (path) => !path.startsWith('recaptcha.') && !has(path),
+    )
+    expect(missing).toEqual([])
+  })
+
+  it('keyPaths pins four known paths', () => {
+    expect(keyPaths(deployConfigSchema)).toEqual(
+      expect.arrayContaining([
+        'stackSlug',
+        'subdomains.auth',
+        'limits.fetcherReservedConcurrency',
+        'recaptcha.wafRule',
+      ]),
+    )
   })
 
   it('defaults subdomains', () => {
@@ -187,10 +212,6 @@ describe('loadConfig', () => {
 
   it('rejects unknown subdomain keys', () => {
     expect(() => load({ subdomains: { foo: 'x' } })).toThrow('subdomains')
-  })
-
-  it('rejects the old admin subdomain key', () => {
-    expect(() => load({ subdomains: { admin: 'admin' } })).toThrow('subdomains')
   })
 
   it('applies limit defaults', () => {

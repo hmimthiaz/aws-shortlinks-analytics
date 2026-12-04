@@ -178,11 +178,6 @@ describe('AppSiteStack', () => {
     expect(includes.sort()).toEqual([['*.ico'], ['*.png'], ['fonts/*.woff2']])
   })
 
-  it('no longer outputs the legacy admin certificate', () => {
-    const outputs = template.toJSON().Outputs as Record<string, { Value: unknown }> | undefined
-    expect(outputs?.LegacyAdminCertificateArn).toBeUndefined()
-  })
-
   it('creates the app and auth DNS records', () => {
     const records = recordSets()
     expect(records).toEqual(

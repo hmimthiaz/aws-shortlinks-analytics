@@ -44,7 +44,7 @@ export function hasFlags(link: LinkFlags): boolean {
 }
 
 export function flagsOf(link: LinkItem): LinkFlags {
-  if (!hasFlags(link)) return link.status === 'disabled' ? { ownerDisabled: true } : {}
+  if (!hasFlags(link)) return {}
   const present = FLAG_NAMES.filter((name) => link[name] !== undefined)
   return Object.fromEntries(present.map((name) => [name, link[name]]))
 }

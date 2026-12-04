@@ -271,7 +271,7 @@ export function linkNotice(
     return link.safetyDisabled.source === 'blocklist' ? 'hold-blocklist' : 'hold'
   if (link.adminDisabled) return 'admin'
   if (link.status === 'removed') return 'removed'
-  if (link.ownerDisabled || link.status === 'disabled') return 'paused'
+  if (link.ownerDisabled) return 'paused'
   return 'none'
 }
 

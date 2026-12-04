@@ -617,7 +617,7 @@ export async function renderAdminMember(root: HTMLElement, ctx: ViewContext): Pr
   function openDeleteDialog(m: Member): void {
     confirmDialog({
       title: `Delete ${m.email}?`,
-      body: `Their links stop working and open invites close. They can restore the account by signing in within ${settings.deletedAccountRecoveryDays} days.`,
+      body: "Their links stop working and open invites close. They can't restore the account themselves.",
       confirmLabel: 'Delete account',
       typeToConfirm: m.email,
       onConfirm: async () => {

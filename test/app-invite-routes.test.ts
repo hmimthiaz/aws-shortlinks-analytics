@@ -45,6 +45,7 @@ function invite(over: Partial<InviteItem> = {}): InviteItem {
     inviteId: 'id1',
     inviterSub: '555',
     email: 'a@x.test',
+    sentTo: 'A@x.test',
     addr: 'secret-addr',
     slot: '00',
     sentAt: '2026-12-03T09:00:00.000Z',
@@ -284,14 +285,16 @@ describe('invite routes', () => {
       invites: [
         invite({ sentTo: 'Test.User@gmail.com' }),
         invite({ inviteId: 'id2', expiresAt: NOW - 1 }),
+        invite({ inviteId: 'id3', state: 'accepted', email: undefined, sentTo: undefined }),
       ],
     })
     const res = await call('GET', '/api/invites')
     expect(invites.listByInviter).toHaveBeenCalledWith('555', undefined)
     const body = parse(res)
-    expect(body.items?.map((i) => i.state)).toEqual(['open', 'expired'])
+    expect(body.items?.map((i) => i.state)).toEqual(['open', 'expired', 'accepted'])
     expect(body.items?.[0]?.email).toBe('Test.User@gmail.com')
-    expect(body.items?.[1]?.email).toBe(invite().email)
+    expect(body.items?.[1]?.email).toBe('A@x.test')
+    expect(body.items?.[2]).not.toHaveProperty('email')
     expect(body.invites).toEqual({ pending: 1, available: 4 })
     expect(res.body).not.toContain('secret-addr')
     const admin = await call('GET', '/api/invites', { actor: actorOf(true) })
@@ -328,6 +331,17 @@ describe('invite routes', () => {
       undefined,
     ])
     expect(JSON.stringify(body)).not.toContain('j@example.com')
+    expect(JSON.stringify(body)).not.toContain('777')
+  })
+
+  it("keeps the joiner's account ID for the admin's own invites", async () => {
+    const { invites, members, call } = setup()
+    invites.listByInviter.mockResolvedValue({
+      invites: [invite({ state: 'accepted', acceptedBy: '777' })],
+    })
+    members.profiles.mockResolvedValue(new Map())
+    const body = parse(await call('GET', '/api/invites', { actor: actorOf(true) }))
+    expect(body.items?.[0]).toHaveProperty('acceptedBy', '777')
   })
 
   it.each([

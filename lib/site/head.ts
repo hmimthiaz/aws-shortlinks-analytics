@@ -14,7 +14,7 @@ export const PAGE_META: Readonly<Record<SitePageFile, PageMeta>> = {
   'index.html': {
     title: (site) => `${site} · ${INDEX_TITLE_SUFFIX}`,
     description: () =>
-      'Invite-only short links with honest click stats. No IP addresses kept, every link checked for safety. Open source, on AWS.',
+      'Invite-only short links with click stats. No IP addresses kept, every link checked for safety. Open source, on AWS.',
   },
   'about.html': {
     title: (site) => `About · ${site}`,

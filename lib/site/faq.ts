@@ -23,8 +23,8 @@ export function faqItems(ctx: PageContext): FaqItem[] {
   const safe = `Every link is checked before it goes live: redirects are followed and the address is checked with Google Web Risk and a blocklist. Live links are checked again ${cadence} while they're being clicked, and a harmful link is switched off. Spotted one? Report it on the`
   const record =
     "The time, which link, your country, the referring site's domain and your browser's user-agent string. Never your IP address, never the full referring address, and no cookies on redirects."
-  const own = (readme: string): string =>
-    `Yes, it's open source (MIT). You need an AWS account, a domain in Route 53 and a Google Cloud project for sign-in and link checks; the ${readme} walks through the setup.`
+  const own = (guide: string): string =>
+    `Yes, it's open source (MIT). You need an AWS account, a domain in Route 53 and a Google Cloud project for sign-in and link checks; the ${guide} walks through the setup.`
   const builtIn: FaqItem[] = [
     {
       q: 'Is a link safe?',
@@ -35,8 +35,8 @@ export function faqItems(ctx: PageContext): FaqItem[] {
     { q: 'How do I get an invite?', html: invite, text: invite },
     {
       q: 'Can I run this for my own domain?',
-      html: own(`<a class="link" href="${ctx.html.README_URL}">README</a>`),
-      text: own('README'),
+      html: own(`<a class="link" href="${ctx.html.DEPLOY_GUIDE_URL}">deploy guide</a>`),
+      text: own('deploy guide'),
     },
   ]
   const extra = (site.content.home?.extraFaq ?? []).map(({ q, a }) => {

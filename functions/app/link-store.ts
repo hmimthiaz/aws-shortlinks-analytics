@@ -30,7 +30,6 @@ export interface LinkView extends Pick<
   redirectChain?: string[]
   lastCheckedAt?: string
   ownerId?: string
-  disabledReason?: string
   destinationEditedAt?: string
   restoreUntil?: string
   clicks?: number
@@ -261,7 +260,9 @@ export function dynamoLinkStore(
     if (guard && (current.safetyDisabled || current.adminDisabled)) {
       return { ok: false, reason: 'conflict' }
     }
-    const flag = owners.includes(current.ownerId ?? '') ? 'ownerDisabled' : 'adminDisabled'
+    const flag = owners.some((owner) => owner === current.ownerId)
+      ? 'ownerDisabled'
+      : 'adminDisabled'
     const next: LinkFlags = { ...flagsOf(current) }
     if (patch.disabled) next[flag] = true
     else delete next[flag]
@@ -280,22 +281,16 @@ export function dynamoLinkStore(
         values[':true'] = true
       }
     }
-    expression += ' REMOVE disabledReason'
-    for (const name of TOGGLE_FLAGS) {
-      if (stored(name) && next[name] === undefined) expression += `, ${name}`
-    }
+    const cleared = TOGGLE_FLAGS.filter((name) => stored(name) && next[name] === undefined)
+    if (cleared.length > 0) expression += ` REMOVE ${cleared.join(', ')}`
     let condition = 'attribute_exists(pk) AND #s <> :removed'
     for (const name of FLAG_NAMES) {
       condition += stored(name)
         ? ` AND attribute_exists(${name})`
         : ` AND attribute_not_exists(${name})`
     }
-    if (current.ownerId !== undefined) {
-      condition += ' AND ownerId = :owner'
-      values[':owner'] = current.ownerId
-    } else {
-      condition += ' AND attribute_not_exists(ownerId)'
-    }
+    condition += ' AND ownerId = :owner'
+    values[':owner'] = current.ownerId
     condition += cooldownClause(patch, guard, values)
     return guardedUpdate(
       {

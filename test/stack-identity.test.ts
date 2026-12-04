@@ -29,18 +29,11 @@ type Names = Record<string, unknown>
 type Identity = Record<string, Record<string, { Type: string; names: Names }>>
 
 // '<stack id>/<logical id>' → the name properties planned to change, with their new values.
-const PLANNED_CHANGES: Record<string, Names> = {
-  'Admin/Distribution830FAC52': { 'DistributionConfig.Aliases': ['app.example.com'] },
-  'Admin/AdminRecord89D45872': { Name: 'app.example.com.' },
-  'Admin/AdminRecordIpv6644EAA13': { Name: 'app.example.com.' },
-  'App/RedirectCdnDistribution2D2901CD': {
-    'DistributionConfig.Aliases': ['example.com', 'www.example.com'],
-  },
-}
+const PLANNED_CHANGES: Record<string, Names> = {}
 
 // '<stack id>/<logical id>' of snapshot resources deliberately removed; deploy the release that
 // replaced each one first.
-const PLANNED_REMOVALS: ReadonlySet<string> = new Set(['Edge/Certificate4E7ABB08'])
+const PLANNED_REMOVALS: ReadonlySet<string> = new Set()
 
 const plain = (v: unknown): unknown =>
   typeof v === 'string' || (Array.isArray(v) && v.every((i) => typeof i === 'string'))

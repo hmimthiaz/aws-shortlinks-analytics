@@ -1,0 +1,198 @@
+# Configuration
+
+Every setting in `config/deploy.json`, grouped, with its default, allowed values, and whether it can change after the first deploy.
+
+- The file is checked against `config/schema.ts` before every deploy. Unknown keys are refused.
+- A setting with a default can be left out. "Required" means there is no default.
+- First-time setup order is in [Step 7: Fill in deploy.json](deploy/07-deploy-json.md).
+
+## Change later?
+
+| Value | Meaning |
+| --- | --- |
+| Yes | Edit the file and deploy again. |
+| Before first deploy only | It names resources, certificates or stored data. Changing it later leaves old resources behind or splits data. |
+| Needs a step | Change it only with the guide step named in the row. |
+
+## Account and region
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `awsProfile` | Required | Any string | AWS CLI profile used by every deploy. Empty (`""`) uses your default credentials. | Yes |
+| `expectedAccountId` | Required | 12 digits | Deploys refuse to run against any other account. | Before first deploy only |
+| `region` | Required | AWS region, such as `eu-west-1` | Where the stacks and their data live. CloudFront's certificate and WAF are always in `us-east-1`. | Before first deploy only |
+| `stackSlug` | Domain with dots as dashes (`example-com`) | 1-15 lowercase letters, digits and dashes, starting and ending with a letter or digit | The `<slug>` in every stack name and named resource (`shortlinks-<slug>-…`). | Before first deploy only |
+
+## Domain and names
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `domain` | Required | Lowercase bare domain, such as `example.com`; never `www.…` | The short-link domain. Other hostnames are built on it. | Before first deploy only |
+| `hostedZoneId` | Required | Route 53 zone ID, such as `Z0123456789EXAMPLE` | The hosted zone where the deploy writes DNS records. | Before first deploy only |
+| `subdomains.app` | `app` | One lowercase DNS label, not `www` | The app lives at `<subdomains.app>.<domain>`. | Before first deploy only |
+| `subdomains.auth` | `auth` | One lowercase DNS label, not `www` | Google sign-in runs on `<subdomains.auth>.<domain>`. | Before first deploy only |
+| `mailSubdomain` | `mail` | One lowercase DNS label, not `www` | Emails come from `no-reply@<mailSubdomain>.<domain>`. | Before first deploy only |
+| `redirectWww` | `true` | `true`, `false` | `www.<domain>` sends a permanent redirect (301) to `https://<domain>`, keeping the path and query string. `false` creates no `www` record. | Needs a step: `www.<domain>` must have no DNS record before you turn it on |
+| `appPricingPlan` | `free` | `free`, `pro`, `payAsYouGo` | Must match the CloudFront plan of the app distribution. Any value but `free` turns on the app's access logs. | Needs a step: [Step 14](deploy/14-cloudfront-plans.md) |
+
+- `subdomains` groups `app` and `auth`. Renaming either means new certificates.
+- Renaming `auth` also means a new sign-in domain and a new Google redirect URI. Renaming `app` changes the Cognito sign-in and sign-out URLs.
+- Each full app or auth hostname must be at most 64 characters. The deploy stops otherwise.
+
+## People and email
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `adminEmail` | Required | Email address | The admin's Google account. Alarm and budget emails go here unless `alertEmail` is set. | Yes |
+| `adminGoogleSub` | Required | Digits only, 1-255 | The admin's Google account ID. Only this account, with a verified email equal to `adminEmail`, is the admin. | Needs a step: [Step 13](deploy/13-admin-sign-in.md) |
+| `alertEmail` | Unset (uses `adminEmail`) | Email address or `null` | Receives alarm and budget emails. | Needs a step: confirm the new SNS subscription email after the deploy |
+| `contactEmail` | Required | Email address | Receives contact form notices. `/contact` shows it while the form is off. | Yes |
+| `operatorName` | Required | 1-100 characters, trimmed | The person or company named on the terms and privacy pages, and on About when `operator` is set, unless `about.signature` replaces it. | Yes |
+| `timeZone` | Required | IANA name, such as `Asia/Dubai`, or `UTC` | Days, daily caps and schedules use it. Changing it splits daily stats. | Before first deploy only |
+| `googleAnalyticsId` | Unset | GA4 ID, such as `G-ABC123XYZ`, or `null` | Turns on Google Analytics and the consent banner on the public site. Unset: neither. | Yes |
+
+## Features (switches)
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `emailsEnabled` | `false` | `true`, `false` | The app sends no email until `true`. Alarm and budget emails are sent either way. | Needs a step: [Step 16](deploy/16-email.md) |
+| `invitesEnabled` | `false` | `true`, `false` | Opens join requests and invites. Invites also need `emailsEnabled`. | Needs a step: [Step 20](deploy/20-invites-on.md) |
+| `passUtmTags` | `true` | `true`, `false` | Passes a short link's `utm_*` tags on to the destination. | Yes |
+
+## Contact form
+
+`recaptcha` is optional. Unset or `null`: the contact form is off and `/contact` shows `contactEmail`. Set it in [Step 18](deploy/18-contact-form.md).
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `recaptcha` | Unset | Object below, or `null` | A reCAPTCHA Enterprise score-based key for the contact form. | Needs a step: [Step 18](deploy/18-contact-form.md) |
+| `recaptcha.projectId` | Required in the object | Google Cloud project ID | The project that owns the key. | Yes |
+| `recaptcha.siteKey` | Required in the object | 20-100 letters, digits, `_` and `-` | The site key used by the form. | Yes |
+| `recaptcha.minScore` | `0.5` | 0.1-0.9 | Lowest score a message needs to be accepted. | Yes |
+| `recaptcha.publishForm` | `true` | `true`, `false` | `false` turns the API on but keeps the email-only `/contact` page. Use it to ship the API first. | Yes |
+| `recaptcha.wafRule` | `true` | `true`, `false` | `false` skips the contact WAF rule, for a CloudFront plan with no rule left. Daily caps still apply. | Yes |
+
+## Limits
+
+`limits` is required, but every value in it has a default: `"limits": {}` is valid.
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `limits` | Required | Object | Holds every setting below. | Yes |
+
+### Links
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `limits.linksPerUserPerDay` | 20 | 1-1,000 | Links each member can create per day. The admin is exempt. | Yes |
+| `limits.editCooldownHours` | 24 | 0-168 | Hours between a member's destination edits on one link. The admin is exempt. | Yes |
+
+### Invites and requests
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `limits.openInvitesPerMember` | 5 | 0-50 | Open invites a member can have at once. 0 turns member invites off, except extra slots the admin grants. | Yes |
+| `limits.inviteExpiryDays` | 3 | 1-30 | Invite lifetime. | Yes |
+| `limits.inviteMemoryDays` | 90 | 0-365 | Days an address from an expired or closed invite cannot be invited by a member. Kept only as a keyed hash. | Yes |
+| `limits.inviteEmailsPerDay` | 500 | 0-10,000 | Site-wide invite emails per day. Keep it at or below your SES daily quota. | Yes |
+| `limits.pendingRequestDays` | 14 | 1-90 | Days an undecided join request is kept. | Yes |
+| `limits.rejectionCooldownDays` | 30 | 0-365 | Days after a rejection before the person can ask again or be invited by a member. The admin's invite overrides it. | Yes |
+| `limits.requestReasonMaxChars` | 500 | 50-2,000 | Length of the "Why do you want to join?" answer. | Yes |
+
+### Retention and recovery
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `limits.strangerCleanupDays` | 7 | 1-30 | Days before a sign-in with no membership, invite or request is deleted. | Yes |
+| `limits.deletedLinkRecoveryDays` | 7 | 1-30 | Undo window for a deleted link. Then it is purged. | Yes |
+| `limits.deletedAccountRecoveryDays` | 7 | 1-30 | Undo window for a deleted account. Then it is purged. | Yes |
+
+### Link checks
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `limits.linkChecksPerDay` | 3,000 | At least 1 | Site-wide Google Web Risk calls per day, everyone included. | Yes |
+| `limits.linkChecksPerMemberPerDay` | 150 | At least 1 | Web Risk calls per member per day, failed attempts included. | Yes |
+| `limits.maxRedirectHops` | 5 | 0-10 | Redirects followed when a link is checked. | Yes |
+| `limits.checkLockSeconds` | 30 | At least 1 | How long a member's running check blocks that member's next check. | Yes |
+| `limits.blocklistCacheSeconds` | 60 | 0-300 | How long the blocklist is cached in memory. | Yes |
+
+### Re-check
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `limits.recheckChecksPerDay` | 1,000 | At least 0 | Share of `linkChecksPerDay` kept for the nightly re-check. | Yes |
+| `limits.recheckIntervalDays` | 7 | 1-90 | The nightly pass re-checks a link at most this often. | Yes |
+| `limits.recheckLookbackDays` | 7 | 1-90 | The nightly pass re-checks only links clicked in the last N days. | Yes |
+| `limits.recheckBatchSize` | 50 | 1-500 | Links per re-check batch. | Yes |
+| `limits.recheckConcurrency` | 2 | 1-10 | Parallel re-check workers. | Yes |
+| `limits.recheckMaxLinksPerNight` | 500 | 1-10,000 | Most links re-checked in one night. | Yes |
+
+### Timeouts
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `limits.fetchTimeoutMs` | 2,000 | 200-5,000 | Timeout per redirect hop. | Yes |
+| `limits.webRiskTimeoutMs` | 2,000 | 200-5,000 | Timeout per Web Risk call. | Yes |
+| `limits.checkBudgetMs` | 8,000 | 2,000-20,000 | Time for the redirect-following part of a check. The follower gets 1,000 ms less. Web Risk calls follow, under `webRiskTimeoutMs`. | Yes |
+| `limits.responseMarginMs` | 2,000 | 500-10,000 | Time kept free after a check to save the link and answer. | Yes |
+| `limits.appFunctionTimeoutSeconds` | 15 | 5-29 | App Lambda timeout. CloudFront waits one second longer on `/api/*`. | Yes |
+| `limits.fetcherFunctionTimeoutSeconds` | 10 | 2-29 | Link-checker Lambda timeout. | Yes |
+
+### Schedules
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `limits.requestDigestHourLocal` | 9 | 0-23 | Hour, in `timeZone`, of the daily join-request email to the admin. | Yes |
+| `limits.cleanupHourLocal` | 3 | 0-23 | Hour, in `timeZone`, of the daily cleanup and purge job. | Yes |
+
+### Contact
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `limits.contactMessageDays` | 90 | 7-365 | Days a contact message stays in the admin inbox. | Yes |
+| `limits.contactMessagesPerDay` | 50 | 1-1,000 | Site-wide contact messages accepted per day. | Yes |
+| `limits.contactAssessmentsPerDay` | 200 | 1-10,000 | Site-wide reCAPTCHA assessments per day, bad tokens included. Caps Google calls and cost. | Yes |
+
+### WAF
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `limits.wafRateLimitPer5Min` | 2,000 | 10-2,000,000,000 | Requests per IP per 5 minutes on the short-link domain. | Yes |
+| `limits.appWafRateLimitPer5Min` | 300 | 10-2,000,000,000 | Requests per IP per 5 minutes on the app site. | Yes |
+| `limits.contactRateLimitPer5Min` | 10 | 10-2,000,000,000 | POST requests per IP per 5 minutes on `/api/contact`. Used only when `recaptcha.wafRule` is on. | Yes |
+
+### Concurrency
+
+Leave all three `null` until your account's Lambda concurrency limit is raised. See [Step 17](deploy/17-reserved-concurrency.md).
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `limits.appReservedConcurrency` | `null` | `null` or at least 1 | Reserved concurrency of the app Lambda. | Needs a step: [Step 17](deploy/17-reserved-concurrency.md) |
+| `limits.fetcherReservedConcurrency` | `null` | `null` or at least 1 | Reserved concurrency of the link-checker Lambda. | Needs a step: [Step 17](deploy/17-reserved-concurrency.md) |
+| `limits.redirectReservedConcurrency` | `null` | `null` or at least 1 | Reserved concurrency of the redirect Lambda. | Needs a step: [Step 17](deploy/17-reserved-concurrency.md) |
+
+### Budget
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `limits.monthlyBudgetUsd` | 30 | Above 0 | Monthly AWS budget, in US dollars, for the budget alert email. | Yes |
+
+## Rules between settings
+
+The config check refuses a file that breaks any of these.
+
+| Rule | Why |
+| --- | --- |
+| `subdomains.app` and `subdomains.auth` must differ. | Each needs its own hostname. |
+| `checkBudgetMs` + `webRiskTimeoutMs` + `responseMarginMs` ≤ `appFunctionTimeoutSeconds` × 1,000 | A check must finish before the app Lambda times out. |
+| `fetchTimeoutMs` ≤ `checkBudgetMs` | One hop cannot outlast the whole check. |
+| `fetcherFunctionTimeoutSeconds` × 1,000 ≥ the smaller of `fetchTimeoutMs` × (`maxRedirectHops` + 1) and `checkBudgetMs` | The link checker must live long enough to follow the redirects. |
+| `linkChecksPerDay` × 31 ≤ 100,000 | Stays inside the Web Risk free tier. |
+| `linkChecksPerDay` ≥ `maxRedirectHops` + 1 | Room for at least one full check. |
+| `recheckChecksPerDay` < `linkChecksPerDay` | The re-check cannot take the whole daily allowance. |
+| `linkChecksPerDay` - `recheckChecksPerDay` ≥ `maxRedirectHops` + 1 | Members keep room for at least one full check. |
+| `linkChecksPerMemberPerDay` ≥ `maxRedirectHops` + 1 | A member can run at least one full check. |
+| `contactAssessmentsPerDay` ≥ `contactMessagesPerDay` | Every accepted message needs an assessment. |
+| `checkLockSeconds` ≥ `appFunctionTimeoutSeconds` | The lock outlasts the check it guards. |
+| `appReservedConcurrency` + `fetcherReservedConcurrency` + `redirectReservedConcurrency` ≤ 900, counting only those set | AWS keeps 100 unreserved, assuming the default account limit of 1,000. A lower limit fails at deploy. |

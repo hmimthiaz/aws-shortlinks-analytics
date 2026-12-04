@@ -197,7 +197,6 @@ describe('EdgeStack', () => {
 
   it('keeps certificate logical ids stable', () => {
     const certs = Object.keys(template.findResources('AWS::CertificateManager::Certificate'))
-    expect(certs.filter((id) => id.startsWith('AdminCertificate'))).toHaveLength(0)
     for (const prefix of ['SiteCertificate', 'AppCertificate', 'AuthCertificate']) {
       expect(certs.filter((id) => id.startsWith(prefix))).toHaveLength(1)
     }
@@ -252,7 +251,7 @@ describe('EdgeStack', () => {
       MetricName: 'BlockedRequests',
       Dimensions: Match.arrayWith([
         { Name: 'Rule', Value: 'ALL' },
-        { Name: 'WebACL', Value: 'shortlinks-example-com-redirect-acl' },
+        { Name: 'WebACL', Value: 'redirect-acl' },
       ]),
       Threshold: 1000,
       TreatMissingData: 'notBreaching',

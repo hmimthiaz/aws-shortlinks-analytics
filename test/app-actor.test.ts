@@ -41,6 +41,7 @@ function member(extra: Partial<MemberItem> = {}): MemberItem {
     status: 'active',
     joinedAt: '2026-11-01T00:00:00.000Z',
     via: 'invite',
+    addr: 'dig',
     ...extra,
   }
 }
@@ -201,7 +202,7 @@ describe('createActorResolver', () => {
 
   it('blocks a deleted member with a BLOCK#SUB item, so it cannot restore', async () => {
     const block: BlockItem = { kind: 'sub', googleSub: '555', createdAt: CREATED }
-    const deleted = member({ status: 'deleted', deletedAt: CREATED })
+    const deleted = member({ status: 'deleted', deletedAt: CREATED, deletedBy: 'self' })
     const { resolve } = setup({ member: deleted, blocks: { 'sub:555': block } })
     expect((await resolve(CLAIMS))?.state).toBe('blocked')
   })
@@ -234,7 +235,11 @@ describe('createActorResolver', () => {
   })
 
   it('gives a deleted member the restore deadline', async () => {
-    const deleted = member({ status: 'deleted', deletedAt: '2026-12-01T00:00:00.000Z' })
+    const deleted = member({
+      status: 'deleted',
+      deletedAt: '2026-12-01T00:00:00.000Z',
+      deletedBy: 'self',
+    })
     const { resolve } = setup({ member: deleted })
     const actor = await resolve(CLAIMS)
     expect(actor?.state).toBe('deleted')

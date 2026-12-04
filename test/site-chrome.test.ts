@@ -93,13 +93,15 @@ describe('site chrome', () => {
     expect(render('index.html')).not.toContain('rel="me')
   })
 
-  it('points GitHub links at the source URL and Run your own at the README', () => {
+  it('points GitHub links at the source URL and Run your own at the deploy guide', () => {
     const fallback = render('index.html')
     expect(fallback.match(new RegExp(`href="${DEFAULT_SOURCE_URL}"`, 'g'))).toHaveLength(3)
-    expect(fallback).toContain(`href="${DEFAULT_SOURCE_URL}/blob/main/README.md"`)
+    expect(fallback).toContain(`href="${DEFAULT_SOURCE_URL}/blob/main/docs/deploy/README.md"`)
     const custom = render('index.html', {}, { sourceUrl: 'https://git.example.org/me/repo' })
     expect(custom.match(/href="https:\/\/git\.example\.org\/me\/repo"/g)).toHaveLength(3)
-    expect(custom).toContain('href="https://git.example.org/me/repo/blob/main/README.md"')
+    expect(custom).toContain(
+      'href="https://git.example.org/me/repo/blob/main/docs/deploy/README.md"',
+    )
   })
 
   it('renders the footer note with a heart and flag', () => {

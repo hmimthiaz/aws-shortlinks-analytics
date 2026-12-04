@@ -37,9 +37,9 @@ const home = (more: Partial<SiteValues> = {}, content: LoadedSite['content'] = {
 describe('home hero', () => {
   it('uses the default strings', () => {
     const html = home()
-    expect(html).toContain('Invite-only · Private by design')
+    expect(html).toContain('Invite-only · No IP addresses stored')
     expect(html).toContain('Short links with')
-    expect(html).toContain('real click analytics.')
+    expect(html).toContain('click stats.')
     expect(html).toContain('counted without storing anyone&#39;s IP address.')
     expect(html).toContain('Request an invite')
     expect(html).toContain('Sign in with Google')
@@ -61,9 +61,9 @@ describe('home hero', () => {
     for (const text of ['Badge words', 'Headline words', 'Accent words', 'Intro words']) {
       expect(html).toContain(text)
     }
-    expect(html).not.toContain('Invite-only · Private by design')
+    expect(html).not.toContain('Invite-only · No IP addresses stored')
     expect(html).not.toContain('Short links with')
-    expect(html).not.toContain('real click analytics.')
+    expect(html).not.toContain('>click stats.<')
     expect(html).toContain('Sign in with Google')
     expect(html).toContain("That's everything")
   })

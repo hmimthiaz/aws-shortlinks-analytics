@@ -11,7 +11,6 @@ export interface LinkItem extends LinkFlags {
   updatedAt?: string
   destination?: string
   ownerId?: string
-  disabledReason?: string
   redirectChain?: string[]
   lastCheckedAt?: string
   lastClickedOn?: string

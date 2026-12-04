@@ -180,6 +180,7 @@ function liveDeps(): AppDeps {
     liveSesSend(),
   )
   const notify = mailNotify(mailer, requireEnv('ALERT_EMAIL'), settings.domain)
+  const loadAddressKey = createAddressKeyLoader(requireEnv('ADDRESS_KEY_SECRET'))
   return {
     verifyIdToken,
     resolveActor: createActorResolver({
@@ -200,7 +201,14 @@ function liveDeps(): AppDeps {
       oauth,
       tokens: createTokenClient(oauth),
       verifyIdToken,
-      refreshProfile: createProfileRefresher({ members, requests }),
+      refreshProfile: createProfileRefresher({
+        members,
+        requests,
+        admin,
+        loadAddressKey,
+        tableName: requireEnv('TABLE_NAME'),
+        now,
+      }),
     }),
     api: createApi({
       links: dynamoLinkStore(requireEnv('TABLE_NAME'), send, settings.limits),
@@ -228,7 +236,7 @@ function liveDeps(): AppDeps {
       tableName: requireEnv('TABLE_NAME'),
       send,
       mailer,
-      loadAddressKey: createAddressKeyLoader(requireEnv('ADDRESS_KEY_SECRET')),
+      loadAddressKey,
       admin,
       settings,
       domain: requireEnv('DOMAIN'),

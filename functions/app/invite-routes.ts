@@ -88,7 +88,7 @@ export function inviteView(invite: InviteItem, now: number) {
   const expired = invite.state === 'open' && invite.expiresAt <= now
   return {
     inviteId: invite.inviteId,
-    ...(invite.email === undefined ? {} : { email: invite.sentTo ?? invite.email }),
+    ...(invite.sentTo === undefined ? {} : { email: invite.sentTo }),
     state: expired ? 'expired' : invite.state,
     sentAt: invite.sentAt,
     expiresAt: new Date(invite.expiresAt).toISOString(),
@@ -123,6 +123,13 @@ export async function withAcceptedProfiles(
   })
 }
 
+// A member never receives another person's Google account ID.
+function withoutAcceptedBy<T extends { acceptedBy?: string }>(view: T): T {
+  const copy = { ...view }
+  delete copy.acceptedBy
+  return copy
+}
+
 export function createInviteRoutes(deps: InviteDeps): Routes {
   const { invites, settings } = deps
   const newToken = deps.randomToken ?? defaultToken
@@ -139,9 +146,13 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
     }
     const now = deps.now()
     const page = await invites.listByInviter(actor.googleSub, startKey)
-    const items = page.invites.map((invite) => inviteView(invite, now))
+    const items = await withAcceptedProfiles(
+      page.invites.map((invite) => inviteView(invite, now)),
+      deps.members,
+      'member',
+    )
     return json(200, {
-      items: await withAcceptedProfiles(items, deps.members, 'member'),
+      items: actor.isAdmin ? items : items.map(withoutAcceptedBy),
       nextCursor: page.nextKey ? encodeIndexCursor(page.nextKey) : null,
       invites: actor.isAdmin
         ? null

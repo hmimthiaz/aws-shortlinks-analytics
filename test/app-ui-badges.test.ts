@@ -52,7 +52,7 @@ describe('linkState', () => {
     expect(linkState({ status: 'active', safetyDisabled: hold, adminDisabled: true })).toBe('hold')
     expect(linkState({ status: 'removed', adminDisabled: true })).toBe('admin')
     expect(linkState({ status: 'removed', ownerDisabled: true })).toBe('removed')
-    expect(linkState({ status: 'disabled' })).toBe('paused')
+    expect(linkState({ status: 'disabled', ownerDisabled: true })).toBe('paused')
     expect(linkState({ status: 'active' })).toBe('active')
   })
 })
@@ -69,7 +69,7 @@ describe('badges', () => {
   it('maps invite, via, entry and category values', () => {
     expect(node(inviteBadge('open')).textContent).toBe('Waiting')
     expect(node(inviteBadge('cancelled')).textContent).toBe('Expired')
-    expect(node(viaBadge('migration')).textContent).toBe('Migration')
+    expect(node(viaBadge('admin')).textContent).toBe('Admin')
     expect(node(entryStateBadge('preview')).textContent).toBe('Draft')
     expect(node(categoryBadge('phishing')).textContent).toBe('Phishing')
   })

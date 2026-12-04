@@ -3,6 +3,7 @@
   "expectedAccountId": "123456789012",
   "region": "eu-west-1",
   "domain": "example.com",
+  "stackSlug": "example-com",
   "hostedZoneId": "Z0123456789EXAMPLE",
   "adminEmail": "you@example.com",
   "alertEmail": null,

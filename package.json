@@ -1,6 +1,6 @@
 {
   "name": "aws-shortlinks-analytics",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Invite-only URL shortener with click analytics on AWS (CloudFront, Lambda, DynamoDB, Firehose, Step Functions, Athena). CDK, TypeScript.",
   "repository": {
@@ -23,9 +23,6 @@
     "deploy": "tsx scripts/cdk.ts deploy --all",
     "diff": "tsx scripts/cdk.ts diff",
     "bootstrap": "tsx scripts/cdk.ts bootstrap",
-    "migrate:phase6": "tsx scripts/migrate-phase6.ts",
-    "backfill:member-addr": "tsx scripts/backfill-member-addr.ts",
-    "backfill:search": "tsx scripts/backfill-search.ts",
     "icons": "tsx scripts/render-icons.ts",
     "mail:test": "tsx scripts/send-test-email.ts",
     "gate": "pnpm typecheck && pnpm lint && pnpm knip && pnpm test && pnpm synth"

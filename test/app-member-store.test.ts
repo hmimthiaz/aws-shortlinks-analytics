@@ -29,6 +29,7 @@ const member: MemberItem = {
   status: 'active',
   joinedAt: now,
   via: 'request',
+  addr: 'dig',
 }
 
 function setup() {
@@ -77,7 +78,7 @@ describe('member store', () => {
     expect(memberPut('data', member).Put?.Item).not.toHaveProperty('nameSearch')
   })
 
-  it('answers the search fields the backfill writes', () => {
+  it('answers the search fields a member is indexed by', () => {
     expect(memberSearchFields({ email: 'Ann@X.test', googleSub: '111', name: 'Ann Lee' })).toEqual({
       search: 'ann@x.test 111',
       nameSearch: 'ann lee',
@@ -191,7 +192,7 @@ describe('member store', () => {
       UpdateExpression:
         'SET #s = :to, gsi1pk = :gpk REMOVE blockedAt, blockedEmailNorm, deletedAt, deletedBy',
       ConditionExpression:
-        '#s IN (:f0) AND deletedAt = :seen AND (attribute_not_exists(deletedBy) OR deletedBy <> :admin) AND deletedAt > :cutoff',
+        '#s IN (:f0) AND deletedAt = :seen AND deletedBy <> :admin AND deletedAt > :cutoff',
       ExpressionAttributeNames: { '#s': 'status' },
       ExpressionAttributeValues: {
         ':to': 'active',

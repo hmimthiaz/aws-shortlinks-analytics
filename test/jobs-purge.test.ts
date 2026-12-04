@@ -27,7 +27,7 @@ const RECOVERY_DAYS = 7
 const TOMBSTONE =
   'SET #s = :removed, updatedAt = :nowIso, #search = :search REMOVE destination, ownerId, ownerDisabled, ' +
   'adminDisabled, safetyDisabled, deletedAt, redirectChain, lastCheckedAt, lastClickedOn, ' +
-  'destinationEditedAt, disabledReason, gsi1pk, gsi1sk, clicks'
+  'destinationEditedAt, gsi1pk, gsi1sk, clicks'
 
 type Input = Record<string, unknown>
 interface Call {
@@ -248,7 +248,13 @@ describe('purgeAccount', () => {
 
   it('purges owned links, users and the member partition', async () => {
     const { purger, calls } = setup({
-      member: { pk: 'MEMBER#333', sk: 'PROFILE', status: 'deleted', deletedAt: DELETED_AT },
+      member: {
+        pk: 'MEMBER#333',
+        sk: 'PROFILE',
+        status: 'deleted',
+        deletedAt: DELETED_AT,
+        addr: 'dig',
+      },
       ownedLinks: ['aaa1111', 'bbb2222'],
       partition,
     })
@@ -267,35 +273,29 @@ describe('purgeAccount', () => {
     const marks = calls.filter((c) => c.input.UpdateExpression === 'SET purging = :true')
     expect(marks.map((c) => (c.input.Key as Input).pk)).toEqual(['LINK#aaa1111', 'LINK#bbb2222'])
     const tail = calls.slice(calls.findIndex((c) => c.kind === 'cognito'))
-    expect(tail.map((c) => c.kind)).toEqual(['cognito', 'query', 'batch', 'delete', 'delete'])
+    expect(tail.map((c) => c.kind)).toEqual([
+      'cognito',
+      'query',
+      'batch',
+      'get',
+      'transact',
+      'delete',
+    ])
     expect(tail[0]!.input).toEqual({ UserPoolId: 'eu-west-1_TestPool', Username: 'u3' })
     expect(batchKeys(tail[2]!, TABLE)).toEqual([
       { pk: 'MEMBER#333', sk: 'SLOT#00' },
       { pk: 'MEMBER#333', sk: 'DAY#2026-12-01' },
     ])
-    expect(tail[3]!.input).toMatchObject({
-      Key: { pk: 'MEMBER#333', sk: 'PROFILE' },
-      ConditionExpression: '#s = :deleted AND deletedAt = :seen AND attribute_not_exists(addr)',
-      ExpressionAttributeValues: { ':deleted': 'deleted', ':seen': DELETED_AT },
-    })
-    expect(tail[4]!.input).toEqual({
+    expect(tail[5]!.input).toEqual({
       TableName: TABLE,
       Key: { pk: 'REQUEST#333', sk: 'REQUEST' },
     })
   })
 
-  it('fences the profile delete on a member without an address mark', async () => {
-    const { purger, calls } = setup({
-      member: { status: 'deleted', deletedAt: DELETED_AT },
-      partition,
-    })
+  it('leaves a profile it did not read, and the request with it', async () => {
+    const { purger, calls } = setup({ partition })
     await purger.account('333', ['u3'], NOW, DELETED_AT)
-    const profile = calls.find(
-      (c) => c.kind === 'delete' && (c.input.Key as Input).sk === 'PROFILE',
-    )
-    expect(profile!.input.ConditionExpression).toBe(
-      '#s = :deleted AND deletedAt = :seen AND attribute_not_exists(addr)',
-    )
+    expect(calls.map((c) => c.kind)).toEqual(['get', 'query', 'batch'])
   })
 
   describe('a member whose address is marked', () => {
@@ -380,7 +380,7 @@ describe('purgeAccount', () => {
 
   it('ignores users already gone from the pool', async () => {
     const { purger, calls } = setup({
-      member: { status: 'deleted', deletedAt: DELETED_AT },
+      member: { status: 'deleted', deletedAt: DELETED_AT, addr: 'dig' },
       partition,
       cognitoMissing: true,
     })
@@ -417,7 +417,7 @@ describe('purgeAccount', () => {
 
   it('never deletes a BLOCK# key', async () => {
     const { purger, calls } = setup({
-      member: { status: 'deleted', deletedAt: DELETED_AT },
+      member: { status: 'deleted', deletedAt: DELETED_AT, addr: 'dig' },
       ownedLinks: ['aaa1111'],
       partition,
     })

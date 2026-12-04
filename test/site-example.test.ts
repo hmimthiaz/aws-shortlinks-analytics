@@ -4,10 +4,22 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { loadSiteContent } from '../config/site-load.js'
 import { siteContentSchema } from '../config/site-schema.js'
+import { blockPaths, keyPaths } from './helpers/schema-keys.js'
 
 const EXAMPLE = 'config/site.example.json'
 const PNG_1X1 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+
+const hasPath = (value: unknown, parts: string[]): boolean => {
+  const [head, ...rest] = parts
+  if (head === undefined) return true
+  const isArray = head.endsWith('[]')
+  const key = isArray ? head.slice(0, -2) : head
+  if (typeof value !== 'object' || value === null || !(key in value)) return false
+  const child = (value as Record<string, unknown>)[key]
+  if (!isArray) return hasPath(child, rest)
+  return Array.isArray(child) && child.some((item) => hasPath(item, rest))
+}
 
 const temps: string[] = []
 
@@ -26,10 +38,28 @@ describe('config/site.example.json', () => {
     expect(() => loadSiteContent(EXAMPLE)).not.toThrow()
   })
 
-  it('covers every top-level schema key except socialImage', () => {
-    const { content } = loadSiteContent(EXAMPLE)
-    const expected = Object.keys(siteContentSchema.shape).filter((key) => key !== 'socialImage')
-    expect(Object.keys(content).sort()).toEqual(expected.sort())
+  it('covers every schema key except the image ones', () => {
+    const example = JSON.parse(readFileSync(EXAMPLE, 'utf8')) as unknown
+    const skipped = ['socialImage', 'operator.photo']
+    const missing = keyPaths(siteContentSchema)
+      .filter((path) => !skipped.includes(path))
+      .filter((path) => !hasPath(example, path.split('.')))
+    expect(missing).toEqual([])
+  })
+
+  it('shows every non-image block field', () => {
+    const example = JSON.parse(readFileSync(EXAMPLE, 'utf8')) as {
+      about: { blocks: Record<string, unknown>[] }
+    }
+    const missing = blockPaths(siteContentSchema)
+      .filter((path) => !path.startsWith('image.'))
+      .filter((path) => {
+        const [type, ...rest] = path.split('.')
+        return !example.about.blocks
+          .filter((block) => block.type === type)
+          .some((block) => hasPath(block, rest))
+      })
+    expect(missing).toEqual([])
   })
 
   it('loads image fields with their files from site-assets', () => {

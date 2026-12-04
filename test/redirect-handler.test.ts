@@ -180,7 +180,7 @@ describe('redirect handler', () => {
   })
 
   it('returns 410 disabled for a disabled link', async () => {
-    const { handle } = setup(link({ status: 'disabled' }))
+    const { handle } = setup(link({ status: 'disabled', ownerDisabled: true }))
     const res = await handle(event('GET', '/abc'))
     expect(res.statusCode).toBe(410)
     expect(res.body).toBe('page:link-disabled.html')
@@ -293,13 +293,6 @@ describe('redirect handler', () => {
     ['purging', { purging: true }],
   ] as const)('returns 410 removed for a link with %s', async (_name, flags) => {
     const { handle } = setup(link({ status: 'disabled', ...flags }))
-    const res = await handle(event('GET', '/abc'))
-    expect(res.statusCode).toBe(410)
-    expect(res.body).toBe('page:link-removed.html')
-  })
-
-  it('returns 410 removed for a legacy disabled link whose owner is blocked', async () => {
-    const { handle } = setup(link({ status: 'disabled', ownerId: 'g1' }), () => 0, 'blocked')
     const res = await handle(event('GET', '/abc'))
     expect(res.statusCode).toBe(410)
     expect(res.body).toBe('page:link-removed.html')
