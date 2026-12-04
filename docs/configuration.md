@@ -31,6 +31,7 @@ Every setting in `config/deploy.json`, grouped, with its default, allowed values
 | `hostedZoneId` | Required | Route 53 zone ID, such as `Z0123456789EXAMPLE` | The hosted zone where the deploy writes DNS records. | Before first deploy only |
 | `subdomains.app` | `app` | One lowercase DNS label, not `www` | The app lives at `<subdomains.app>.<domain>`. | Before first deploy only |
 | `subdomains.auth` | `auth` | One lowercase DNS label, not `www` | Google sign-in runs on `<subdomains.auth>.<domain>`. | Before first deploy only |
+| `subdomains.mcp` | `mcp` | One lowercase DNS label, not `www` | Host of the MCP connector, `mcp.<domain>`. | Before first deploy only |
 | `mailSubdomain` | `mail` | One lowercase DNS label, not `www` | Emails come from `no-reply@<mailSubdomain>.<domain>`. | Before first deploy only |
 | `redirectWww` | `true` | `true`, `false` | `www.<domain>` sends a permanent redirect (301) to `https://<domain>`, keeping the path and query string. `false` creates no `www` record. | Needs a step: `www.<domain>` must have no DNS record before you turn it on |
 | `appPricingPlan` | `free` | `free`, `pro`, `payAsYouGo` | Must match the CloudFront plan of the app distribution. Any value but `free` turns on the app's access logs. | Needs a step: [Step 14](deploy/14-cloudfront-plans.md) |
@@ -58,6 +59,7 @@ Every setting in `config/deploy.json`, grouped, with its default, allowed values
 | `emailsEnabled` | `false` | `true`, `false` | The app sends no email until `true`. Alarm and budget emails are sent either way. | Needs a step: [Step 16](deploy/16-email.md) |
 | `invitesEnabled` | `false` | `true`, `false` | Opens join requests and invites. Invites also need `emailsEnabled`. | Needs a step: [Step 20](deploy/20-invites-on.md) |
 | `passUtmTags` | `true` | `true`, `false` | Passes a short link's `utm_*` tags on to the destination. | Yes |
+| `allowAiTraining` | `false` | `true`, `false` | robots.txt `Content-Signal` `ai-train=yes` when true, `ai-train=no` when false. | Yes |
 
 ## Contact form
 
@@ -184,6 +186,19 @@ Optional; off by default. Every MCP setting lives here.
 
 | Setting | Default | Allowed | What it does | Change later? |
 | --- | --- | --- | --- | --- |
+| `mcpEnabled` | `false` | `true`, `false` | `false`: nothing MCP is deployed or published. `true`: the MCP stacks are provisioned. | Yes |
+| `mcpPublished` | `false` | `true`, `false` | Publication switch, set by the owner only after the edge check is verified (deploy guide step 21): the public `/mcp` page, cards, footer and Terms/Privacy lines, discovery files, `Link` headers, robots/sitemap entries and the app's Connected apps screens exist only when `mcpEnabled` and `mcpPublished` are both true. | Yes |
+| `mcpPaused` | `false` | `true`, `false` | Kill switch: MCP Lambda reserved concurrency 0; the public page says paused. | Yes |
+| `mcpPricingPlan` | `free` | `free`, `pro` | Must match the CloudFront plan of `mcp.<domain>`. `payAsYouGo` is refused. | Yes |
+| `mcpReservedConcurrency` | 10 | At least 1 | Reserved concurrency of the MCP Lambda. | Yes |
+| `mcpFunctionTimeoutSeconds` | 15 | 5 to 29 | MCP Lambda timeout. | Yes |
+| `mcpWafRateLimitPer5Min` | 2,000 | 10 to 2,000,000,000 | Per-IP flood guard on `/mcp` (hosted AI apps share addresses). | Yes |
+| `mcpOauthWafRateLimitPer5Min` | 300 | 10 to 2,000,000,000 | Tight per-IP limit on `/oauth/*` (Pro: path-scoped; Free: not used). | Yes |
+| `mcpInvocationsAlarmPer5Min` | 3,000 | At least 1 | Alarm threshold: MCP Lambda invocations per 5 minutes. | Yes |
+| `mcpTableMaxWritesPerSecond` | 20 | 1 to 1,000 | MCP table write-rate target (`MaxWriteRequestUnits`, best effort). | Yes |
+| `mcpTableMaxReadsPerSecond` | 40 | 1 to 1,000 | MCP table read-rate target (`MaxReadRequestUnits`, best effort). | Yes |
+| `mcpDistributionId` | unset | `null` or a CloudFront distribution ID such as `E1ABCDEFGHIJKL` | ID of the `mcp.<domain>` distribution (Mcp stack output `McpDistributionId`); needed for Pro access logs. | Yes, after subscribing the distribution to Pro |
+| `mcpOriginSecretVersionId` | unset | `null` or a Secrets Manager version ID | Pins the origin secret version CloudFront sends; set it after rotating the secret so the next deploy updates CloudFront (docs/operations.md). Unset = the current version. | Yes |
 | `limits.mcpCallsPerMemberPerMinute` | 20 | 1 to 1,000 | Most MCP tool calls one member can make in a minute. | Yes |
 | `limits.mcpCallsPerMemberPerHour` | 100 | 1 to 10,000 | Most MCP tool calls one member can make in a local clock hour. | Yes |
 | `limits.mcpCallsPerMemberPerDay` | 200 | 1 to 100,000 | Most MCP tool calls one member can make in a local day. | Yes |

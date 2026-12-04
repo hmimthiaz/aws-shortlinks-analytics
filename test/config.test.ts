@@ -8,6 +8,8 @@ import {
   alertEmail,
   deployConfigSchema,
   limitsSchema,
+  mcpCallsPerDay,
+  mcpPublic,
 } from '../config/schema.js'
 import { keyPaths } from './helpers/schema-keys.js'
 
@@ -61,7 +63,7 @@ describe('loadConfig', () => {
 
   it('defaults subdomains', () => {
     const config = loadConfig(fixturePath)
-    expect(config.subdomains).toEqual({ app: 'app', auth: 'auth' })
+    expect(config.subdomains).toEqual({ app: 'app', auth: 'auth', mcp: 'mcp' })
     expect(config.adminGoogleSub).toBe('1234567890')
   })
 
@@ -134,6 +136,7 @@ describe('loadConfig', () => {
     expect(load({ subdomains: { app: 'manage' } }).subdomains).toEqual({
       app: 'manage',
       auth: 'auth',
+      mcp: 'mcp',
     })
   })
 
@@ -479,5 +482,47 @@ describe('mcp limits', () => {
 
   it('names the plan defaults', () => {
     expect(MCP_PLAN_CALLS_PER_DAY).toEqual({ free: 20000, pro: 50000 })
+  })
+})
+
+describe('mcp deploy settings', () => {
+  it('defaults every setting', () => {
+    const config = loadConfig(fixturePath)
+    expect(config.mcpEnabled).toBe(false)
+    expect(config.mcpPublished).toBe(false)
+    expect(config.allowAiTraining).toBe(false)
+    expect(config.subdomains.mcp).toBe('mcp')
+    expect(config.mcpReservedConcurrency).toBe(10)
+    expect(config.mcpDistributionId).toBeUndefined()
+    expect(config.mcpOriginSecretVersionId).toBeUndefined()
+  })
+
+  it('publishes only when enabled and published', () => {
+    expect(mcpPublic(load({ mcpEnabled: true }))).toBe(false)
+    expect(mcpPublic(load({ mcpEnabled: true, mcpPublished: true }))).toBe(true)
+  })
+
+  it('validates the origin secret version id', () => {
+    expect(() => load({ mcpOriginSecretVersionId: 'nope' })).toThrow('mcpOriginSecretVersionId')
+    expect(() =>
+      load({ mcpOriginSecretVersionId: 'a1b2c3d4-0000-1111-2222-333344445555' }),
+    ).not.toThrow()
+  })
+
+  it('refuses payAsYouGo for MCP', () => {
+    expect(() => load({ mcpPricingPlan: 'payAsYouGo' })).toThrow(
+      'payAsYouGo is not allowed for MCP',
+    )
+  })
+
+  it('picks the daily call total from the plan or the limit', () => {
+    expect(mcpCallsPerDay(load({ mcpPricingPlan: 'pro' }))).toBe(50000)
+    expect(
+      mcpCallsPerDay(load({ mcpPricingPlan: 'pro', ...withLimits({ mcpCallsPerDay: 1000 }) })),
+    ).toBe(1000)
+  })
+
+  it('rejects a bad distribution id', () => {
+    expect(() => load({ mcpDistributionId: 'nope' })).toThrow('mcpDistributionId')
   })
 })

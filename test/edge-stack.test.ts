@@ -204,7 +204,7 @@ describe('EdgeStack', () => {
 
   it('pins certificate domains whatever the app subdomain', () => {
     const custom = new EdgeStack(testApp(), 'Edge', {
-      config: { ...config, subdomains: { app: 'manage', auth: 'auth' } },
+      config: { ...config, subdomains: { app: 'manage', auth: 'auth', mcp: 'mcp' } },
       env: { account: '111111111111', region: 'us-east-1' },
     })
     const certs = Template.fromStack(custom).findResources(

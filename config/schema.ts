@@ -194,15 +194,48 @@ export const deployConfigSchema = z
         'must be your Google account ID (digits only, shown in the app after the first sign-in)',
       ),
     subdomains: z
-      .strictObject({ app: label.default('app'), auth: label.default('auth') })
+      .strictObject({
+        app: label.default('app'),
+        auth: label.default('auth'),
+        mcp: label.default('mcp'),
+      })
       .refine((s) => s.app !== s.auth, { message: 'app and auth must differ' })
-      .default({ app: 'app', auth: 'auth' }),
+      .default({ app: 'app', auth: 'auth', mcp: 'mcp' }),
     mailSubdomain: label.default('mail'),
     invitesEnabled: z.boolean().default(false),
     emailsEnabled: z.boolean().default(false),
     redirectWww: z.boolean().default(true),
     passUtmTags: z.boolean().default(true),
     appPricingPlan: z.enum(['free', 'pro', 'payAsYouGo']).default('free'),
+    allowAiTraining: z.boolean().default(false),
+    mcpEnabled: z.boolean().default(false),
+    mcpPublished: z.boolean().default(false),
+    mcpPaused: z.boolean().default(false),
+    mcpPricingPlan: z
+      .enum(['free', 'pro'], {
+        error:
+          'must be free or pro; payAsYouGo is not allowed for MCP because it has no bill ceiling',
+      })
+      .default('free'),
+    mcpReservedConcurrency: z.int().min(1).default(10),
+    mcpFunctionTimeoutSeconds: ranged(5, 29, 15),
+    mcpWafRateLimitPer5Min: z.int().min(10).max(2_000_000_000).default(2000),
+    mcpOauthWafRateLimitPer5Min: z.int().min(10).max(2_000_000_000).default(300),
+    mcpInvocationsAlarmPer5Min: z.int().min(1).default(3000),
+    mcpTableMaxWritesPerSecond: ranged(1, 1000, 20),
+    mcpTableMaxReadsPerSecond: ranged(1, 1000, 40),
+    mcpDistributionId: z
+      .string()
+      .regex(/^E[A-Z0-9]{8,20}$/, 'must be a CloudFront distribution ID such as E1ABCDEFGHIJKL')
+      .nullable()
+      .optional()
+      .transform((v) => v ?? undefined),
+    mcpOriginSecretVersionId: z
+      .string()
+      .regex(/^[A-Za-z0-9-]{32,64}$/, 'must be a Secrets Manager version ID')
+      .nullable()
+      .optional()
+      .transform((v) => v ?? undefined),
     recaptcha: z
       .strictObject({
         projectId: z
@@ -227,4 +260,12 @@ export type DeployConfig = z.infer<typeof deployConfigSchema>
 
 export function alertEmail(config: DeployConfig): string {
   return config.alertEmail ?? config.adminEmail
+}
+
+export function mcpCallsPerDay(config: DeployConfig): number {
+  return config.limits.mcpCallsPerDay ?? MCP_PLAN_CALLS_PER_DAY[config.mcpPricingPlan]
+}
+
+export function mcpPublic(config: DeployConfig): boolean {
+  return config.mcpEnabled && config.mcpPublished
 }
