@@ -7,7 +7,7 @@ export interface LinkContext {
 }
 
 const ARROW =
-  '<svg class="ext-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M7 17 17 7" /><path d="M7 7h10v10" /></svg>'
+  '<svg class="ext-arrow" viewBox="6 6 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg>'
 const NEW_TAB_NOTE = '<span class="sr-only"> (opens in a new tab)</span>'
 const EXTERNAL_REL = ['noopener', 'noreferrer']
 

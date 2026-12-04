@@ -186,6 +186,7 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
   const link = { domain, appHost: values.appHost }
   const appUrl = `https://${values.appHost}/`
   const sourceUrl = values.site.content.sourceUrl ?? DEFAULT_SOURCE_URL
+  const sourceRepo = sourceUrl.split('/').filter(Boolean).at(-1) ?? sourceUrl
   const readmeUrl = `${sourceUrl}/blob/main/README.md`
   const fill = (text: string): string =>
     text
@@ -211,6 +212,7 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
       .replaceAll('{{APP_URL}}', escapeHtml(appUrl))
       .replaceAll('{{APP_HOST}}', escapeHtml(values.appHost))
       .replaceAll('{{SOURCE_URL}}', escapeHtml(sourceUrl))
+      .replaceAll('{{SOURCE_REPO}}', escapeHtml(sourceRepo))
       .replaceAll('{{README_URL}}', escapeHtml(readmeUrl))
       .replaceAll('{{CONTACT_MESSAGE_DAYS}}', escapeHtml(days(limits.contactMessageDays)))
       .replaceAll('{{YEAR}}', escapeHtml(String(values.year)))

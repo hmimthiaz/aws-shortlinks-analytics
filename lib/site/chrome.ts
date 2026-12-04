@@ -87,7 +87,7 @@ export function renderFooter(ctx: PageContext): string {
   return `<footer class="mt-24 border-t border-base-300 bg-base-200">
       <div class="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:grid-cols-2 md:grid-cols-4">
         <div class="space-y-3">
-          <a href="/" class="flex items-center gap-2 text-lg font-bold tracking-tight">
+          <a href="/" class="flex items-center gap-2 text-lg font-bold tracking-tight max-sm:min-h-10">
             <span class="grid size-7 place-items-center rounded-lg bg-primary text-primary-content">{{ICON:link-2|size-4}}</span>
             <span>${WORDMARK}</span></a>
           <p class="text-sm text-base-content/70">Short links, by invitation. With click analytics that respect visitors.</p>
@@ -108,7 +108,7 @@ export function renderFooter(ctx: PageContext): string {
       </div>
       <div class="border-t border-base-300">
         <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-base-content/60">
-          <span class="flex flex-wrap items-center gap-x-1.5">© {{YEAR}} {{SITE_NAME}}${note}</span>
+          <span class="footer-note flex flex-wrap items-center gap-x-1.5">© {{YEAR}} {{SITE_NAME}}${note}</span>
           <span class="flex flex-wrap items-center gap-4">${socialLinks(ctx)}<span class="flex items-center gap-2">{{ICON:scale|size-3.5}}Open source, MIT licence</span></span>
         </div>
       </div>

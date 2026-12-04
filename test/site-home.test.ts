@@ -101,7 +101,7 @@ describe('home product picture', () => {
 
   it('has one paused row and the footer line', () => {
     expect(html.match(/>Paused</g)).toHaveLength(1)
-    expect(html).toContain('Showing 4 · ')
+    expect(html).toContain('Showing 4 links')
     expect(html).toContain('Human clicks')
     expect(html).toContain('Bot hits')
     expect(html).toContain('Best day')

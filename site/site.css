@@ -190,6 +190,13 @@ a:hover .ext-arrow {
   opacity: 1;
 }
 
+/* Current nav item: bold text, no daisyUI pill */
+.menu a[aria-current='page'] {
+  background-color: transparent;
+  color: inherit;
+  font-weight: 600;
+}
+
 /* Terminal in the open-source band: wrap long lines instead of cutting them off */
 .term pre {
   white-space: pre-wrap;
@@ -206,6 +213,11 @@ a:hover .ext-arrow {
   }
   footer ul.space-y-2 > :not(:last-child) {
     margin-block-end: 0;
+  }
+  footer .footer-note a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
   }
   p a.link,
   .legal a,
@@ -226,6 +238,9 @@ a:hover .ext-arrow {
 .page-top .hero-glow {
   opacity: 0.1;
   top: -16rem;
+}
+.page-top-strong .hero-glow {
+  opacity: 0.22;
 }
 .page-top .grid-bg {
   position: absolute;

@@ -72,11 +72,11 @@ describe('error pages', () => {
       it('shows the exact label, headline and line', () => {
         expect(squashed).toContain(
           squash(
-            `<p class="mt-6 font-mono text-xs tracking-widest text-base-content/60">${page.label}</p>`,
+            `<p class="mt-6 font-mono text-sm tracking-widest text-base-content/50">${page.label}</p>`,
           ),
         )
         expect(squashed).toContain(
-          squash(`<h1 class="mt-2 text-3xl font-bold tracking-tight">${page.headline}</h1>`),
+          squash(`<h1 class="mt-2 text-4xl font-extrabold tracking-tight">${page.headline}</h1>`),
         )
         expect(squashed).toContain(squash(`<p class="mt-4 text-base-content/70">${page.line}</p>`))
       })
