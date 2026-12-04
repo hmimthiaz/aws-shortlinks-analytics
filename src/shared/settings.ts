@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { limitsSchema, type DeployConfig, type Limits } from '../../config/schema.js'
+import {
+  limitsSchema,
+  mcpCallsPerDay,
+  mcpPublic,
+  type DeployConfig,
+  type Limits,
+} from '../../config/schema.js'
 
 export interface RuntimeSettings {
   domain: string
@@ -11,6 +17,7 @@ export interface RuntimeSettings {
   emailsEnabled: boolean
   limits: Limits
   recaptcha?: { projectId: string; siteKey: string; minScore: number; publishForm: boolean }
+  mcp?: { host: string; callsPerDay: number; paused: boolean; published: boolean }
 }
 
 interface ContactSwitch {
@@ -48,6 +55,14 @@ const settingsSchema = z.strictObject({
       publishForm: z.boolean(),
     })
     .optional(),
+  mcp: z
+    .strictObject({
+      host: z.string().min(1),
+      callsPerDay: z.int().min(1),
+      paused: z.boolean(),
+      published: z.boolean(),
+    })
+    .optional(),
 })
 
 export function settingsFromConfig(config: DeployConfig, hosts: { app: string }): RuntimeSettings {
@@ -68,6 +83,14 @@ export function settingsFromConfig(config: DeployConfig, hosts: { app: string })
       siteKey: recaptcha.siteKey,
       minScore: recaptcha.minScore,
       publishForm: recaptcha.publishForm,
+    }
+  }
+  if (config.mcpEnabled) {
+    settings.mcp = {
+      host: `${config.subdomains.mcp}.${config.domain}`,
+      callsPerDay: mcpCallsPerDay(config),
+      paused: config.mcpPaused,
+      published: mcpPublic(config),
     }
   }
   return settings
