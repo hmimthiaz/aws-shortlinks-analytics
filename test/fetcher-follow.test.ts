@@ -5,6 +5,7 @@ import type { FetcherInput } from '../src/check/fetcher-contract.js'
 import {
   follow,
   liveRequest,
+  pinnedLookup,
   type Answer,
   type FollowDeps,
   type HopRequest,
@@ -318,5 +319,18 @@ describe('liveRequest', () => {
     expect(paths).toEqual(['/a?b=1'])
     expect(seen[0]?.['user-agent']).toBe('example.com-link-check/1.0 (+https://example.com/)')
     expect(seen[0]?.cookie).toBeUndefined()
+  })
+})
+
+describe('pinnedLookup', () => {
+  it('answers every lookup with the pinned address', () => {
+    const lookup = pinnedLookup('93.184.216.34', 4)
+    const calls: unknown[][] = []
+    lookup('ignored.example', { all: true }, (...args: unknown[]) => calls.push(args))
+    lookup('ignored.example', {}, (...args: unknown[]) => calls.push(args))
+    expect(calls).toEqual([
+      [null, [{ address: '93.184.216.34', family: 4 }]],
+      [null, '93.184.216.34', 4],
+    ])
   })
 })
