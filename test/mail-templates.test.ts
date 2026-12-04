@@ -44,7 +44,9 @@ describe('inviteMessage', () => {
     expect(message.text).toContain(
       'You got it because Omar Hassan (friend@example.org), a member, invited b@gmail.com.',
     )
-    expect(message.html).toContain('<b>b@gmail.com</b>')
+    expect(message.html).toContain(
+      '<b><a href="mailto:b@gmail.com" style="color:#404040;text-decoration:none;">b@gmail.com</a></b>',
+    )
     expect(message.html).toContain(
       'opacity:0;color:transparent;">example.com is a members-only link shortener.&#847;&zwnj;&nbsp;',
     )
@@ -91,7 +93,9 @@ describe('welcomeMessage', () => {
     )
     expect(message.text).toContain('Open example.com: https://app.example.com/')
     expect(message.text).toContain('You got it because b@gmail.com asked to join example.com.')
-    expect(message.html).toContain('<b>b@gmail.com</b>')
+    expect(message.html).toContain(
+      '<b><a href="mailto:b@gmail.com" style="color:#404040;text-decoration:none;">b@gmail.com</a></b>',
+    )
     expect(message.html).toContain(
       'opacity:0;color:transparent;">Your request to join was approved.&#847;&zwnj;&nbsp;',
     )

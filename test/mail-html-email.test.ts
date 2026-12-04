@@ -49,16 +49,50 @@ describe('personEmail', () => {
     expect(out.html).toContain('src="cid:brand-icon"')
     expect(out.html).toContain('example<span')
     expect(out.html).toContain('.com</span>')
-    expect(out.html).toContain('<b>b@gmail.com</b>')
+    expect(out.html).toContain(
+      '<b><a href="mailto:b@gmail.com" style="color:#404040;text-decoration:none;">b@gmail.com</a></b>',
+    )
     expect(out.html).toContain('href="https://app.example.com/#/x?a=1&amp;b=2"')
     expect(out.html).toContain('This email was sent by <b')
     expect(out.html).toContain('a members-only link shortener at')
     expect(out.html).toContain('Because.')
     expect(out.html).toContain('will never ask for your password')
-    expect(out.html).toContain('© 2026 example.com')
+    expect(out.html).toContain(
+      '© 2026 <a href="https://example.com" style="color:#737373;text-decoration:none;">example.com</a>',
+    )
     expect(out.html).toContain('href="https://example.com/privacy"')
     expect(out.html).toContain('href="https://example.com/terms"')
     expect(out.html).toContain('Pre.')
+  })
+
+  it('links addresses and the domain in the text colour so mail apps add no blue links', () => {
+    const linked = personEmail(
+      { ...email, heading: 'Welcome to example.com', why: 'Because a@b.co asked at example.com.' },
+      withoutForm,
+      now,
+    )
+    expect(linked.html).toContain(
+      'Welcome to <a href="https://example.com" style="color:#0a0a0a;text-decoration:none;">example.com</a></h1>',
+    )
+    expect(linked.html).toContain(
+      'Because <a href="mailto:a@b.co" style="color:#737373;text-decoration:none;">a@b.co</a> asked at <a href="https://example.com" style="color:#737373;text-decoration:none;">example.com</a>.',
+    )
+    expect(linked.html).toContain(
+      '<a href="https://example.com" style="color:#0a0a0a;text-decoration:none;">example<span',
+    )
+    expect(linked.html).toContain('name="format-detection"')
+    expect(linked.html).toContain('a[x-apple-data-detectors]')
+    expect(linked.html).toContain('style="display:block;width:32px;height:32px;')
+    expect(linked.text).toContain('Because a@b.co asked at example.com.')
+  })
+
+  it('leaves a URL or a longer domain that contains the domain alone', () => {
+    const plain = personEmail(
+      { ...email, why: 'See https://example.com/x, app.example.com and example.com.au.' },
+      withoutForm,
+      now,
+    )
+    expect(plain.html).toContain('See https://example.com/x, app.example.com and example.com.au.')
   })
 
   it('builds the plain text', () => {
@@ -134,7 +168,9 @@ describe('personEmail', () => {
   it('takes the year from the clock in the configured zone', () => {
     const late = Date.parse('2026-12-31T21:00:00Z')
     const dubai = personEmail(email, { ...withoutForm, timeZone: 'Asia/Dubai' }, late)
-    expect(dubai.html).toContain('© 2027 example.com')
+    expect(dubai.html).toContain(
+      '© 2027 <a href="https://example.com" style="color:#737373;text-decoration:none;">example.com</a>',
+    )
     expect(personEmail(email, withoutForm, late).html).toContain('© 2026')
   })
 })

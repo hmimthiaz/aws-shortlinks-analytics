@@ -361,7 +361,7 @@ describe('approve', () => {
       tags: { kind: 'welcome' },
     })
     expect(message.text).not.toContain('Friend of Sam')
-    expect(message.html).toContain('<b>A@x.test</b>')
+    expect(message.html).toContain('>A@x.test</a></b>')
     expect(message.text).toContain(`Open example.com: ${settings.appOrigin}/`)
   })
 
