@@ -70,7 +70,7 @@ export function renderAboutStory(ctx: PageContext): string {
     ? formatInline(about.disclaimer, ctx.link)
     : NEUTRAL_DISCLAIMER
   return `<section class="mx-auto max-w-6xl px-4 pt-16">
-      <div class="max-w-3xl">
+      <div class="mx-auto max-w-3xl">
         <p class="text-sm font-semibold uppercase tracking-widest text-base-content/50">About</p>
         <h1 class="mt-2 text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">${title}</h1>
         <div class="mt-6">${body}</div>
@@ -107,7 +107,7 @@ export function renderAboutPrinciples(): string {
           </div>`,
   ).join('\n          ')
   return `<section class="mx-auto mt-14 max-w-6xl px-4">
-        <div class="grid max-w-3xl gap-4 md:grid-cols-3">
+        <div class="mx-auto grid max-w-3xl gap-4 md:grid-cols-3">
           ${cards}
         </div>
       </section>`
@@ -118,7 +118,7 @@ export function renderAboutBuilt(): string {
     (name) => `<span class="badge badge-lg border-base-300 bg-base-200">${name}</span>`,
   ).join('')
   return `<section class="mx-auto mt-16 max-w-6xl px-4">
-      <div class="max-w-3xl">
+      <div class="mx-auto max-w-3xl">
         <h2 class="text-2xl font-bold tracking-tight">How it's built</h2>
         <p class="mt-3 text-base-content/70">Serverless on AWS: redirects from Lambda, cached at CloudFront, links in DynamoDB, click logs to S3 as Parquet, queried with Athena. Sign-in with Google through Cognito.</p>
         <div class="mt-6 flex flex-wrap gap-2">${badges}</div>
