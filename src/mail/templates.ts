@@ -40,6 +40,27 @@ export function welcomeMessage(i: { to: string }, s: RuntimeSettings): MailMessa
   }
 }
 
+export function contactNotice(
+  m: { topicLabel: string; name: string; email: string; message: string; shortLink?: string },
+  s: RuntimeSettings,
+): MailMessage {
+  return {
+    to: s.contactEmail,
+    subject: `New message: ${m.topicLabel}`,
+    replyTo: m.email,
+    text: [
+      `From: ${m.name} <${m.email}>`,
+      `Topic: ${m.topicLabel}`,
+      ...(m.shortLink === undefined ? [] : [`Short link: ${m.shortLink}`]),
+      '',
+      m.message,
+      '',
+      `Reply to this email to answer. Read it in the inbox: ${s.appOrigin}/#/admin/messages`,
+    ].join('\n'),
+    tags: { kind: 'contact' },
+  }
+}
+
 export function digestAlert(
   pending: number,
   s: RuntimeSettings,

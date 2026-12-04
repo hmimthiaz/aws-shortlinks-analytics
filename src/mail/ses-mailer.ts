@@ -6,6 +6,7 @@ export type SesSend = (command: SendEmailCommand) => Promise<unknown>
 
 const TAG_PATTERN = /^[A-Za-z0-9_-]{1,256}$/
 const MAX_SUBJECT_LENGTH = 200
+const REPLY_TO_FORBIDDEN = /[\r\n,;<>]/
 
 export function liveSesSend(): SesSend {
   const client = new SESv2Client({ maxAttempts: 3 })
@@ -17,7 +18,7 @@ export function sesMailer(
   send: SesSend,
 ): Mailer {
   return {
-    async send({ to, subject, text, tags }) {
+    async send({ to, subject, text, tags, replyTo }) {
       if (!options.emailsEnabled) {
         throw new MailDisabledError()
       }
@@ -26,6 +27,8 @@ export function sesMailer(
         z.email().safeParse(to).success &&
         !/[\r\n]/.test(subject) &&
         subject.length <= MAX_SUBJECT_LENGTH &&
+        (replyTo === undefined ||
+          (z.email().safeParse(replyTo).success && !REPLY_TO_FORBIDDEN.test(replyTo))) &&
         tagEntries.every(([name, value]) => TAG_PATTERN.test(name) && TAG_PATTERN.test(value))
       if (!valid) {
         throw new Error('Invalid mail message')
@@ -34,6 +37,7 @@ export function sesMailer(
         new SendEmailCommand({
           FromEmailAddress: options.mailFrom,
           Destination: { ToAddresses: [to] },
+          ...(replyTo === undefined ? {} : { ReplyToAddresses: [replyTo] }),
           Content: {
             Simple: {
               Subject: { Data: subject, Charset: 'UTF-8' },
