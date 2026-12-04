@@ -146,6 +146,20 @@ describe('renderState', () => {
     expect(view.textContent).toContain('Requests are not open yet.')
   })
 
+  it('links a blocked account to the contact form when it is on', () => {
+    const view = screen({ state: 'blocked', contactForm: true })
+    expect(view.textContent).toContain('Contact us through the contact form.')
+    expect(view.textContent).not.toContain('c@example.com')
+    expect(view.textContent).not.toContain('mailto:')
+    expect(view.find('a')?.attrs.href).toBe('https://example.com/contact')
+  })
+
+  it('shows the contact email for a blocked account when the form is off', () => {
+    const view = screen({ state: 'blocked', contactForm: false })
+    expect(view.textContent).toContain('Contact c@example.com')
+    expect(view.find('a')?.attrs.href).toBe('mailto:c@example.com')
+  })
+
   it('shows the admin setup sentence only with adminSetup', () => {
     const sentence =
       'Your Google account ID is 999: add it to deploy.json as adminGoogleSub and deploy again.'
