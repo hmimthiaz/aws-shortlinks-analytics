@@ -22,7 +22,7 @@ export function inviteMessage(
   const who = name === undefined ? i.inviterEmail : `${name} (${i.inviterEmail})`
   const mail = personEmail(
     {
-      preheader: `Sign in with Google to join ${s.domain}.`,
+      preheader: `${s.domain} is a members-only link shortener.`,
       heading,
       paragraphs: [
         [
@@ -53,7 +53,7 @@ export function welcomeMessage(i: { to: string }, s: RuntimeSettings, now: numbe
   const heading = `You're in. Welcome to ${s.domain}`
   const mail = personEmail(
     {
-      preheader: 'Your request was approved. Make your first short link.',
+      preheader: 'Your request to join was approved.',
       heading,
       paragraphs: [
         [

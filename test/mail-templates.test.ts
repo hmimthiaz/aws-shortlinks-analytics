@@ -43,6 +43,9 @@ describe('inviteMessage', () => {
       'You got it because Omar Hassan (friend@example.org), a member, invited b@gmail.com.',
     )
     expect(message.html).toContain('<b>b@gmail.com</b>')
+    expect(message.html).toContain(
+      'opacity:0;color:transparent;">example.com is a members-only link shortener.</div>',
+    )
     expect(message.images?.map((image) => image.contentId)).toEqual(['brand-icon'])
     expect(message.tags).toEqual({ kind: 'invite', inviter: '42' })
   })
@@ -87,6 +90,9 @@ describe('welcomeMessage', () => {
     expect(message.text).toContain('Open example.com: https://app.example.com/')
     expect(message.text).toContain('You got it because b@gmail.com asked to join example.com.')
     expect(message.html).toContain('<b>b@gmail.com</b>')
+    expect(message.html).toContain(
+      'opacity:0;color:transparent;">Your request to join was approved.</div>',
+    )
     expect(message.images?.map((image) => image.contentId)).toEqual(['brand-icon'])
     expect(message.tags).toEqual({ kind: 'welcome' })
   })
