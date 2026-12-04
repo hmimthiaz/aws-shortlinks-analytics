@@ -163,7 +163,7 @@ A TLS certificate and WAF web ACL in `us-east-1`; a DynamoDB table (kept if the 
 
 ### Website
 
-The public pages live in `site/` (`index.html`, `about.html`, `contact.html`, `terms.html`, `privacy.html`, `404.html`, `link-disabled.html`, `link-removed.html`, `assets/`, and `partials/`, which is inserted into pages and never uploaded on its own). Placeholders in them are filled in at deploy time, HTML-escaped:
+The public pages live in `site/` (`index.html`, `about.html`, `contact.html`, `terms.html`, `privacy.html`, `404.html`, `link-disabled.html`, `link-removed.html`, `assets/`, and `partials/`, which is inserted into pages and never uploaded on its own). Placeholders in them are filled in at deploy time. These values work in every text file (HTML, CSS, JS, SVG, TXT), HTML-escaped:
 
 | Placeholder | Becomes | Example |
 | --- | --- | --- |
@@ -172,10 +172,30 @@ The public pages live in `site/` (`index.html`, `about.html`, `contact.html`, `t
 | `{{SITE_TLD}}` | The last dot and what follows | `.com` |
 | `{{CONTACT_EMAIL}}` | `contactEmail` | `you@example.com` |
 | `{{OPERATOR_NAME}}` | `operatorName` | `Your Name` |
-| `{{ANALYTICS}}` | The consent and analytics script tag, only with `googleAnalyticsId` | |
-| `{{COOKIE_SETTINGS}}` | The footer "Cookie settings" button, only with `googleAnalyticsId` | |
-| `{{ANALYTICS_POLICY}}` | `partials/analytics-policy.html`, only with `googleAnalyticsId` | |
-| `{{CANONICAL_URL}}` | The page's address on the bare domain, in `index.html`, `terms.html` and `privacy.html` | `https://example.com/terms` |
+| `{{MAIL_DOMAIN}}` | The mail domain, `<mailSubdomain>.<domain>` | `mail.example.com` |
+| `{{APP_HOST}}` | The app's host name | `app.example.com` |
+| `{{APP_URL}}` | The app's address | `https://app.example.com/` |
+| `{{SOURCE_URL}}` | `sourceUrl` from your site content, or this repository | `https://github.com/you/repo` |
+| `{{SOURCE_REPO}}` | The last part of `{{SOURCE_URL}}` | `repo` |
+| `{{README_URL}}` | This README under `{{SOURCE_URL}}` | `https://github.com/you/repo/blob/main/README.md` |
+| `{{YEAR}}` | The year of the deploy | `2026` |
+| `{{INVITE_EXPIRY_DAYS}}` | `limits.inviteExpiryDays` | `3 days` |
+| `{{INVITE_MEMORY_DAYS}}` | `limits.inviteMemoryDays` | `90 days` |
+| `{{PENDING_REQUEST_DAYS}}` | `limits.pendingRequestDays` | `14 days` |
+| `{{REJECTION_COOLDOWN_DAYS}}` | `limits.rejectionCooldownDays` | `30 days` |
+| `{{STRANGER_CLEANUP_DAYS}}` | `limits.strangerCleanupDays` | `7 days` |
+| `{{DELETED_LINK_RECOVERY_DAYS}}` | `limits.deletedLinkRecoveryDays` | `7 days` |
+| `{{DELETED_ACCOUNT_RECOVERY_DAYS}}` | `limits.deletedAccountRecoveryDays` | `7 days` |
+| `{{CONTACT_MESSAGE_DAYS}}` | `limits.contactMessageDays` | `90 days` |
+
+The top-level pages also take these; any other `{{...}}` in a page fails the deploy:
+
+| Placeholder | Becomes |
+| --- | --- |
+| `{{SECTION:<name>}}` | A built-in part of the page, such as `head`, `header`, `footer` or `faq`, filled from your site content |
+| `{{ICON:<name>}}`, `{{ICON:<name>\|<classes>}}` | A Lucide icon; its CSS classes default to `size-4` |
+| `{{TOC}}` | A contents list linking every `<h2 id="...">` on the page |
+| `{{ANALYTICS_POLICY}}` | `partials/analytics-policy.html`, only with `googleAnalyticsId` |
 
 Edit them and run `pnpm run deploy`; the deploy uploads them and clears the CloudFront cache. The pages are served at `/`, `/about`, `/contact`, `/terms` and `/privacy`, and files at `/site/...`; every other path is a short link. The error pages (404 and 410) are marked `noindex`. The site pages are served by the redirect Lambda, which caches them, so they can take up to 5 minutes to show your changes.
 
