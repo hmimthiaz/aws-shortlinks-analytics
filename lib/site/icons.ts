@@ -42,13 +42,6 @@ export function lucideIcon(name: string, className = 'size-4'): string {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="${escapeHtml(className)}" aria-hidden="true">${children}</svg>`
 }
 
-export function fillIcons(html: string): string {
-  return html.replace(
-    /\{\{ICON:([a-z0-9-]+)(?:\|([^}]+))?\}\}/g,
-    (_match, name: string, classes?: string) => lucideIcon(name, classes),
-  )
-}
-
 const BRAND_FILES: Record<Exclude<SocialNetwork, 'website'>, string> = {
   linkedin: 'font-awesome/linkedin.svg',
   github: 'simple-icons/github.svg',

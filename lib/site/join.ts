@@ -18,6 +18,7 @@ interface Step {
 
 function steps(ctx: PageContext): Step[] {
   const { invitesEnabled, emailsEnabled } = ctx.values
+  const { SITE_NAME, INVITE_EXPIRY_DAYS, PENDING_REQUEST_DAYS } = ctx.html
   const signIn: Step = {
     title: 'Sign in with Google',
     text: "Use your Google account. There's no password to create.",
@@ -25,7 +26,7 @@ function steps(ctx: PageContext): Step[] {
   }
   const first: Step = {
     title: 'Share your first link',
-    text: 'Paste a long address, get a short {{SITE_NAME}} link, and watch the clicks come in.',
+    text: `Paste a long address, get a short ${SITE_NAME} link, and watch the clicks come in.`,
     art: ART_CHAIN,
   }
   if (!invitesEnabled) return [signIn, first]
@@ -33,7 +34,7 @@ function steps(ctx: PageContext): Step[] {
     signIn,
     {
       title: 'Accept an invite, or ask',
-      text: "Invited by a member? Sign in with the invited Google address within {{INVITE_EXPIRY_DAYS}} and you're in. Not yet? Write a line about why you'd like to join. Requests stay open for {{PENDING_REQUEST_DAYS}} while the admin decides.",
+      text: `Invited by a member? Sign in with the invited Google address within ${INVITE_EXPIRY_DAYS} and you're in. Not yet? Write a line about why you'd like to join. Requests stay open for ${PENDING_REQUEST_DAYS} while the admin decides.`,
       art: ART_ENVELOPE,
     },
     {
@@ -66,7 +67,7 @@ export function renderJoin(ctx: PageContext): string {
           <p class="text-sm font-semibold uppercase tracking-widest text-base-content/50">How to join</p>
           <h2 class="mt-2 text-4xl font-bold tracking-tight text-balance">From hello to your first link.</h2>
           <p class="mt-4 text-base-content/70">${intro}</p>
-          <a href="{{APP_URL}}" class="btn btn-primary mt-6">Start with step 1</a>
+          <a href="${ctx.html.APP_URL}" class="btn btn-primary mt-6">Start with step 1</a>
         </div>
         <ol class="steps-type">
           ${steps(ctx).map(row).join('\n          ')}

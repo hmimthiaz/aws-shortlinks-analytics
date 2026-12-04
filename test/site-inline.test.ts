@@ -29,21 +29,21 @@ describe('isExternalHref', () => {
 
 describe('formatInline', () => {
   it('escapes before turning markup into tags', () => {
-    expect(formatInline('a <b> & **c**', ctx)).toBe('a &lt;b&gt; &amp; <strong>c</strong>')
+    expect(formatInline('a <b> & **c**')).toBe('a &lt;b&gt; &amp; <strong>c</strong>')
   })
 
   it('escapes script tags, quotes and apostrophes', () => {
-    expect(formatInline(`<script>"x"</script> it's`, ctx)).toBe(
+    expect(formatInline(`<script>"x"</script> it's`)).toBe(
       '&lt;script&gt;&quot;x&quot;&lt;/script&gt; it&#39;s',
     )
   })
 
   it('cannot form a placeholder', () => {
-    expect(formatInline('{{SITE_NAME}}', ctx)).toBe('&#123;&#123;SITE_NAME}}')
+    expect(formatInline('{{SITE_NAME}}')).toBe('&#123;&#123;SITE_NAME}}')
   })
 
   it('keeps an ampersand in an href escaped', () => {
-    expect(formatInline('[x](https://e.com/?a=1&b=2)', ctx)).toContain(
+    expect(formatInline('[x](https://e.com/?a=1&b=2)')).toContain(
       'href="https://e.com/?a=1&amp;b=2"',
     )
   })
@@ -51,25 +51,23 @@ describe('formatInline', () => {
   it.each(['[x](javascript:alert(1))', '[x](http://e.com)', '[x](/\\evil.com)'])(
     'refuses %s',
     (text) => {
-      expect(() => formatInline(text, ctx)).toThrow('Link not allowed in site content')
+      expect(() => formatInline(text)).toThrow('Link not allowed in site content')
     },
   )
 
   it('renders root paths and mail links untouched', () => {
-    expect(formatInline('[x](/about)', ctx)).toBe('<a class="link" href="/about">x</a>')
-    expect(formatInline('[x](mailto:a@b.co)', ctx)).toBe(
-      '<a class="link" href="mailto:a@b.co">x</a>',
-    )
+    expect(formatInline('[x](/about)')).toBe('<a class="link" href="/about">x</a>')
+    expect(formatInline('[x](mailto:a@b.co)')).toBe('<a class="link" href="mailto:a@b.co">x</a>')
   })
 
   it('turns emphasis and line breaks into tags', () => {
-    expect(formatInline('*a* and **b**', ctx)).toBe('<em>a</em> and <strong>b</strong>')
-    expect(formatInline('a * b', ctx)).toBe('a * b')
-    expect(formatInline('a\nb', ctx)).toBe('a<br />b')
+    expect(formatInline('*a* and **b**')).toBe('<em>a</em> and <strong>b</strong>')
+    expect(formatInline('a * b')).toBe('a * b')
+    expect(formatInline('a\nb')).toBe('a<br />b')
   })
 
   it('does not apply emphasis inside an href', () => {
-    expect(formatInline('[x](/a*b*c)', ctx)).toBe('<a class="link" href="/a*b*c">x</a>')
+    expect(formatInline('[x](/a*b*c)')).toBe('<a class="link" href="/a*b*c">x</a>')
   })
 })
 
@@ -138,7 +136,7 @@ describe('decorateExternalLinks', () => {
   })
 
   it('emits no style attributes or event handlers', () => {
-    const html = formatInline('see [the docs](https://e.com/docs), **now**', ctx)
+    const html = formatInline('see [the docs](https://e.com/docs), **now**')
     expect(html).not.toMatch(/style=|\son\w+=/)
   })
 })

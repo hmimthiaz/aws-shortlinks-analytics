@@ -1,3 +1,4 @@
+import { lucideIcon } from './icons.js'
 import { formatInline } from './inline.js'
 import { JOINING_CLOSED } from './copy.js'
 import type { PageContext } from './sections.js'
@@ -15,10 +16,11 @@ const DEFAULTS = {
 
 export function renderHero(ctx: PageContext): string {
   const { invitesEnabled, site } = ctx.values
+  const appUrl = ctx.html.APP_URL
   const text = (key: keyof typeof DEFAULTS): string =>
-    formatInline(site.content.home?.[key] ?? DEFAULTS[key], ctx.link)
+    formatInline(site.content.home?.[key] ?? DEFAULTS[key])
   const invite = invitesEnabled
-    ? '<a href="{{APP_URL}}" class="btn btn-primary btn-lg">{{ICON:mail-plus|size-5}}Request an invite</a>'
+    ? `<a href="${appUrl}" class="btn btn-primary btn-lg">${lucideIcon('mail-plus', 'size-5')}Request an invite</a>`
     : ''
   const subline = invitesEnabled
     ? 'Already a member? Sign in. Not yet? Ask a member for an invite, or request one.'
@@ -26,14 +28,14 @@ export function renderHero(ctx: PageContext): string {
   return `<div class="hero-glow" aria-hidden="true"></div>
       <div class="grid-bg absolute inset-0" aria-hidden="true"></div>
       <div class="relative mx-auto max-w-6xl px-4 pt-20 pb-10 text-center max-sm:pt-14">
-        <span class="badge badge-outline gap-2 py-3">{{ICON:lock|size-3}}${text('badge')}</span>
+        <span class="badge badge-outline gap-2 py-3">${lucideIcon('lock', 'size-3')}${text('badge')}</span>
         <h1 class="mx-auto mt-6 max-w-3xl text-5xl font-extrabold tracking-tight text-balance sm:text-6xl">
           <span class="ink-text">${text('headline')}</span><br /><span class="sunset-text">${text('headlineAccent')}</span>
         </h1>
         <p class="mx-auto mt-5 max-w-xl text-lg text-base-content/70 text-pretty">${text('intro')}</p>
         <div class="mt-8 flex flex-wrap justify-center gap-3">
           ${invite}
-          <a href="{{APP_URL}}" class="btn btn-outline btn-lg">${GOOGLE_G}Sign in with Google</a>
+          <a href="${appUrl}" class="btn btn-outline btn-lg">${GOOGLE_G}Sign in with Google</a>
         </div>
         <p class="mt-4 text-sm text-base-content/60">${subline}</p>
       </div>`
@@ -43,7 +45,6 @@ export function renderClosing(ctx: PageContext): string {
   const { invitesEnabled, site } = ctx.values
   const headline = formatInline(
     site.content.home?.closingHeadline ?? 'Got an invite? Sign in to start.',
-    ctx.link,
   )
   const subline = invitesEnabled
     ? 'No invite yet? Sign in and ask to join; the admin reviews every request.'
@@ -52,7 +53,7 @@ export function renderClosing(ctx: PageContext): string {
         <h2 class="text-4xl font-bold tracking-tight text-balance">${headline}</h2>
         <p class="mt-3 text-base-content/70">${subline}</p>
         <div class="mt-7 flex justify-center">
-          <a href="{{APP_URL}}" class="btn btn-primary btn-lg">${GOOGLE_G}Sign in with Google</a>
+          <a href="${ctx.html.APP_URL}" class="btn btn-primary btn-lg">${GOOGLE_G}Sign in with Google</a>
         </div>
       </div>`
 }

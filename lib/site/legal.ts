@@ -6,18 +6,20 @@ import type { PageContext } from './sections.js'
 
 export function renderContactRef(ctx: PageContext): string {
   if (ctx.values.contactForm) return '<a class="link" href="/contact">the contact form</a>'
-  return '<a class="link" href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>'
+  const email = ctx.html.CONTACT_EMAIL
+  return `<a class="link" href="mailto:${email}">${email}</a>`
 }
 
 export function renderOperatorName(ctx: PageContext): string {
   const url = ctx.values.site.content.operator?.url
-  if (!url) return '{{OPERATOR_NAME}}'
-  return `<a class="link" href="${escapeHtml(url)}">{{OPERATOR_NAME}}</a>`
+  const name = ctx.html.OPERATOR_NAME
+  if (!url) return name
+  return `<a class="link" href="${escapeHtml(url)}">${name}</a>`
 }
 
 export function renderTermsIndependenceExtra(ctx: PageContext): string {
   const extra = ctx.values.site.content.legal?.terms?.independenceExtra
-  return extra ? `<p>${formatInline(extra, ctx.link)}</p>` : ''
+  return extra ? `<p>${formatInline(extra)}</p>` : ''
 }
 
 function renderExtraBlocks(
@@ -26,7 +28,7 @@ function renderExtraBlocks(
   headingIds: boolean,
 ): string {
   if (!blocks) return ''
-  return renderBlocks(blocks, { ...ctx.link, images: ctx.values.site.images, headingIds })
+  return renderBlocks(blocks, { images: ctx.values.site.images, headingIds })
 }
 
 export function renderTermsExtra(ctx: PageContext): string {
@@ -39,7 +41,7 @@ export function renderPrivacyExtra(ctx: PageContext): string {
 
 export function renderPrivacyRetention(ctx: PageContext): string {
   const contact = ctx.values.contactForm
-    ? ', contact messages {{CONTACT_MESSAGE_DAYS}} in the inbox'
+    ? `, contact messages ${ctx.html.CONTACT_MESSAGE_DAYS} in the inbox`
     : ''
   return `Raw click logs 13 months${contact}, backups 35 days.`
 }
@@ -53,7 +55,7 @@ export function renderPrivacyContact(ctx: PageContext): string {
           <p>
             For a message sent with the contact form we keep the topic, your name, your email
             address, your message and, for a harmful-link report, the short link. Messages stay in
-            the admin inbox for {{CONTACT_MESSAGE_DAYS}}; backups may hold them for up to 35 days
+            the admin inbox for ${ctx.html.CONTACT_MESSAGE_DAYS}; backups may hold them for up to 35 days
             after that. We keep no IP address or browser details with them; the reCAPTCHA score is
             stored as a number.${email}
           </p>

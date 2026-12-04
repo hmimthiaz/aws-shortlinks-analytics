@@ -27,7 +27,7 @@ export function isExternalHref(href: string, ctx: LinkContext): boolean {
   return !internal.includes(host)
 }
 
-export function formatInline(text: string, ctx: LinkContext): string {
+export function formatInline(text: string): string {
   const escaped = escapeHtml(text.replaceAll('\0', '')).replaceAll('{', '&#123;')
   const hrefs: string[] = []
   const linked = escaped.replace(INLINE_LINK, (_match, label: string, escapedHref: string) => {
@@ -37,12 +37,11 @@ export function formatInline(text: string, ctx: LinkContext): string {
     hrefs.push(escapedHref)
     return `<a class="link" href="\0${hrefs.length - 1}\0">${label}</a>`
   })
-  const formatted = linked
+  return linked
     .replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*([^*\n]+?)\*/g, '<em>$1</em>')
     .replaceAll('\n', '<br />')
     .replace(HREF_TOKEN, (_match, index: string) => hrefs[Number(index)] ?? '')
-  return decorateExternalLinks(formatted, ctx)
 }
 
 function attribute(attrs: string, name: string): string | undefined {

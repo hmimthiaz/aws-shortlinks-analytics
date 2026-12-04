@@ -1,3 +1,5 @@
+import type { HtmlValues } from '../site-bucket.js'
+import { lucideIcon } from './icons.js'
 import type { PageContext } from './sections.js'
 
 const ROW_ONE_ART = 'bento-art md:h-56'
@@ -25,9 +27,9 @@ function card(span: string, art: string, title: string, text: string): string {
         </article>`
 }
 
-function analyticsCard(): string {
+function analyticsCard(siteName: string): string {
   const art = `<div class="${ROW_ONE_ART} flex flex-col justify-center" aria-hidden="true">
-            <div class="text-xs uppercase tracking-widest text-base-content/50">Last 30 days · {{SITE_NAME}}/k7f2qax</div>
+            <div class="text-xs uppercase tracking-widest text-base-content/50">Last 30 days · ${siteName}/k7f2qax</div>
             <div class="split-bar mt-4"><span class="split-h bar w-[76%]"></span><span class="flex-1"></span></div>
             <div class="mt-3 grid grid-cols-2 gap-4">
               <div>
@@ -88,9 +90,9 @@ function checkCard(span: string, cadence: string): string {
   )
 }
 
-function inviteCard(span: string, invitesEnabled: boolean): string {
+function inviteCard(span: string, invitesEnabled: boolean, siteName: string): string {
   const pill = invitesEnabled
-    ? '<div class="invite-pill mt-4">{{ICON:mail|size-3.5}}sara@example.com invited you to {{SITE_NAME}}</div>'
+    ? `<div class="invite-pill mt-4">${lucideIcon('mail', 'size-3.5')}sara@example.com invited you to ${siteName}</div>`
     : ''
   const art = `<div class="${ROW_TWO_ART} items-center" aria-hidden="true">
             <div class="flex -space-x-3">
@@ -104,10 +106,10 @@ function inviteCard(span: string, invitesEnabled: boolean): string {
   return card(span, art, 'Invite-only', text)
 }
 
-function campaignCard(span: string): string {
+function campaignCard(span: string, siteName: string): string {
   const art = `<div class="${ROW_TWO_ART} gap-2 font-mono text-xs" aria-hidden="true">
-            <div class="url-box">{{SITE_NAME}}/m3xw9pe<span class="utm">?utm_source=newsletter</span></div>
-            <div class="flex justify-center text-base-content/40"><span class="flow-arrow">{{ICON:arrow-down|size-4}}</span></div>
+            <div class="url-box">${siteName}/m3xw9pe<span class="utm">?utm_source=newsletter</span></div>
+            <div class="flex justify-center text-base-content/40"><span class="flow-arrow">${lucideIcon('arrow-down', 'size-4')}</span></div>
             <div class="url-box">example.org/launch<span class="utm">?utm_source=newsletter</span></div>
           </div>`
   return card(
@@ -118,31 +120,33 @@ function campaignCard(span: string): string {
   )
 }
 
-function controlCard(editCooldownHours: number): string {
+function controlCard(editCooldownHours: number, html: HtmlValues): string {
+  const recovery = html.DELETED_LINK_RECOVERY_DAYS
   const art = `<div class="bento-art grid content-center gap-2 sm:grid-cols-2" aria-hidden="true">
-            <div class="ctrl">{{ICON:pencil|size-4}}<div><b>Edit</b><span>New destination, same link</span></div></div>
+            <div class="ctrl">${lucideIcon('pencil', 'size-4')}<div><b>Edit</b><span>New destination, same link</span></div></div>
             <div class="ctrl"><span class="toggle-demo"><i></i></span><div><b>Pause</b><span>Switch it off, keep it</span></div></div>
-            <div class="ctrl">{{ICON:qr-code|size-4}}<div><b>QR code</b><span>PNG or SVG; scans count as clicks</span></div></div>
-            <div class="ctrl">{{ICON:undo-2|size-4}}<div><b>Restore</b><span>Within {{DELETED_LINK_RECOVERY_DAYS}}</span></div></div>
+            <div class="ctrl">${lucideIcon('qr-code', 'size-4')}<div><b>QR code</b><span>PNG or SVG; scans count as clicks</span></div></div>
+            <div class="ctrl">${lucideIcon('undo-2', 'size-4')}<div><b>Restore</b><span>Within ${recovery}</span></div></div>
           </div>`
   return card(
     'bento-wide md:col-span-6',
     art,
     'Yours to control',
-    `${editWording(editCooldownHours)}, pause it, or delete it and restore it within {{DELETED_LINK_RECOVERY_DAYS}}. Download a QR code as PNG or SVG; scans count as clicks.`,
+    `${editWording(editCooldownHours)}, pause it, or delete it and restore it within ${recovery}. Download a QR code as PNG or SVG; scans count as clicks.`,
   )
 }
 
 export function renderFeatures(ctx: PageContext): string {
   const { invitesEnabled, passUtmTags, limits } = ctx.values
+  const siteName = ctx.html.SITE_NAME
   const rowTwoSpan = passUtmTags ? 'md:col-span-2' : 'md:col-span-3'
   const cards = [
-    analyticsCard(),
+    analyticsCard(siteName),
     privacyCard(),
     checkCard(rowTwoSpan, recheckCadence(limits.recheckIntervalDays)),
-    inviteCard(rowTwoSpan, invitesEnabled),
-    passUtmTags ? campaignCard(rowTwoSpan) : '',
-    controlCard(limits.editCooldownHours),
+    inviteCard(rowTwoSpan, invitesEnabled, siteName),
+    passUtmTags ? campaignCard(rowTwoSpan, siteName) : '',
+    controlCard(limits.editCooldownHours, ctx.html),
   ]
   return `<section id="features" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-16">
       <div class="mx-auto max-w-2xl text-center">

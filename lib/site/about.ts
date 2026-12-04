@@ -4,10 +4,10 @@ import { githubMark, lucideIcon, SOCIAL_LABELS, socialIcon } from './icons.js'
 import { formatInline } from './inline.js'
 import type { PageContext } from './sections.js'
 
-const NEUTRAL_INTRO =
-  "{{SITE_NAME}} runs aws-shortlinks-analytics, an open-source, invite-only link shortener. Members make short links that are checked before they go live, and click stats are counted without keeping anyone's IP address."
-const NEUTRAL_DISCLAIMER =
-  '{{SITE_NAME}} is an independent project, not affiliated with any government entity or brand.'
+const neutralIntro = (domain: string): string =>
+  `${domain} runs aws-shortlinks-analytics, an open-source, invite-only link shortener. Members make short links that are checked before they go live, and click stats are counted without keeping anyone's IP address.`
+const neutralDisclaimer = (siteName: string): string =>
+  `${siteName} is an independent project, not affiliated with any government entity or brand.`
 const BUILT_WITH = ['CloudFront', 'Lambda', 'DynamoDB', 'Cognito', 'S3', 'Athena']
 
 function initials(name: string): string {
@@ -39,7 +39,7 @@ function operatorCard(ctx: PageContext): string {
     ? `<a class="font-semibold" href="${escapeHtml(operator.url)}">${name}</a>`
     : `<span class="font-semibold">${name}</span>`
   const bio = operator.bio
-    ? `<div class="text-sm text-base-content/60">${formatInline(operator.bio, ctx.link)}</div>`
+    ? `<div class="text-sm text-base-content/60">${formatInline(operator.bio)}</div>`
     : ''
   const socials = (operator.socials ?? [])
     .map(({ network, url }) => {
@@ -62,13 +62,13 @@ function signature(ctx: PageContext): string {
 
 export function renderAboutStory(ctx: PageContext): string {
   const { about } = ctx.values.site.content
-  const title = about?.title ? formatInline(about.title, ctx.link) : 'About {{SITE_NAME}}'
+  const title = about?.title ? formatInline(about.title) : `About ${ctx.html.SITE_NAME}`
   const body = about?.blocks
-    ? renderBlocks(about.blocks, { ...ctx.link, images: ctx.values.site.images })
-    : `<p class="text-lg leading-relaxed text-base-content/75">${escapeHtml(NEUTRAL_INTRO.replace('{{SITE_NAME}}', () => ctx.values.domain))}</p>`
+    ? renderBlocks(about.blocks, { images: ctx.values.site.images })
+    : `<p class="text-lg leading-relaxed text-base-content/75">${escapeHtml(neutralIntro(ctx.values.domain))}</p>`
   const disclaimer = about?.disclaimer
-    ? formatInline(about.disclaimer, ctx.link)
-    : NEUTRAL_DISCLAIMER
+    ? formatInline(about.disclaimer)
+    : neutralDisclaimer(ctx.html.SITE_NAME)
   return `<section class="mx-auto max-w-6xl px-4 pt-16">
       <div class="mx-auto max-w-3xl">
         <p class="text-sm font-semibold uppercase tracking-widest text-base-content/50">About</p>
@@ -80,7 +80,7 @@ export function renderAboutStory(ctx: PageContext): string {
     </section>`
 }
 
-const PRINCIPLES = [
+const principles = (sourceUrl: string) => [
   {
     icon: 'hand-heart',
     title: 'Invite-only, on purpose',
@@ -94,18 +94,20 @@ const PRINCIPLES = [
   {
     icon: 'code-xml',
     title: 'Open by default',
-    text: 'Every line is <a class="link" href="{{SOURCE_URL}}">on GitHub</a> under MIT. You can read how it works, or run your own.',
+    text: `Every line is <a class="link" href="${sourceUrl}">on GitHub</a> under MIT. You can read how it works, or run your own.`,
   },
 ]
 
-export function renderAboutPrinciples(): string {
-  const cards = PRINCIPLES.map(
-    ({ icon, title, text }) => `<div class="card-soft p-6">
+export function renderAboutPrinciples(ctx: PageContext): string {
+  const cards = principles(ctx.html.SOURCE_URL)
+    .map(
+      ({ icon, title, text }) => `<div class="card-soft p-6">
             ${lucideIcon(icon, 'size-6')}
             <h2 class="mt-3 font-bold">${title}</h2>
             <p class="mt-1 text-sm text-base-content/70">${text}</p>
           </div>`,
-  ).join('\n          ')
+    )
+    .join('\n          ')
   return `<section class="mx-auto mt-14 max-w-6xl px-4">
         <div class="mx-auto grid max-w-3xl gap-4 md:grid-cols-3">
           ${cards}
@@ -113,7 +115,7 @@ export function renderAboutPrinciples(): string {
       </section>`
 }
 
-export function renderAboutBuilt(): string {
+export function renderAboutBuilt(ctx: PageContext): string {
   const badges = BUILT_WITH.map(
     (name) => `<span class="badge badge-lg border-base-300 bg-base-200">${name}</span>`,
   ).join('')
@@ -123,8 +125,8 @@ export function renderAboutBuilt(): string {
         <p class="mt-3 text-base-content/70">Serverless on AWS: redirects from Lambda, cached at CloudFront, links in DynamoDB, click logs to S3 as Parquet, queried with Athena. Sign-in with Google through Cognito.</p>
         <div class="mt-6 flex flex-wrap gap-2">${badges}</div>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a href="{{SOURCE_URL}}" class="btn btn-outline btn-sm">${githubMark('size-4')}View on GitHub</a>
-          <a href="{{README_URL}}" class="btn btn-ghost btn-sm">Run your own {{ICON:arrow-right|size-4}}</a>
+          <a href="${ctx.html.SOURCE_URL}" class="btn btn-outline btn-sm">${githubMark('size-4')}View on GitHub</a>
+          <a href="${ctx.html.README_URL}" class="btn btn-ghost btn-sm">Run your own ${lucideIcon('arrow-right', 'size-4')}</a>
         </div>
       </div>
     </section>`

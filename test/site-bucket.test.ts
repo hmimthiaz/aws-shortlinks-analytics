@@ -319,10 +319,24 @@ describe('render pipeline', () => {
     )
   })
 
-  it('throws on a leftover placeholder', () => {
+  it('throws on an unknown token', () => {
     expect(() => renderSite(pageDir('<p>{{NOPE}}</p>'), values('example.com'))).toThrow(
-      'Unfilled placeholder {{NOPE}}',
+      'Unfilled placeholder {{NOPE}} in page.html',
     )
+    expect(() =>
+      renderSite(pageDir('<p>{{ICON:no-such-icon}}</p>'), values('example.com')),
+    ).toThrow('Unknown icon: no-such-icon')
+    expect(() => renderSite(pageDir('<p>{{SITE_NAME</p>'), values('example.com'))).toThrow(
+      'Unfilled placeholder {{ in page.html',
+    )
+  })
+
+  it('does not expand token text inside a value', () => {
+    const page = renderSite(
+      pageDir('<p>{{OPERATOR_NAME}} {{SECTION:operator-name}}</p>'),
+      values('example.com', { operatorName: '{{YEAR}}' }),
+    ).get('page.html')
+    expect(page).toBe('<p>{{YEAR}} {{YEAR}}</p>')
   })
 
   it('opens external links in a new tab and fills icons', () => {

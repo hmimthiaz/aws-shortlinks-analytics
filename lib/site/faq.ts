@@ -11,10 +11,9 @@ export interface FaqItem {
 }
 
 const TAG = /<[^>]*>/g
-const SCREEN_READER_NOTE = /<span class="sr-only">[^<]*<\/span>/g
 
 function stripTags(html: string): string {
-  let text = html.replace(SCREEN_READER_NOTE, '')
+  let text = html
   let previous
   do {
     previous = text
@@ -48,13 +47,13 @@ export function faqItems(ctx: PageContext): FaqItem[] {
     { q: 'How do I get an invite?', html: invite, text: invite },
     {
       q: 'Can I run this for my own domain?',
-      html: own('<a class="link" href="{{README_URL}}">README</a>'),
+      html: own(`<a class="link" href="${ctx.html.README_URL}">README</a>`),
       text: own('README'),
     },
   ]
   const extra = (site.content.home?.extraFaq ?? []).map(({ q, a }) => {
-    const html = formatInline(a, ctx.link)
-    return { q: formatInline(q, ctx.link), html, text: plainText(html) }
+    const html = formatInline(a)
+    return { q: formatInline(q), html, text: plainText(html) }
   })
   return [...builtIn, ...extra]
 }

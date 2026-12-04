@@ -72,7 +72,7 @@ ${error('message')}
 <div class="sr-only" aria-hidden="true"><input type="text" name="hp_note" tabindex="-1" autocomplete="off" aria-hidden="true" /></div>
 <div class="space-y-4">
 <p class="text-sm text-base-content/60">This site is protected by reCAPTCHA and the Google <a class="link" href="https://policies.google.com/privacy">Privacy Policy</a> and <a class="link" href="https://policies.google.com/terms">Terms of Service</a> apply.</p>
-<p class="text-sm text-base-content/60">Messages are kept for {{CONTACT_MESSAGE_DAYS}} in our inbox.</p>
+<p class="text-sm text-base-content/60">Messages are kept for ${ctx.html.CONTACT_MESSAGE_DAYS} in our inbox.</p>
 <div data-form-error role="alert" class="hidden text-sm text-error"></div>
 <button type="submit" class="btn btn-primary px-6" disabled>${lucideIcon('send', 'size-4')}Send message</button>
 <noscript><p class="text-sm text-base-content/60">Sending a message needs JavaScript.</p></noscript>
@@ -83,7 +83,7 @@ ${error('message')}
 <span class="icon-tile !size-14 !rounded-2xl">${lucideIcon('check', 'size-7')}</span>
 <h2 class="mt-5 text-2xl font-bold tracking-tight">Message sent.</h2>
 <p class="mt-2 max-w-sm text-base-content/70">Thanks. We'll reply to the email you gave, usually within a few days.</p>
-<a href="/" class="btn btn-ghost mt-6">Back to {{SITE_NAME}}</a>
+<a href="/" class="btn btn-ghost mt-6">Back to ${ctx.html.SITE_NAME}</a>
 </div>
 <script src="/site/assets/contact.js" defer></script>`
 }
@@ -91,5 +91,6 @@ ${error('message')}
 export function renderContactForm(ctx: PageContext): string {
   const form = ctx.values.contactForm
   if (form) return renderForm(ctx, form.siteKey)
-  return `<div class="card-flat p-6 sm:p-8"><p>Email us at <a class="link" href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>.</p></div>`
+  const email = ctx.html.CONTACT_EMAIL
+  return `<div class="card-flat p-6 sm:p-8"><p>Email us at <a class="link" href="mailto:${email}">${email}</a>.</p></div>`
 }
