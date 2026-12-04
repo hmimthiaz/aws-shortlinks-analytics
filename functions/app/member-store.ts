@@ -53,6 +53,8 @@ export interface MemberItem {
   picture?: string
   // Seconds: the sign-in the name and picture came from.
   profileAt?: number
+  // ISO time of the last block or delete; MCP grants created at or before it are dead.
+  mcpFenceAt?: string
 }
 type PersonProfile = Profile & { email: string; status?: MemberStatus }
 type DeletedBy = 'admin' | 'self'
