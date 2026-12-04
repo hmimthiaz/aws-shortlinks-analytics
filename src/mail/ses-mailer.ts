@@ -5,7 +5,7 @@ import { MailDisabledError, type Mailer } from '../shared/mailer.js'
 export type SesSend = (command: SendEmailCommand) => Promise<unknown>
 
 const TAG_PATTERN = /^[A-Za-z0-9_-]{1,256}$/
-const MAX_SUBJECT_LENGTH = 200
+export const MAX_SUBJECT_LENGTH = 200
 const FROM_NAME_PATTERN = /^[^"\r\n\\]{1,100}$/
 const REPLY_TO_FORBIDDEN = /[\r\n,;<>]/
 

@@ -3,6 +3,7 @@ import type { RuntimeSettings } from '../shared/settings.js'
 import { days, longDay } from '../shared/time.js'
 import { personEmail } from './html-email.js'
 import { plainName } from './plain-name.js'
+import { MAX_SUBJECT_LENGTH } from './ses-mailer.js'
 
 export function inviteMessage(
   i: {
@@ -113,8 +114,6 @@ export function digestAlert(
     ].join('\n\n'),
   }
 }
-
-const MAX_SUBJECT_LENGTH = 200
 
 function subjectAddress(address: string, s: RuntimeSettings, fixedLength: number): string {
   const room = MAX_SUBJECT_LENGTH - `[${s.domain}] `.length - fixedLength
