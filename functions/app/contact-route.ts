@@ -163,7 +163,6 @@ export function createContactRoute(
   }
 
   function route(event: APIGatewayProxyEventV2): Result | Promise<Result> {
-    if (!settings.contactForm) return errorResult(404, 'not_found')
     if (event.headers?.origin !== origin) return errorResult(403, 'origin_not_allowed')
     const method = event.requestContext.http.method
     if (method === 'OPTIONS') {

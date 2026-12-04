@@ -7,6 +7,7 @@ import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import type { LoadedSite } from '../config/site-load.js'
 import { days } from '../src/mail/templates.js'
+import { contactFormPublished } from '../src/shared/settings.js'
 import { canonicalPath } from '../src/shared/site-pages.js'
 import { siteHosts } from './naming.js'
 import { acknowledge } from './nag.js'
@@ -81,9 +82,7 @@ export function siteValuesFromConfig(
     invitesEnabled: config.invitesEnabled,
     emailsEnabled: config.emailsEnabled,
     passUtmTags: config.passUtmTags,
-    ...(config.recaptcha?.publishForm
-      ? { contactForm: { siteKey: config.recaptcha.siteKey } }
-      : {}),
+    ...(contactFormPublished(config) ? { contactForm: { siteKey: config.recaptcha.siteKey } } : {}),
     site,
     year,
   }

@@ -7,7 +7,7 @@ import { mailNotify } from '../../src/mail/mail-notify.js'
 import { liveSesSend, sesMailer } from '../../src/mail/ses-mailer.js'
 import { createAddressKeyLoader } from '../../src/shared/address-key.js'
 import { errorName } from '../../src/shared/error-name.js'
-import { parseSettings } from '../../src/shared/settings.js'
+import { contactApiEnabled, parseSettings } from '../../src/shared/settings.js'
 import { memberBlocker } from './account-routes.js'
 import { createActorResolver, type ResolveActor } from './actor.js'
 import { createApi, type ApiRequest } from './api.js'
@@ -240,12 +240,12 @@ function liveDeps(): AppDeps {
       timeZone: requireEnv('TIME_ZONE'),
       now,
     }),
-    ...(settings.contactForm && {
+    ...(contactApiEnabled(settings) && {
       contact: createContactRoute({
         settings,
         store: contacts,
         recaptcha: createRecaptcha({
-          ...settings.contactForm,
+          ...settings.recaptcha,
           hostname: settings.domain,
           apiKey: secretApiKey(requireEnv('RECAPTCHA_SECRET'), 3000),
         }),

@@ -7,7 +7,7 @@ import type { LoadAddressKey } from '../../src/shared/address-key.js'
 import { DestinationError, parseDestination } from '../../src/shared/destination.js'
 import type { Mailer } from '../../src/shared/mailer.js'
 import { isValidCode, isValidCustomCode, normalizeCode } from '../../src/shared/link-code.js'
-import type { RuntimeSettings } from '../../src/shared/settings.js'
+import { contactFormPublished, type RuntimeSettings } from '../../src/shared/settings.js'
 import { linkIndexKey } from '../../src/shared/table-keys.js'
 import { DAY_MS, HOUR_MS } from '../../src/shared/time.js'
 import { createAccountRoutes } from './account-routes.js'
@@ -461,7 +461,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       contactEmail: settings.contactEmail,
       requestReasonMaxChars: settings.limits.requestReasonMaxChars,
       requestsOpen: settings.invitesEnabled,
-      contactForm: settings.contactForm?.publishForm === true,
+      contactForm: contactFormPublished(settings),
       ...(actor.state === 'member'
         ? {
             settings: {

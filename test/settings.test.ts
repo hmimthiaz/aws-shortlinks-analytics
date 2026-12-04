@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
-import { parseSettings, settingsFromConfig } from '../src/shared/settings.js'
+import {
+  contactApiEnabled,
+  contactFormPublished,
+  parseSettings,
+  settingsFromConfig,
+} from '../src/shared/settings.js'
 
 const config = loadConfig('test/fixtures/deploy.json')
 const s = settingsFromConfig(config, { app: 'app.example.com' })
@@ -17,10 +22,10 @@ describe('settingsFromConfig', () => {
       emailsEnabled: false,
       limits: config.limits,
     })
-    expect(s).not.toHaveProperty('contactForm')
+    expect(s).not.toHaveProperty('recaptcha')
   })
 
-  it('maps recaptcha config to contactForm', () => {
+  it('maps recaptcha config to recaptcha', () => {
     const withRecaptcha = settingsFromConfig(
       {
         ...config,
@@ -34,12 +39,45 @@ describe('settingsFromConfig', () => {
       },
       { app: 'app.example.com' },
     )
-    expect(withRecaptcha.contactForm).toEqual({
+    expect(withRecaptcha.recaptcha).toEqual({
       projectId: 'example-project',
       siteKey: 'abcdefghijklmnopqrstu',
       minScore: 0.6,
       publishForm: false,
     })
+  })
+})
+
+describe('contact switches', () => {
+  const recaptcha = {
+    projectId: 'example-project',
+    siteKey: 'abcdefghijklmnopqrstu',
+    minScore: 0.5,
+    wafRule: true,
+  }
+  const states = [
+    { name: 'recaptcha unset', recaptcha: undefined, api: false, form: false },
+    {
+      name: 'recaptcha with publishForm',
+      recaptcha: { ...recaptcha, publishForm: true },
+      api: true,
+      form: true,
+    },
+    {
+      name: 'recaptcha with publishForm false (staged release)',
+      recaptcha: { ...recaptcha, publishForm: false },
+      api: true,
+      form: false,
+    },
+  ]
+
+  it.each(states)('$name: API $api, form $form', ({ recaptcha, api, form }) => {
+    const deploy = { ...config, recaptcha }
+    const runtime = settingsFromConfig(deploy, { app: 'app.example.com' })
+    expect(contactApiEnabled(deploy)).toBe(api)
+    expect(contactApiEnabled(runtime)).toBe(api)
+    expect(contactFormPublished(deploy)).toBe(form)
+    expect(contactFormPublished(runtime)).toBe(form)
   })
 })
 
@@ -72,10 +110,10 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify({ ...s, limits: {} })).limits.maxRedirectHops).toBe(5)
   })
 
-  it('round-trips contactForm', () => {
+  it('round-trips recaptcha', () => {
     const withForm = {
       ...s,
-      contactForm: {
+      recaptcha: {
         projectId: 'example-project',
         siteKey: 'abcdefghijklmnopqrstu',
         minScore: 0.5,
@@ -85,18 +123,16 @@ describe('parseSettings', () => {
     expect(parseSettings(JSON.stringify(withForm))).toEqual(withForm)
   })
 
-  it('rejects a contactForm minScore outside 0.1-0.9', () => {
+  it('rejects a recaptcha minScore outside 0.1-0.9', () => {
     const bad = {
       ...s,
-      contactForm: {
+      recaptcha: {
         projectId: 'example-project',
         siteKey: 'abcdefghijklmnopqrstu',
         minScore: 1,
         publishForm: true,
       },
     }
-    expect(() => parseSettings(JSON.stringify(bad))).toThrow(
-      'Invalid SETTINGS: contactForm.minScore',
-    )
+    expect(() => parseSettings(JSON.stringify(bad))).toThrow('Invalid SETTINGS: recaptcha.minScore')
   })
 })

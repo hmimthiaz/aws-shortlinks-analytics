@@ -22,7 +22,7 @@ const baseSettings: RuntimeSettings = {
   ...settingsFromConfig(config, { app: `app.${config.domain}` }),
   invitesEnabled: true,
   emailsEnabled: true,
-  contactForm: { projectId: 'p', siteKey: 'k', minScore: 0.5, publishForm: true },
+  recaptcha: { projectId: 'p', siteKey: 'k', minScore: 0.5, publishForm: true },
 }
 
 type Claim = 'new' | 'pending' | 'done'
@@ -141,14 +141,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('contact route: form off and CORS', () => {
-  it('answers 404 to everything when the form is off', async () => {
-    const { route } = setup({ settings: { contactForm: undefined } })
-    const result = await route(event({ body: valid }))
-    expect(result.statusCode).toBe(404)
-    expect(bodyOf(result)).toEqual({ error: 'not_found' })
-  })
-
+describe('contact route: CORS', () => {
   it('adds the apex CORS headers and never allows credentials', async () => {
     const { route } = setup()
     const result = await route(event({ body: valid }))

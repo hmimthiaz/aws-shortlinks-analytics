@@ -60,7 +60,7 @@ function setup(options: { form?: boolean; publishForm?: boolean } = {}) {
   const { form = true, publishForm = true } = options
   const settings = {
     ...base,
-    ...(form ? { contactForm: { ...formOn, publishForm } } : {}),
+    ...(form ? { recaptcha: { ...formOn, publishForm } } : {}),
   }
   const api = createApi({
     links: {} as never,

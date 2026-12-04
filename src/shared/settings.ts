@@ -10,7 +10,25 @@ export interface RuntimeSettings {
   invitesEnabled: boolean
   emailsEnabled: boolean
   limits: Limits
-  contactForm?: { projectId: string; siteKey: string; minScore: number; publishForm: boolean }
+  recaptcha?: { projectId: string; siteKey: string; minScore: number; publishForm: boolean }
+}
+
+interface ContactSwitch {
+  recaptcha?: { publishForm: boolean }
+}
+
+type WithRecaptcha<T extends ContactSwitch> = T & { recaptcha: NonNullable<T['recaptcha']> }
+
+/** The contact API runs whenever reCAPTCHA is configured. */
+export function contactApiEnabled<T extends ContactSwitch>(source: T): source is WithRecaptcha<T> {
+  return source.recaptcha !== undefined
+}
+
+/** The site shows the form only when `publishForm` is on, so the API can ship first. */
+export function contactFormPublished<T extends ContactSwitch>(
+  source: T,
+): source is WithRecaptcha<T> {
+  return source.recaptcha?.publishForm === true
 }
 
 const settingsSchema = z.strictObject({
@@ -22,7 +40,7 @@ const settingsSchema = z.strictObject({
   invitesEnabled: z.boolean(),
   emailsEnabled: z.boolean(),
   limits: limitsSchema,
-  contactForm: z
+  recaptcha: z
     .strictObject({
       projectId: z.string().min(1),
       siteKey: z.string().min(1),
@@ -45,7 +63,7 @@ export function settingsFromConfig(config: DeployConfig, hosts: { app: string })
   }
   const recaptcha = config.recaptcha
   if (recaptcha) {
-    settings.contactForm = {
+    settings.recaptcha = {
       projectId: recaptcha.projectId,
       siteKey: recaptcha.siteKey,
       minScore: recaptcha.minScore,
