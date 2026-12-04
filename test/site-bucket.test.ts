@@ -250,6 +250,18 @@ describe('renderSite', () => {
     expect(Buffer.isBuffer(binary.get('assets/brand/a.png'))).toBe(true)
   })
 
+  it('skips dotfiles in binary asset directories', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'site-'))
+    for (const sub of ['fonts', 'brand', 'custom']) {
+      mkdirSync(join(dir, 'assets', sub), { recursive: true })
+      writeFileSync(join(dir, 'assets', sub, '.DS_Store'), 'junk')
+      writeFileSync(join(dir, 'assets', sub, '.gitkeep'), '')
+    }
+    writeFileSync(join(dir, 'assets/brand/a.png'), 'png')
+    const keys = [...siteBinaryFiles(dir, values('example.com')).keys()]
+    expect(keys).toEqual(['assets/brand/a.png', 'assets/brand/site.webmanifest'])
+  })
+
   describe('config placeholders', () => {
     const dir = mkdtempSync(join(tmpdir(), 'site-'))
     mkdirSync(join(dir, 'partials'))
@@ -271,6 +283,11 @@ describe('renderSite', () => {
       expect(page).not.toContain('uses GA')
       expect(out.get('app.js')).toBe('console.log(1)')
       expect([...out.keys()].some((k) => k.startsWith('partials'))).toBe(false)
+    })
+
+    it('keeps dollar patterns in values literal', () => {
+      const out = renderSite(dir, values('example.com', { operatorName: 'A$$B' }))
+      expect(out.get('page.html')).toContain('A$$B')
     })
 
     it('escapes the mail domain and renders limits as days', () => {

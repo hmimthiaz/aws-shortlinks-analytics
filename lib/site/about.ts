@@ -65,7 +65,7 @@ export function renderAboutStory(ctx: PageContext): string {
   const title = about?.title ? formatInline(about.title, ctx.link) : 'About {{SITE_NAME}}'
   const body = about?.blocks
     ? renderBlocks(about.blocks, { ...ctx.link, images: ctx.values.site.images })
-    : `<p class="text-lg leading-relaxed text-base-content/75">${escapeHtml(NEUTRAL_INTRO.replace('{{SITE_NAME}}', ctx.values.domain))}</p>`
+    : `<p class="text-lg leading-relaxed text-base-content/75">${escapeHtml(NEUTRAL_INTRO.replace('{{SITE_NAME}}', () => ctx.values.domain))}</p>`
   const disclaimer = about?.disclaimer
     ? formatInline(about.disclaimer, ctx.link)
     : NEUTRAL_DISCLAIMER

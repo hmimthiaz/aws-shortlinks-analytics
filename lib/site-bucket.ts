@@ -148,7 +148,7 @@ export function siteBinaryFiles(dir: string, values: SiteValues): Map<string, Bu
     const root = join(dir, binaryDir)
     if (!existsSync(root)) continue
     for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
-      if (!entry.isFile()) continue
+      if (!entry.isFile() || entry.name.startsWith('.')) continue
       const path = join(entry.parentPath, entry.name)
       files.set(siteKey(dir, path), readFileSync(path))
     }
@@ -188,34 +188,30 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
   const sourceUrl = values.site.content.sourceUrl ?? DEFAULT_SOURCE_URL
   const sourceRepo = sourceUrl.split('/').filter(Boolean).at(-1) ?? sourceUrl
   const readmeUrl = `${sourceUrl}/blob/main/README.md`
+  const replacements: readonly (readonly [string, string])[] = [
+    ['{{SITE_NAME}}', escapeHtml(domain)],
+    ['{{SITE_LABEL}}', escapeHtml(label)],
+    ['{{SITE_TLD}}', escapeHtml(tld)],
+    ['{{CONTACT_EMAIL}}', escapeHtml(values.contactEmail)],
+    ['{{OPERATOR_NAME}}', escapeHtml(values.operatorName)],
+    ['{{MAIL_DOMAIN}}', escapeHtml(values.mailDomain)],
+    ['{{INVITE_EXPIRY_DAYS}}', escapeHtml(days(limits.inviteExpiryDays))],
+    ['{{INVITE_MEMORY_DAYS}}', escapeHtml(days(limits.inviteMemoryDays))],
+    ['{{PENDING_REQUEST_DAYS}}', escapeHtml(days(limits.pendingRequestDays))],
+    ['{{REJECTION_COOLDOWN_DAYS}}', escapeHtml(days(limits.rejectionCooldownDays))],
+    ['{{STRANGER_CLEANUP_DAYS}}', escapeHtml(days(limits.strangerCleanupDays))],
+    ['{{DELETED_LINK_RECOVERY_DAYS}}', escapeHtml(days(limits.deletedLinkRecoveryDays))],
+    ['{{DELETED_ACCOUNT_RECOVERY_DAYS}}', escapeHtml(days(limits.deletedAccountRecoveryDays))],
+    ['{{APP_URL}}', escapeHtml(appUrl)],
+    ['{{APP_HOST}}', escapeHtml(values.appHost)],
+    ['{{SOURCE_URL}}', escapeHtml(sourceUrl)],
+    ['{{SOURCE_REPO}}', escapeHtml(sourceRepo)],
+    ['{{README_URL}}', escapeHtml(readmeUrl)],
+    ['{{CONTACT_MESSAGE_DAYS}}', escapeHtml(days(limits.contactMessageDays))],
+    ['{{YEAR}}', escapeHtml(String(values.year))],
+  ]
   const fill = (text: string): string =>
-    text
-      .replaceAll('{{SITE_NAME}}', escapeHtml(domain))
-      .replaceAll('{{SITE_LABEL}}', escapeHtml(label))
-      .replaceAll('{{SITE_TLD}}', escapeHtml(tld))
-      .replaceAll('{{CONTACT_EMAIL}}', escapeHtml(values.contactEmail))
-      .replaceAll('{{OPERATOR_NAME}}', escapeHtml(values.operatorName))
-      .replaceAll('{{MAIL_DOMAIN}}', escapeHtml(values.mailDomain))
-      .replaceAll('{{INVITE_EXPIRY_DAYS}}', escapeHtml(days(limits.inviteExpiryDays)))
-      .replaceAll('{{INVITE_MEMORY_DAYS}}', escapeHtml(days(limits.inviteMemoryDays)))
-      .replaceAll('{{PENDING_REQUEST_DAYS}}', escapeHtml(days(limits.pendingRequestDays)))
-      .replaceAll('{{REJECTION_COOLDOWN_DAYS}}', escapeHtml(days(limits.rejectionCooldownDays)))
-      .replaceAll('{{STRANGER_CLEANUP_DAYS}}', escapeHtml(days(limits.strangerCleanupDays)))
-      .replaceAll(
-        '{{DELETED_LINK_RECOVERY_DAYS}}',
-        escapeHtml(days(limits.deletedLinkRecoveryDays)),
-      )
-      .replaceAll(
-        '{{DELETED_ACCOUNT_RECOVERY_DAYS}}',
-        escapeHtml(days(limits.deletedAccountRecoveryDays)),
-      )
-      .replaceAll('{{APP_URL}}', escapeHtml(appUrl))
-      .replaceAll('{{APP_HOST}}', escapeHtml(values.appHost))
-      .replaceAll('{{SOURCE_URL}}', escapeHtml(sourceUrl))
-      .replaceAll('{{SOURCE_REPO}}', escapeHtml(sourceRepo))
-      .replaceAll('{{README_URL}}', escapeHtml(readmeUrl))
-      .replaceAll('{{CONTACT_MESSAGE_DAYS}}', escapeHtml(days(limits.contactMessageDays)))
-      .replaceAll('{{YEAR}}', escapeHtml(String(values.year)))
+    replacements.reduce((out, [token, value]) => out.replaceAll(token, () => value), text)
 
   let analyticsPolicy = ''
   if (gaId) {
@@ -241,9 +237,12 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
       readmeUrl,
       indexed: canonical !== undefined,
     }
-    const filled = fill(fillSections(body, ctx)).replaceAll('{{ANALYTICS_POLICY}}', analyticsPolicy)
+    const filled = fill(fillSections(body, ctx)).replaceAll(
+      '{{ANALYTICS_POLICY}}',
+      () => analyticsPolicy,
+    )
     const html = assertFilled(decorateExternalLinks(fillIcons(filled), link), key)
-    rendered.set(key, ctx.indexed ? html.replace('</head>', `${jsonLd(ctx)}</head>`) : html)
+    rendered.set(key, ctx.indexed ? html.replace('</head>', () => `${jsonLd(ctx)}</head>`) : html)
   }
   const cssSource = join(dir, SITE_CSS_SOURCE)
   if (existsSync(cssSource)) rendered.set('assets/site.css', compileTailwindCss(cssSource))

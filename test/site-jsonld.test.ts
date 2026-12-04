@@ -188,3 +188,22 @@ describe('JSON-LD escaping', () => {
     expect(faq[4]?.acceptedAnswer).toEqual({ '@type': 'Answer', text: hostile })
   })
 })
+
+describe('JSON-LD with dollar patterns', () => {
+  const answer = "Costs $& and $' and $$ and $1"
+
+  it('keeps $ replacement patterns literal and the page well-formed', () => {
+    const html =
+      renderSite(
+        SITE_DIR,
+        values({
+          content: { home: { extraFaq: [{ q: 'Price?', a: answer }] } },
+          images: new Map(),
+        }),
+      ).get('index.html') ?? ''
+    expect(html.match(/<\/head>/g)).toHaveLength(1)
+    expect(html.match(/<html/g)).toHaveLength(1)
+    const faq = node(graphOf(html), 'FAQPage')?.mainEntity as Record<string, unknown>[]
+    expect(faq[4]?.acceptedAnswer).toEqual({ '@type': 'Answer', text: answer })
+  })
+})
