@@ -1,0 +1,115 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { BRAND_ICON } from '../src/mail/brand-icon.js'
+import { personEmail, type PersonEmail } from '../src/mail/html-email.js'
+import type { RuntimeSettings } from '../src/shared/settings.js'
+import { loadConfig } from '../config/load.js'
+import { settingsFromConfig } from '../src/shared/settings.js'
+
+const base = settingsFromConfig(loadConfig('test/fixtures/deploy.json'), { app: 'app.example.com' })
+const withoutForm: RuntimeSettings = {
+  ...base,
+  domain: 'example.com',
+  timeZone: 'UTC',
+  contactEmail: 'c@example.com',
+  appOrigin: 'https://app.example.com',
+}
+delete withoutForm.recaptcha
+const withForm: RuntimeSettings = {
+  ...withoutForm,
+  recaptcha: { projectId: 'p', siteKey: 'k', minScore: 0.5, publishForm: true },
+}
+
+const email: PersonEmail = {
+  preheader: 'Pre.',
+  heading: 'Hi',
+  paragraphs: [['Use ', { strong: 'b@gmail.com' }, '.']],
+  button: { label: 'Go', href: 'https://app.example.com/#/x?a=1&b=2' },
+  why: 'Because.',
+}
+const now = Date.parse('2026-06-01T00:00:00Z')
+
+describe('BRAND_ICON', () => {
+  it('is the site icon, byte for byte', () => {
+    expect(
+      Buffer.from(BRAND_ICON.bytes).equals(readFileSync('site/assets/brand/icon-192.png')),
+    ).toBe(true)
+    expect(BRAND_ICON).toMatchObject({
+      contentId: 'brand-icon',
+      fileName: 'icon.png',
+      contentType: 'image/png',
+    })
+  })
+})
+
+describe('personEmail', () => {
+  const out = personEmail(email, withoutForm, now)
+
+  it('builds the HTML', () => {
+    expect(out.html).toContain('src="cid:brand-icon"')
+    expect(out.html).toContain('example<span')
+    expect(out.html).toContain('.com</span>')
+    expect(out.html).toContain('<b>b@gmail.com</b>')
+    expect(out.html).toContain('href="https://app.example.com/#/x?a=1&amp;b=2"')
+    expect(out.html).toContain('This email was sent by <b')
+    expect(out.html).toContain('a members-only link shortener at')
+    expect(out.html).toContain('Because.')
+    expect(out.html).toContain('will never ask for your password')
+    expect(out.html).toContain('© 2026 example.com')
+    expect(out.html).toContain('href="https://example.com/privacy"')
+    expect(out.html).toContain('href="https://example.com/terms"')
+    expect(out.html).toContain('Pre.')
+  })
+
+  it('builds the plain text', () => {
+    expect(out.text).toBe(
+      [
+        'Hi',
+        '',
+        'Use b@gmail.com.',
+        '',
+        'Go: https://app.example.com/#/x?a=1&b=2',
+        '',
+        '—',
+        "This email was sent by example.com, a members-only link shortener at https://example.com, from an address that doesn't receive replies.",
+        'Because.',
+        "example.com will never ask for your password. If you weren't expecting this email, you can ignore it: nothing happens unless you use the link.",
+        'Contact: mailto:c@example.com · Privacy: https://example.com/privacy · Terms: https://example.com/terms',
+      ].join('\n'),
+    )
+  })
+
+  it('attaches only the icon', () => {
+    expect(out.images).toEqual([BRAND_ICON])
+  })
+
+  it('escapes every interpolated value', () => {
+    const evil = personEmail(
+      {
+        ...email,
+        heading: '<script>x</script>',
+        paragraphs: [[{ strong: '"><img src=x>' }]],
+      },
+      withoutForm,
+      now,
+    )
+    expect(evil.html).not.toContain('<script>')
+    expect(evil.html).not.toContain('<img src=x>')
+    expect(evil.html).toContain('&lt;script&gt;x&lt;/script&gt;')
+    expect(evil.html).toContain('<b>&quot;&gt;&lt;img src=x&gt;</b>')
+  })
+
+  it('links Contact to the form when it is published, else to mailto', () => {
+    const form = personEmail(email, withForm, now)
+    expect(form.html).toContain('href="https://example.com/contact"')
+    expect(form.text).toContain('Contact: https://example.com/contact · Privacy')
+    expect(out.html).toContain('href="mailto:c@example.com"')
+  })
+
+  it('takes the year from the clock in the configured zone', () => {
+    const late = Date.parse('2026-12-31T21:00:00Z')
+    const dubai = personEmail(email, { ...withoutForm, timeZone: 'Asia/Dubai' }, late)
+    expect(dubai.html).toContain('© 2027 example.com')
+    expect(personEmail(email, withoutForm, late).html).toContain('© 2026')
+  })
+})
