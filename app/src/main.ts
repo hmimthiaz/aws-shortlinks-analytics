@@ -16,7 +16,7 @@ import { renderLinks } from './links-view.js'
 import { parseMe, type Me } from './me.js'
 import { parseRoute, type Route } from './route.js'
 import { centredPage, renderShell } from './shell.js'
-import { renderState } from './state-view.js'
+import { renderState, stateHeadline } from './state-view.js'
 import { renderStats } from './stats-view.js'
 import { closeDialogs } from './ui/dialog.js'
 import { applyAppearance, browserStorage, readAppearance } from './ui/theme.js'
@@ -126,8 +126,17 @@ async function boot(root: HTMLElement): Promise<void> {
     showRoute(root)
     return
   }
-  const view = centredPage(page, { me, headline: { ink: me.domain } })
-  if (notice) view.append(h('p', { role: 'alert', class: 'alert alert-warning' }, notice))
+  const view = centredPage(page, { me, ...stateHeadline(me) })
+  if (notice) {
+    view.append(
+      h(
+        'div',
+        { role: 'alert', class: 'alert alert-warning alert-soft w-full text-left block' },
+        h('b', {}, "That invite didn't work."),
+        ` ${notice} Ask the person who invited you to send a new one, or ask to join below.`,
+      ),
+    )
+  }
   renderState(view, me, () => {
     void boot(root)
   })

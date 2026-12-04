@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { memberSettings, parseMe, type Me } from '../app/src/me.js'
-import { renderState } from '../app/src/state-view.js'
+import { renderState, stateHeadline } from '../app/src/state-view.js'
 
 class FakeNode {
   children: FakeNode[] = []
@@ -137,37 +137,131 @@ describe('parseMe', () => {
   })
 })
 
+describe('stateHeadline', () => {
+  const head = (overrides: Record<string, unknown>) =>
+    stateHeadline(parseMe({ ...stranger, ...overrides }) as Me)
+
+  it('names every screen, calm only for bad news', () => {
+    const future = new Date(Date.now() + 86_400_000).toISOString()
+    expect(head({})).toEqual({
+      headline: { ink: 'Almost there.', sunset: 'Tell us about you.' },
+      calm: false,
+    })
+    expect(head({ requestsOpen: false })).toEqual({
+      headline: { ink: 'Members only,', sunset: 'for now.' },
+      calm: false,
+    })
+    expect(head({ adminSetup: true })).toEqual({
+      headline: { ink: 'One last', sunset: 'setup step.' },
+      calm: false,
+    })
+    expect(head({ state: 'pending' })).toEqual({
+      headline: { ink: 'Request sent.', sunset: 'Sit tight.' },
+      calm: false,
+    })
+    expect(head({ state: 'rejected', retryAfter: future })).toEqual({
+      headline: { ink: 'Not this time.' },
+      calm: true,
+    })
+    expect(head({ state: 'blocked' })).toEqual({
+      headline: { ink: 'Your account is blocked.' },
+      calm: true,
+    })
+    expect(head({ state: 'deleted', restoreUntil: future })).toEqual({
+      headline: { ink: 'Changed your mind?', sunset: "It's not too late." },
+      calm: false,
+    })
+    expect(head({ state: 'deleted' })).toEqual({
+      headline: { ink: 'This account is closed.' },
+      calm: true,
+    })
+  })
+})
+
 describe('renderState', () => {
-  it('shows the form when requests are open', () => {
+  it('asks a stranger to tell us about themselves when requests are open', () => {
     const view = screen({})
+    expect(view.textContent).toContain(
+      'example.com is members only. Ask a member for an invite, or send the admin a short note below.',
+    )
+    expect(view.textContent).toContain(
+      "A line or two is plenty: who you are and what you'll link to.",
+    )
+    expect(view.textContent).toContain('Why do you want to join?')
     expect(view.find('textarea')?.attrs.maxlength).toBe('500')
-    expect(view.textContent).toContain('example.com is invite only')
   })
 
-  it('shows no form when requests are closed', () => {
+  it('says members only, for now, when requests are closed', () => {
     const view = screen({ requestsOpen: false })
     expect(view.find('textarea')).toBeUndefined()
-    expect(view.textContent).toContain('Requests are not open yet.')
+    expect(view.textContent).toContain(
+      "example.com isn't taking new requests right now. If you know a member, ask them to invite you.",
+    )
+    const back = view.find('a')
+    expect([back?.textContent, back?.attrs.href]).toEqual([
+      'Back to example.com',
+      'https://example.com/',
+    ])
+  })
+
+  it('keeps the admin setup note only with adminSetup', () => {
+    const text = screen({ adminSetup: true }).textContent
+    expect(text).toContain(
+      'Your Google account ID is 999. Add it to deploy.json as adminGoogleSub and deploy again.',
+    )
+    expect(screen({}).textContent).not.toContain('Your Google account ID')
+  })
+
+  it('shows the three steps on pending', () => {
+    const text = screen({ state: 'pending' }).textContent
+    for (const step of ['Signed in', 'Asked to join', 'Admin review']) expect(text).toContain(step)
+    expect(text).toContain(
+      "A real person reads every request, so it can take a little while. Come back any time: once you're approved, this page takes you straight in.",
+    )
+  })
+
+  it('gives the retry date in words on rejected, never earlier than the server allows', () => {
+    const at = (retryAfter: string): string => screen({ state: 'rejected', retryAfter }).textContent
+    expect(at('2027-01-03T00:00:00Z')).toContain(
+      "Your request wasn't approved. You're welcome to ask again from 3 January 2027.",
+    )
+    expect(at('2027-01-02T10:00:00Z')).toContain('ask again from 3 January 2027.')
+    expect(
+      screen({ state: 'rejected', retryAfter: '2027-01-03T00:00:00Z' }).find('a')?.attrs.href,
+    ).toBe('https://example.com/')
   })
 
   it('links a blocked account to the contact form when it is on', () => {
     const view = screen({ state: 'blocked', contactForm: true })
-    expect(view.textContent).toContain('Contact us through the contact form.')
-    expect(view.textContent).not.toContain('c@example.com')
-    expect(view.textContent).not.toContain('mailto:')
-    expect(view.find('a')?.attrs.href).toBe('https://example.com/contact')
+    expect(view.textContent).toContain(
+      "You can't use example.com right now. If you think this is a mistake, let us know and we'll take a look.",
+    )
+    const link = view.find('a')
+    expect([link?.textContent, link?.attrs.href]).toEqual([
+      'Contact us',
+      'https://example.com/contact',
+    ])
   })
 
-  it('shows the contact email for a blocked account when the form is off', () => {
+  it('mails the contact address for a blocked account when the form is off', () => {
     const view = screen({ state: 'blocked', contactForm: false })
-    expect(view.textContent).toContain('Contact c@example.com')
     expect(view.find('a')?.attrs.href).toBe('mailto:c@example.com')
   })
 
-  it('shows the admin setup sentence only with adminSetup', () => {
-    const sentence =
-      'Your Google account ID is 999: add it to deploy.json as adminGoogleSub and deploy again.'
-    expect(screen({ adminSetup: true }).textContent).toContain(sentence)
-    expect(screen({}).textContent).not.toContain('Your Google account ID')
+  it('offers restore before the date', () => {
+    const view = screen({ state: 'deleted', restoreUntil: '2999-01-02T12:00:00Z' })
+    expect(view.textContent).toContain(
+      'Your account is deleted, but you can bring it back until 2 January 2999. Restore it and your links work again.',
+    )
+    expect(view.find('button')?.textContent).toBe('Restore my account')
+  })
+
+  it('closes an account with a past or missing restore date', () => {
+    for (const restoreUntil of ['2000-01-01T00:00:00Z', undefined]) {
+      const view = screen({ state: 'deleted', restoreUntil })
+      expect(view.textContent).toContain("It was deleted and can't be restored.")
+      expect(view.find('button')).toBeUndefined()
+      expect(view.find('a')?.textContent).toBe('Back to example.com')
+    }
   })
 })

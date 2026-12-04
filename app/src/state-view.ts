@@ -1,12 +1,75 @@
 import { api } from './api.js'
 import { h } from './dom.js'
-import { errorText } from './format.js'
+import { errorText, longDate } from './format.js'
 import type { Me } from './me.js'
+import type { Headline } from './shell.js'
 
-const TITLE = 'text-xl font-semibold'
+const DAY_MS = 86_400_000
 
-function date(iso: string | undefined): string {
-  return iso ? iso.slice(0, 10) : ''
+function canRestore(me: Me): boolean {
+  return me.restoreUntil !== undefined && Date.parse(me.restoreUntil) > Date.now()
+}
+
+// The server allows a new request from this instant, so show the first whole day on or after it.
+function retryDay(iso: string): string {
+  return longDate(new Date(Math.ceil(Date.parse(iso) / DAY_MS) * DAY_MS).toISOString())
+}
+
+export function stateHeadline(me: Me): { headline: Headline; calm: boolean } {
+  switch (me.state) {
+    case 'pending':
+      return { headline: { ink: 'Request sent.', sunset: 'Sit tight.' }, calm: false }
+    case 'rejected':
+      return { headline: { ink: 'Not this time.' }, calm: true }
+    case 'blocked':
+      return { headline: { ink: 'Your account is blocked.' }, calm: true }
+    case 'deleted':
+      return canRestore(me)
+        ? { headline: { ink: 'Changed your mind?', sunset: "It's not too late." }, calm: false }
+        : { headline: { ink: 'This account is closed.' }, calm: true }
+    default:
+      if (me.adminSetup)
+        return { headline: { ink: 'One last', sunset: 'setup step.' }, calm: false }
+      return me.requestsOpen
+        ? { headline: { ink: 'Almost there.', sunset: 'Tell us about you.' }, calm: false }
+        : { headline: { ink: 'Members only,', sunset: 'for now.' }, calm: false }
+  }
+}
+
+function lead(...text: (string | HTMLElement)[]): HTMLElement {
+  return h('p', { class: 'lead' }, ...text)
+}
+
+function backLink(me: Me): HTMLElement {
+  return h(
+    'a',
+    { href: `https://${me.domain}/`, class: 'btn btn-outline w-full' },
+    `Back to ${me.domain}`,
+  )
+}
+
+function steps(): HTMLElement {
+  const step = (mark: string, label: string, now = false): HTMLElement =>
+    h(
+      'span',
+      { class: now ? 'step step-now' : 'step' },
+      h('span', { class: 'step-mark', 'aria-hidden': 'true' }, mark),
+      label,
+    )
+  const line = (): HTMLElement => h('span', { class: 'step-line', 'aria-hidden': 'true' })
+  return h(
+    'div',
+    { class: 'steps-row' },
+    step('✓', 'Signed in'),
+    line(),
+    step('✓', 'Asked to join'),
+    line(),
+    step('3', 'Admin review', true),
+  )
+}
+
+function code(text: string): HTMLElement {
+  return h('code', {}, text)
 }
 
 function requestForm(me: Me, reboot: () => void): HTMLElement {
@@ -25,11 +88,15 @@ function requestForm(me: Me, reboot: () => void): HTMLElement {
   ) as HTMLButtonElement
   const form = h(
     'form',
-    { class: 'fieldset' },
+    { class: 'fieldset request-form' },
     h('label', { for: 'request-reason', class: 'fieldset-legend' }, 'Why do you want to join?'),
+    h(
+      'p',
+      { class: 'text-xs text-base-content/60 -mt-1' },
+      "A line or two is plenty: who you are and what you'll link to.",
+    ),
     area,
-    counter,
-    button,
+    h('div', { class: 'flex items-center justify-between gap-2' }, counter, button),
     alert,
   )
   area.addEventListener('input', () => {
@@ -56,7 +123,7 @@ function restoreButton(reboot: () => void): HTMLElement[] {
   const alert = h('p', { role: 'alert', class: 'text-error text-sm' })
   const button = h(
     'button',
-    { type: 'button', class: 'btn btn-primary' },
+    { type: 'button', class: 'btn btn-primary w-full' },
     'Restore my account',
   ) as HTMLButtonElement
   button.addEventListener('click', () => {
@@ -79,65 +146,79 @@ export function renderState(view: HTMLElement, me: Me, reboot: () => void): void
   const nodes: HTMLElement[] = []
   switch (me.state) {
     case 'stranger':
-      nodes.push(h('h1', { class: TITLE }, `${me.domain} is invite only`))
       if (me.adminSetup) {
         nodes.push(
           h(
-            'p',
-            {},
-            `Your Google account ID is ${me.googleSub}: add it to deploy.json as adminGoogleSub and deploy again.`,
+            'div',
+            { class: 'setup-note' },
+            `Your Google account ID is `,
+            code(me.googleSub),
+            '. Add it to ',
+            code('deploy.json'),
+            ' as ',
+            code('adminGoogleSub'),
+            ' and deploy again.',
           ),
         )
       }
       if (me.requestsOpen) {
+        if (!me.adminSetup)
+          nodes.push(
+            lead(
+              `${me.domain} is members only. Ask a member for an invite, or send the admin a short note below.`,
+            ),
+          )
+        nodes.push(requestForm(me, reboot))
+      } else if (!me.adminSetup) {
         nodes.push(
-          h('p', {}, 'Ask a member to invite you, or ask to join here.'),
-          requestForm(me, reboot),
+          lead(
+            `${me.domain} isn't taking new requests right now. If you know a member, ask them to invite you.`,
+          ),
+          backLink(me),
         )
-      } else {
-        nodes.push(h('p', {}, 'Requests are not open yet.'))
       }
       break
     case 'pending':
       nodes.push(
-        h('h1', { class: TITLE }, 'Request sent'),
-        h('p', {}, 'Your request is waiting for approval.'),
+        steps(),
+        lead(
+          "A real person reads every request, so it can take a little while. Come back any time: once you're approved, this page takes you straight in.",
+        ),
       )
       break
     case 'rejected':
       nodes.push(
-        h('h1', { class: TITLE }, 'Not approved'),
-        h('p', {}, `You can ask again after ${date(me.retryAfter)}.`),
+        lead(
+          `Your request wasn't approved. You're welcome to ask again from ${me.retryAfter ? retryDay(me.retryAfter) : 'later'}.`,
+        ),
+        backLink(me),
       )
       break
     case 'blocked':
       nodes.push(
-        h('h1', { class: TITLE }, 'Your account is blocked'),
-        me.contactForm
-          ? h(
-              'p',
-              {},
-              'Contact us through ',
-              h('a', { href: `https://${me.domain}/contact`, class: 'link' }, 'the contact form'),
-              '.',
-            )
-          : h(
-              'p',
-              {},
-              'Contact ',
-              h('a', { href: `mailto:${me.contactEmail}`, class: 'link' }, me.contactEmail),
-            ),
+        lead(
+          `You can't use ${me.domain} right now. If you think this is a mistake, let us know and we'll take a look.`,
+        ),
+        h(
+          'a',
+          {
+            href: me.contactForm ? `https://${me.domain}/contact` : `mailto:${me.contactEmail}`,
+            class: 'btn btn-primary w-full',
+          },
+          'Contact us',
+        ),
       )
       break
     case 'deleted':
-      nodes.push(h('h1', { class: TITLE }, 'Your account is deleted'))
-      if (me.restoreUntil && Date.parse(me.restoreUntil) > Date.now()) {
+      if (canRestore(me) && me.restoreUntil) {
         nodes.push(
-          h('p', {}, `You can restore it until ${date(me.restoreUntil)}.`),
+          lead(
+            `Your account is deleted, but you can bring it back until ${longDate(me.restoreUntil)}. Restore it and your links work again.`,
+          ),
           ...restoreButton(reboot),
         )
       } else {
-        nodes.push(h('p', {}, 'It can no longer be restored.'))
+        nodes.push(lead("It was deleted and can't be restored."), backLink(me))
       }
       break
     case 'member':
