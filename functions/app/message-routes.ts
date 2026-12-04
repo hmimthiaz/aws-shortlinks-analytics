@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { CONTACT_TOPICS, type ContactTopic, type MessageView } from '../../src/shared/contact.js'
 import { MESSAGES_INDEX_PK } from '../../src/shared/table-keys.js'
 import type { ApiDeps, ApiRequest, Routes } from './api.js'
-import type { ContactStore, MessageItem } from './contact-store.js'
+import type { MessageItem, MessageStore } from './message-store.js'
 import { errorResult, json, noContent, type Result } from './http.js'
 import { decodeIndexCursor, encodeIndexCursor } from './index-cursor.js'
 import { qParam } from './list-query.js'
@@ -31,7 +31,7 @@ function view(message: MessageItem): MessageView {
 }
 
 export function createMessageRoutes(deps: ApiDeps): Routes {
-  async function list(query: ApiRequest['query'], store: ContactStore): Promise<Result> {
+  async function list(query: ApiRequest['query'], store: MessageStore): Promise<Result> {
     let topic: ContactTopic | undefined
     if (query.topic !== undefined) {
       topic = CONTACT_TOPICS.find((candidate) => candidate === query.topic)
@@ -61,7 +61,7 @@ export function createMessageRoutes(deps: ApiDeps): Routes {
     })
   }
 
-  async function item(req: ApiRequest, id: string, store: ContactStore): Promise<Result> {
+  async function item(req: ApiRequest, id: string, store: MessageStore): Promise<Result> {
     if (!z.uuid().safeParse(id).success) return notFound()
     const now = deps.now()
     switch (req.method) {
@@ -87,7 +87,7 @@ export function createMessageRoutes(deps: ApiDeps): Routes {
   return async (req) => {
     const match = ITEM_PATH.exec(req.path)
     if (req.path !== LIST_PATH && !match) return undefined
-    if (match) return item(req, match[1] ?? '', deps.contacts)
-    return req.method === 'GET' ? list(req.query, deps.contacts) : methodNotAllowed()
+    if (match) return item(req, match[1] ?? '', deps.messages)
+    return req.method === 'GET' ? list(req.query, deps.messages) : methodNotAllowed()
   }
 }

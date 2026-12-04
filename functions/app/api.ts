@@ -40,8 +40,8 @@ import { linksToday } from './member-activity.js'
 import type { MemberStore } from './member-store.js'
 import { ACCEPT_PATH, createInviteRoutes, inviteSlots, invitesOpen } from './invite-routes.js'
 import type { InviteStore } from './invite-store.js'
-import type { ContactStore } from './contact-store.js'
 import { createMessageRoutes } from './message-routes.js'
+import type { MessageStore } from './message-store.js'
 import { createRequestRoutes } from './request-routes.js'
 import type { RequestStore } from './request-store.js'
 import { parseRange, summarize, type ReadDays } from './stats-reader.js'
@@ -54,7 +54,7 @@ export interface ApiDeps {
   blocklist: BlocklistStore
   startJob: StartJob
   requests: RequestStore
-  contacts: ContactStore
+  messages: MessageStore
   invites: InviteStore
   members: MemberStore
   // Table and client for the member transactions (block, unblock).
@@ -445,7 +445,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       ? { pendingRequests: await deps.requests.countByState('pending', deps.now()) }
       : {}
     const unread = actor.isAdmin
-      ? { unreadMessages: await deps.contacts.countUnread(deps.now()) }
+      ? { unreadMessages: await deps.messages.countUnread(deps.now()) }
       : {}
     const { limits } = settings
     const adminSetup =

@@ -89,7 +89,7 @@ function setup(over: { invitesEnabled?: boolean; emailsEnabled?: boolean } = {})
     blocklist: {} as never,
     startJob: vi.fn(),
     requests: { get: vi.fn() } as unknown as RequestStore,
-    contacts: {} as never,
+    messages: {} as never,
     invites: invites as unknown as InviteStore,
     members: members as unknown as MemberStore,
     tableName: 'data',

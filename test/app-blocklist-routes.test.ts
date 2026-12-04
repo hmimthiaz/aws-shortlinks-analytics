@@ -70,7 +70,7 @@ function setup() {
     blocklist,
     startJob,
     requests: { get: vi.fn() } as unknown as RequestStore,
-    contacts: {} as never,
+    messages: {} as never,
     invites: {
       counts: vi.fn().mockResolvedValue({ pending: 1, available: 4 }),
     } as unknown as InviteStore,
