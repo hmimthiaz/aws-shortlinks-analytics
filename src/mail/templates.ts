@@ -1,9 +1,6 @@
 import type { MailMessage } from '../shared/mailer.js'
 import type { RuntimeSettings } from '../shared/settings.js'
-
-export function days(n: number): string {
-  return n === 1 ? '1 day' : `${n} days`
-}
+import { days } from '../shared/time.js'
 
 export function inviteMessage(
   i: { to: string; inviterEmail: string; inviterSub?: string; link: string },

@@ -12,7 +12,7 @@ import {
 } from '@aws-sdk/lib-dynamodb'
 import type { DayTotals } from '../../src/shared/day-totals.js'
 import { linkKey } from '../../src/shared/table-keys.js'
-import { isCalendarDate } from './day-window.js'
+import { isCalendarDate } from '../../src/shared/time.js'
 import { foldDay, parseCountRow, type CountRow } from './fold.js'
 
 export interface ResultPage {

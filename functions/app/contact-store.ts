@@ -12,7 +12,7 @@ import {
 } from '@aws-sdk/lib-dynamodb'
 import type { ContactTopic } from '../../src/shared/contact.js'
 import { searchText } from '../../src/shared/search.js'
-import { DAY_MS } from '../../src/shared/time.js'
+import { DAY_MS, localDate } from '../../src/shared/time.js'
 import {
   contactCountKey,
   INDEX_NAME,
@@ -21,7 +21,6 @@ import {
   messageKey,
   submissionKey,
 } from '../../src/shared/table-keys.js'
-import { localDate } from '../stats/day-window.js'
 import { ignoreConditionFailed, type DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
 import { andFilters, queryBatch, searchFilter, type BaseQuery, type Filter } from './list-query.js'

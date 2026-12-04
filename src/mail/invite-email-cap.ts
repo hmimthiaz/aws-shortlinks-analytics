@@ -1,6 +1,6 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb'
-import { localDate } from '../../functions/stats/day-window.js'
+import { localDate } from '../shared/time.js'
 import type { DocSend } from '../../functions/app/dynamo.js'
 import type { RuntimeSettings } from '../shared/settings.js'
 import { inviteEmailsKey } from '../shared/table-keys.js'

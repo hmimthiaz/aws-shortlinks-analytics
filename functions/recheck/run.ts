@@ -10,9 +10,8 @@ import { linkKey } from '../../src/shared/link-item.js'
 import type { Notify } from '../../src/shared/notify.js'
 import type { RuntimeSettings } from '../../src/shared/settings.js'
 import { jobStateKey } from '../../src/shared/table-keys.js'
-import { DAY_MS } from '../../src/shared/time.js'
+import { addDays, DAY_MS, localDate } from '../../src/shared/time.js'
 import type { DocSend } from '../app/dynamo.js'
-import { addDays, localDate } from '../stats/day-window.js'
 
 export interface RecheckDeps {
   tableName: string
