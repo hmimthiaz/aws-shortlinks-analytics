@@ -190,7 +190,7 @@ function htmlValues(values: SiteValues) {
     APP_HOST: escapeHtml(values.appHost),
     SOURCE_URL: escapeHtml(sourceUrl),
     SOURCE_REPO: escapeHtml(sourceRepo),
-    README_URL: escapeHtml(`${sourceUrl}/blob/main/README.md`),
+    DEPLOY_GUIDE_URL: escapeHtml(`${sourceUrl}/blob/main/docs/deploy/README.md`),
     CONTACT_MESSAGE_DAYS: escapeHtml(days(limits.contactMessageDays)),
     YEAR: escapeHtml(String(values.year)),
   }

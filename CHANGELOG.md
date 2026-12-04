@@ -49,6 +49,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Fixed
 
+- The WAF blocked-requests alarm reads the web ACL's metric name, so it can fire.
+- The admin's delete dialog no longer says the member can restore the account.
+- The members filter lists "Joined any way" once.
+- The site's Run your own links open the deploy guide instead of the README.
 - Expired join requests no longer count as pending and can no longer be rejected (#17).
 - Links the stats job has not counted yet show 0 clicks (#17).
 - Deleting a message no longer reports an error (#19).
@@ -60,6 +64,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Security
 
+- A member's invite list no longer carries the Google account ID of the person who joined.
 - Alert SNS topics deny publishing without TLS (#14).
 - The redirect access-log Firehose stream is encrypted at rest (#14).
 - The stats state machine logs every state transition, without execution data (#14).

@@ -361,13 +361,13 @@ describe('render pipeline', () => {
 
   it('defaults the source URL to the upstream repository and takes the content file value', () => {
     expect(DEFAULT_SOURCE_URL).toBe(expectedSourceUrl)
-    const dir = pageDir('{{SOURCE_URL}}|{{README_URL}}|{{APP_URL}}|{{YEAR}}')
+    const dir = pageDir('{{SOURCE_URL}}|{{DEPLOY_GUIDE_URL}}|{{APP_URL}}|{{YEAR}}')
     expect(renderSite(dir, values('example.com')).get('page.html')).toBe(
-      `${expectedSourceUrl}|${expectedSourceUrl}/blob/main/README.md|https://app.example.com/|2026`,
+      `${expectedSourceUrl}|${expectedSourceUrl}/blob/main/docs/deploy/README.md|https://app.example.com/|2026`,
     )
     const site: LoadedSite = { ...NEUTRAL_SITE, content: { sourceUrl: 'https://example.org/src' } }
     expect(renderSite(dir, values('example.com', { site })).get('page.html')).toContain(
-      'https://example.org/src|https://example.org/src/blob/main/README.md',
+      'https://example.org/src|https://example.org/src/blob/main/docs/deploy/README.md',
     )
   })
 

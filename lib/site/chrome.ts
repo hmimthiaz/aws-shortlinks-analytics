@@ -79,7 +79,7 @@ function socialLinks(ctx: PageContext): string {
 
 export function renderFooter(ctx: PageContext): string {
   const { googleAnalyticsId, site } = ctx.values
-  const { APP_URL, SOURCE_URL, README_URL, YEAR, SITE_NAME } = ctx.html
+  const { APP_URL, SOURCE_URL, DEPLOY_GUIDE_URL, YEAR, SITE_NAME } = ctx.html
   const cookies =
     ctx.indexed && googleAnalyticsId
       ? '<li><button type="button" class="link link-hover" data-cookie-settings>Cookie settings</button></li>'
@@ -102,7 +102,7 @@ export function renderFooter(ctx: PageContext): string {
         <div><h3 class="footer-title text-xs">Project</h3><ul class="space-y-2 text-sm">
           <li><a class="link link-hover" href="/about">About</a></li>
           <li><a class="link link-hover" href="${SOURCE_URL}">Source on GitHub</a></li>
-          <li><a class="link link-hover" href="${README_URL}">Run your own</a></li>
+          <li><a class="link link-hover" href="${DEPLOY_GUIDE_URL}">Run your own</a></li>
           <li><a class="link link-hover" href="/contact">Contact</a></li></ul></div>
         <div><h3 class="footer-title text-xs">Legal</h3><ul class="space-y-2 text-sm">
           <li><a class="link link-hover" href="/privacy">Privacy</a></li>

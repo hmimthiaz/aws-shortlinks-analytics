@@ -126,7 +126,7 @@ export function renderAboutBuilt(ctx: PageContext): string {
         <div class="mt-6 flex flex-wrap gap-2">${badges}</div>
         <div class="mt-6 flex flex-wrap gap-3">
           <a href="${ctx.html.SOURCE_URL}" class="btn btn-outline btn-sm">${githubMark('size-4')}View on GitHub</a>
-          <a href="${ctx.html.README_URL}" class="btn btn-ghost btn-sm">Run your own ${lucideIcon('arrow-right', 'size-4')}</a>
+          <a href="${ctx.html.DEPLOY_GUIDE_URL}" class="btn btn-ghost btn-sm">Run your own ${lucideIcon('arrow-right', 'size-4')}</a>
         </div>
       </div>
     </section>`

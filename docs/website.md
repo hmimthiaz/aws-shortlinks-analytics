@@ -47,7 +47,7 @@ These work in every uploaded text file except the stylesheet, HTML-escaped.
 | `{{APP_URL}}` | The app's address | `https://app.example.com/` |
 | `{{SOURCE_URL}}` | `sourceUrl` from site content, or the repository URL | `https://github.com/you/repo` |
 | `{{SOURCE_REPO}}` | The last part of `{{SOURCE_URL}}` | `repo` |
-| `{{README_URL}}` | `README.md` on the `main` branch under `{{SOURCE_URL}}` | `https://github.com/you/repo/blob/main/README.md` |
+| `{{DEPLOY_GUIDE_URL}}` | `docs/deploy/README.md` on the `main` branch under `{{SOURCE_URL}}` | `https://github.com/you/repo/blob/main/docs/deploy/README.md` |
 | `{{YEAR}}` | The year of the deploy | `2026` |
 | `{{INVITE_EXPIRY_DAYS}}` | `limits.inviteExpiryDays` | `3 days` |
 | `{{INVITE_MEMORY_DAYS}}` | `limits.inviteMemoryDays` | `90 days` |
