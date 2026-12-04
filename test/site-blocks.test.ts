@@ -11,8 +11,8 @@ const image: SiteImage = {
   contentType: 'image/png',
 }
 const ctx: BlockContext = {
-  domain: 'dxb.io',
-  appHost: 'app.dxb.io',
+  domain: 'example.com',
+  appHost: 'app.example.com',
   images: new Map([['a.png', image]]),
 }
 const render = (...blocks: Block[]) => renderBlocks(blocks, ctx)

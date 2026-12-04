@@ -7,7 +7,7 @@
   logs: false;
 }
 @plugin "daisyui/theme" {
-  name: 'dxb';
+  name: 'site';
   default: true;
   prefersdark: false;
   color-scheme: light;

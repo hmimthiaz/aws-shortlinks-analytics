@@ -43,7 +43,7 @@ const HARM = {
   id: 'm2',
   topic: 'harm',
   message: 'Bad link',
-  shortLink: 'https://dxb.io/k7f2qax',
+  shortLink: 'https://example.com/k7f2qax',
   score: 0.9,
   read: true,
 }

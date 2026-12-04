@@ -57,7 +57,7 @@ describe('site.css', () => {
     },
   )
 
-  it('compiles the light dxb theme with the custom layer', () => {
+  it('compiles the light site theme with the custom layer', () => {
     expect(css).toMatch(/^\/\*! tailwindcss/)
     expect(css).toContain('.hero-glow')
     expect(css).toContain('.consent-actions')

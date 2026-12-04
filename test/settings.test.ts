@@ -25,7 +25,7 @@ describe('settingsFromConfig', () => {
       {
         ...config,
         recaptcha: {
-          projectId: 'dxb-io-prod',
+          projectId: 'example-project',
           siteKey: 'abcdefghijklmnopqrstu',
           minScore: 0.6,
           publishForm: false,
@@ -35,7 +35,7 @@ describe('settingsFromConfig', () => {
       { app: 'app.example.com' },
     )
     expect(withRecaptcha.contactForm).toEqual({
-      projectId: 'dxb-io-prod',
+      projectId: 'example-project',
       siteKey: 'abcdefghijklmnopqrstu',
       minScore: 0.6,
       publishForm: false,
@@ -76,7 +76,7 @@ describe('parseSettings', () => {
     const withForm = {
       ...s,
       contactForm: {
-        projectId: 'dxb-io-prod',
+        projectId: 'example-project',
         siteKey: 'abcdefghijklmnopqrstu',
         minScore: 0.5,
         publishForm: true,
@@ -89,7 +89,7 @@ describe('parseSettings', () => {
     const bad = {
       ...s,
       contactForm: {
-        projectId: 'dxb-io-prod',
+        projectId: 'example-project',
         siteKey: 'abcdefghijklmnopqrstu',
         minScore: 1,
         publishForm: true,

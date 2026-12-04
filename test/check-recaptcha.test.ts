@@ -10,7 +10,7 @@ function json(body: unknown, status = 200): Response {
 
 function good(overrides: Record<string, unknown> = {}, score: number | null = 0.7) {
   return {
-    tokenProperties: { valid: true, action: 'contact', hostname: 'dxb.io', ...overrides },
+    tokenProperties: { valid: true, action: 'contact', hostname: 'example.com', ...overrides },
     riskAnalysis: score === null ? {} : { score },
   }
 }
@@ -24,7 +24,7 @@ function make(
     projectId: 'my proj',
     siteKey: 'site-key',
     minScore: 0.5,
-    hostname: 'dxb.io',
+    hostname: 'example.com',
     apiKey,
     fetchFn,
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
