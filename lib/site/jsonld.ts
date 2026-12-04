@@ -1,5 +1,6 @@
 import { canonicalPath } from '../../src/shared/site-pages.js'
 import { faqItems, plainText } from './faq.js'
+import { escapeScriptJson } from './html.js'
 import type { PageContext } from './sections.js'
 
 type Node = Record<string, unknown>
@@ -86,13 +87,6 @@ function pageNode(ctx: PageContext, url: string): Node | undefined {
   const node: Node = { '@type': type, url }
   const mainEntity = ctx.file === 'about.html' ? person(ctx) : undefined
   return mainEntity ? { ...node, mainEntity } : node
-}
-
-function escapeScriptJson(json: string): string {
-  return json.replace(
-    /[<>&\u2028\u2029]/g,
-    (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'),
-  )
 }
 
 export function jsonLd(ctx: PageContext): string {

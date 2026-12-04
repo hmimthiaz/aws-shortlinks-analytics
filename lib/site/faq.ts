@@ -1,4 +1,5 @@
 import { recheckCadence } from './features.js'
+import { unescapeHtml } from './html.js'
 import { formatInline } from './inline.js'
 import { JOINING_CLOSED } from './copy.js'
 import type { PageContext } from './sections.js'
@@ -23,13 +24,7 @@ function stripTags(html: string): string {
 }
 
 export function plainText(html: string): string {
-  return stripTags(html)
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&#123;', '{')
-    .replaceAll('&amp;', '&')
+  return unescapeHtml(stripTags(html))
 }
 
 export function faqItems(ctx: PageContext): FaqItem[] {

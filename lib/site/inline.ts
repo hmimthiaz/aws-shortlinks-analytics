@@ -1,5 +1,5 @@
 import { INLINE_LINK, isAllowedHref } from '../../config/site-schema.js'
-import { escapeHtml } from './html.js'
+import { escapeHtml, unescapeHtml } from './html.js'
 
 export interface LinkContext {
   domain: string
@@ -31,7 +31,7 @@ export function formatInline(text: string, ctx: LinkContext): string {
   const escaped = escapeHtml(text.replaceAll('\0', '')).replaceAll('{', '&#123;')
   const hrefs: string[] = []
   const linked = escaped.replace(INLINE_LINK, (_match, label: string, escapedHref: string) => {
-    if (!isAllowedHref(escapedHref.replaceAll('&amp;', '&'))) {
+    if (!isAllowedHref(unescapeHtml(escapedHref))) {
       throw new Error('Link not allowed in site content')
     }
     hrefs.push(escapedHref)
@@ -69,7 +69,7 @@ export function decorateExternalLinks(html: string, ctx: LinkContext): string {
   return html.replace(ANCHOR, (anchor, attrs: string, inner: string) => {
     const href = attribute(attrs, 'href')
     if (href === undefined || attribute(attrs, 'target') !== undefined) return anchor
-    if (!isExternalHref(href.replaceAll('&amp;', '&'), ctx)) return anchor
+    if (!isExternalHref(unescapeHtml(href), ctx)) return anchor
     const classes = (attribute(attrs, 'class') ?? '').split(/\s+/)
     const isTextLink = !classes.includes('btn') && !inner.includes('<svg')
     const body = isTextLink ? withArrow(inner) : inner

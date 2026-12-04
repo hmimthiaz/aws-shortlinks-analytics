@@ -6,3 +6,23 @@ export function escapeHtml(value: string): string {
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
 }
+
+const ENTITIES: Readonly<Record<string, string>> = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&#123;': '{',
+}
+
+export function unescapeHtml(value: string): string {
+  return value.replace(/&(?:amp|lt|gt|quot|#39|#123);/g, (entity) => ENTITIES[entity] ?? entity)
+}
+
+export function escapeScriptJson(json: string): string {
+  return json.replace(
+    /[<>&\u2028\u2029]/g,
+    (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'),
+  )
+}
