@@ -31,7 +31,7 @@ domain. [dxb.io](https://dxb.io) runs on it.
 - An app at `app.<domain>`: sign in with Google, create, edit, disable and delete links, and read each link's daily stats.
 - Members: people join by a member's invite or by a request the admin approves; the admin can block people, and deleted links and accounts can be restored for a while.
 - Every new or edited destination is checked: redirects followed, a blocklist, and Google Web Risk; clicked links are re-checked weekly.
-- Email through Amazon SES: invites, "You're in", a daily digest of pending requests and admin alerts.
+- Email through Amazon SES: invites and "You're in" in HTML with a plain-text twin, a daily digest of pending requests and admin alerts.
 - A contact form protected by reCAPTCHA Enterprise; messages land in the app's admin Messages page and, with email on, in your inbox.
 
 ## Planned
@@ -414,6 +414,10 @@ Mail is sent through Amazon SES from `no-reply@<mailSubdomain>.<domain>` (`mailS
 - the SES domain identity `<mailSubdomain>.<domain>` with Easy DKIM (three `*._domainkey.<mailSubdomain>.<domain>` CNAMEs in the hosted zone; the apex MX and SPF records are untouched; default MAIL FROM);
 - the configuration set `shortlinks-<slug>-mail`, which suppresses addresses that bounce or complain and publishes bounces, complaints and rejects to EventBridge;
 - the alarms `shortlinks-<slug>-mail-bounces` (SES bounce rate of 4 % or more) and `shortlinks-<slug>-mail-complaints` (complaint rate of 0.08 % or more) on the alerts topic.
+
+Emails to people (the invite and "You're in") are HTML with a plain-text twin, in the site's look. The site icon travels inside the email, packed with the HTML it belongs to (`multipart/related`, sent as a raw message, so the app Lambda also has `ses:SendRawEmail` on the mail identity and configuration set), so there are no remote images, no tracking pixels, no rewritten links, and mail apps don't list the icon as an attachment. Every email's sender name is the domain (`"<domain>" <no-reply@<mailSubdomain>.<domain>>`). Admin alerts are plain text and end with "Sent by <domain> to the admin alert address.".
+
+To see the real emails in your own inbox, deploy, then run `pnpm mail:test <address>` (default `success@simulator.amazonses.com`, which delivers nowhere). It sends the invite and "You're in" through SES with your deploy profile, using sample names and a made-up invite link that accepts nothing, and refuses to run when `emailsEnabled` is `false`. Check the result in Gmail, Apple Mail and Outlook on the web.
 
 Emails sent: invites (capped site-wide at `inviteEmailsPerDay`, default 500), "You're in", a daily digest of pending requests to `alertEmail` at `requestDigestHourLocal` (default 9; a count, never the request text), and admin alerts. A hard bounce of a member's invite switches that member's invites off (`invitesOff: bounce`) and tells the admin. Gmail does not report complaints to SES.
 

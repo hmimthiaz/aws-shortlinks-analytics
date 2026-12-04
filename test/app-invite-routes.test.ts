@@ -152,6 +152,21 @@ describe('invite routes', () => {
     expect(invites.send).toHaveBeenCalledWith(expect.objectContaining({ isAdmin: true }))
   })
 
+  it.each([
+    [false, 'a member'],
+    [true, 'the admin'],
+  ])('names the inviter from the sign-in name (admin %s)', async (isAdmin, role) => {
+    const { mailer, call } = setup()
+    const actor = actorOf(isAdmin, isAdmin ? undefined : { extraInvites: 2 })
+    await call('POST', '/api/invites', {
+      ...post('b@x.test'),
+      actor: { ...actor, claims: { ...actor.claims, name: 'Omar Hassan' } },
+    })
+    const message = mailer.send.mock.calls[0]![0]
+    expect(message.subject).toBe('Omar Hassan invited you to example.com')
+    expect(message.text).toContain(`), ${role}, invited b@x.test.`)
+  })
+
   it('sends with the hashed token and mails the link', async () => {
     const { invites, mailer, call } = setup()
     const res = await call('POST', '/api/invites', {
@@ -172,6 +187,7 @@ describe('invite routes', () => {
     const message = mailer.send.mock.calls[0]![0]
     expect(message.to).toBe('Test.User@gmail.com')
     expect(message.subject).toBe('Me@x.test invited you to example.com')
+    expect(message.html).toBeDefined()
     expect(message.text).toContain(`https://app.example.com/#/invite/${TOKEN}`)
     expect(message.tags).toEqual({ kind: 'invite', inviter: '555' })
     expect(res.body).not.toContain('addr')

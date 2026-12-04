@@ -17,7 +17,7 @@ describe('mailNotify', () => {
     expect(send).toHaveBeenCalledWith({
       to: 'ops@example.com',
       subject: '[example.com] Daily limit',
-      text: 't',
+      text: 't\n\n—\nSent by example.com to the admin alert address.',
       tags: { kind: 'alert' },
     })
     expect(log).toHaveBeenCalledExactlyOnceWith('Notify sent')

@@ -177,9 +177,11 @@ describe('runRecheck nightly', () => {
     })
     expect(t.notify).toHaveBeenCalledTimes(1)
     const [subject, text] = t.notify.mock.calls[0] as unknown as [string, string]
-    expect(subject).toBe('Link disabled by the re-check')
-    expect(text).not.toContain('https://')
-    expect(text.startsWith('a: ')).toBe(true)
+    expect(subject).toBe(`${settings.domain}/a was disabled by the re-check`)
+    expect(text).toContain(`The scheduled safety re-check disabled ${settings.domain}/a.`)
+    expect(text).toContain('Reason: ')
+    expect(text).toContain('/#/admin/links')
+    expect(text).not.toContain('a.test')
   })
 
   it('counts a conflicting write as skipped', async () => {

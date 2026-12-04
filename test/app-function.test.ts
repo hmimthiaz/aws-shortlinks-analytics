@@ -181,6 +181,7 @@ describe('AppFunction', () => {
         'lambda:InvokeFunction',
         'secretsmanager:GetSecretValue',
         'ses:SendEmail',
+        'ses:SendRawEmail',
       ]),
     )
     for (const { action, resource } of pairs) {
@@ -196,7 +197,7 @@ describe('AppFunction', () => {
       } else if (action.startsWith('secretsmanager:')) {
         expect(json).toContain('secret:shortlinks-example-com/web-risk-??????')
       } else if (action.startsWith('ses:')) {
-        expect(action).toBe('ses:SendEmail')
+        expect(['ses:SendEmail', 'ses:SendRawEmail']).toContain(action)
         expect(SES_RESOURCES).toContainEqual(resource)
       } else if (action === 'dynamodb:Query') {
         expect(
@@ -226,7 +227,7 @@ describe('AppFunction', () => {
     expect(gsi2[0]!.Action).toBe('dynamodb:Query')
   })
 
-  it('grants ses:SendEmail on the mail identity and configuration set only', () => {
+  it('grants ses:SendEmail and ses:SendRawEmail on the mail identity and configuration set only', () => {
     const roleId = appFunction(template).Properties.Role['Fn::GetAtt'][0]!
     const statements = Object.values(
       template.findResources('AWS::IAM::Policy') as Record<string, Resource>,
@@ -235,7 +236,7 @@ describe('AppFunction', () => {
       .flatMap((p) => p.Properties.PolicyDocument.Statement)
     const ses = statements.filter((s) => JSON.stringify(s.Action).includes('ses:'))
     expect(ses).toHaveLength(1)
-    expect(ses[0]!.Action).toBe('ses:SendEmail')
+    expect(ses[0]!.Action).toEqual(['ses:SendEmail', 'ses:SendRawEmail'])
     expect(ses[0]!.Resource).toEqual(SES_RESOURCES)
   })
 
