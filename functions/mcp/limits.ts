@@ -83,6 +83,7 @@ type SiteCap = 'AUTHORIZE' | 'REGISTER' | 'TOKEN'
 export interface PreSignInCaps {
   site(what: SiteCap): Promise<CapResult>
   grantHour(grantId: string): Promise<CapResult>
+  warm(grantId: string): CapResult | undefined
 }
 
 export interface CapDeps {
@@ -162,6 +163,29 @@ export function createPreSignInCaps(deps: CapDeps): PreSignInCaps {
     }
   }
 
+  const memoKey = (key: ItemKey) => `${key.pk}|${key.sk}`
+
+  const refusal = (message: (resetAt: string) => string, resetAt: number): CapResult => ({
+    ok: false,
+    message: message(new Date(resetAt).toISOString()),
+    resetAt,
+  })
+
+  const siteMessage = (what: SiteCap) => (reset: string) =>
+    `Too many ${SITE_WHAT[what]} requests today. Try again after ${reset}.`
+
+  const grantHourMessage = (reset: string) =>
+    `Too many token requests for this connection this hour. Try again after ${reset}.`
+
+  function grantHourCapKey(grantId: string, at: number): ItemKey {
+    return grantHourKey(grantId, localDate(at, timeZone), localHour(at, timeZone))
+  }
+
+  function remembered(key: ItemKey, message: (resetAt: string) => string): CapResult | undefined {
+    const until = memo.until(memoKey(key))
+    return until === undefined ? undefined : refusal(message, until)
+  }
+
   async function capped(
     key: ItemKey,
     max: number,
@@ -169,19 +193,13 @@ export function createPreSignInCaps(deps: CapDeps): PreSignInCaps {
     message: (resetAt: string) => string,
     onHit?: () => Promise<void>,
   ): Promise<CapResult> {
-    const memoKey = `${key.pk}|${key.sk}`
-    const refused = (resetAt: number): CapResult => ({
-      ok: false,
-      message: message(new Date(resetAt).toISOString()),
-      resetAt,
-    })
-    const memoized = memo.until(memoKey)
-    if (memoized !== undefined) return refused(memoized)
+    const memoized = remembered(key, message)
+    if (memoized) return memoized
     const resetAt = nextReset()
     if (await count(key, max, resetAt)) return OK
-    memo.set(memoKey, resetAt)
+    memo.set(memoKey(key), resetAt)
     await onHit?.()
-    return refused(resetAt)
+    return refusal(message, resetAt)
   }
 
   return {
@@ -193,7 +211,7 @@ export function createPreSignInCaps(deps: CapDeps): PreSignInCaps {
         key,
         siteLimit(what),
         () => nextLocalDayStart(at, timeZone),
-        (reset) => `Too many ${SITE_WHAT[what]} requests today. Try again after ${reset}.`,
+        siteMessage(what),
         () => alert(key, what, date),
       )
     },
@@ -201,11 +219,18 @@ export function createPreSignInCaps(deps: CapDeps): PreSignInCaps {
     grantHour(grantId) {
       const at = now()
       return capped(
-        grantHourKey(grantId, localDate(at, timeZone), localHour(at, timeZone)),
+        grantHourCapKey(grantId, at),
         limits.mcpTokenRequestsPerGrantPerHour,
         () => nextLocalHourStart(at, timeZone),
-        (reset) =>
-          `Too many token requests for this connection this hour. Try again after ${reset}.`,
+        grantHourMessage,
+      )
+    },
+
+    warm(grantId) {
+      const at = now()
+      return (
+        remembered(siteCountKey(localDate(at, timeZone), 'TOKEN'), siteMessage('TOKEN')) ??
+        remembered(grantHourCapKey(grantId, at), grantHourMessage)
       )
     },
   }

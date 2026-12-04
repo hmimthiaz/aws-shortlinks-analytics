@@ -3,17 +3,18 @@ import {
   ConditionalCheckFailedException,
   TransactionCanceledException,
 } from '@aws-sdk/client-dynamodb'
-import type { DeleteCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb'
+import type { DeleteCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import { describe, expect, it, vi } from 'vitest'
+import { loadConfig } from '../config/load.js'
 import { memberUnchangedCheck } from '../functions/app/grant-store.js'
 import type { DocCommand, DocOutput } from '../functions/app/dynamo.js'
 import type { MemberItem } from '../functions/app/member-store.js'
 import type { McpSite } from '../functions/mcp/context.js'
-import type { CapResult } from '../functions/mcp/limits.js'
+import { createPreSignInCaps, Memo, type CapResult } from '../functions/mcp/limits.js'
 import { token, type TokenDeps } from '../functions/mcp/token.js'
-import { parseRefreshToken, verifyAccessToken } from '../functions/mcp/tokens.js'
-import { hashSecret, type AuthCode } from '../src/shared/mcp-oauth.js'
+import { deriveNextSecret, parseRefreshToken, verifyAccessToken } from '../functions/mcp/tokens.js'
+import { hashSecret, type AuthCode, type GrantItem } from '../src/shared/mcp-oauth.js'
 import { authCodeKey, blockByEmailKey, blockBySubKey, grantKey } from '../src/shared/table-keys.js'
 
 const NOW = Date.UTC(2026, 11, 5, 10, 0, 0)
@@ -92,7 +93,7 @@ function deps(options: Options = {}) {
     site,
     tableName: TABLE,
     send,
-    caps: { site: capSite, grantHour },
+    caps: { site: capSite, grantHour, warm: () => undefined },
     grants: { get: vi.fn(), revoke: vi.fn() },
     members: { get: membersGet },
     loadTokenKey: () => Promise.resolve(KEY),
@@ -317,5 +318,297 @@ describe('token: authorization_code', () => {
     expect(result.statusCode).toBe(429)
     expect(d.deletes()).toHaveLength(1)
     expect(d.transactions()).toHaveLength(0)
+  })
+})
+
+describe('token: refresh_token', () => {
+  const RNOW = 1_900_000_000_400
+  const RKEY = 'k'.repeat(64)
+  const G = GRANT_ID
+  const C = CLIENT_ID
+  const S1 = 's'.repeat(43)
+  const S2 = deriveNextSecret(RKEY, G, 2, S1)
+  const S3 = deriveNextSecret(RKEY, G, 3, S2)
+  const h = hashSecret
+
+  const G0: GrantItem = {
+    grantId: G,
+    googleSub: '42',
+    clientId: C,
+    clientName: 'App',
+    clientDomain: 'app.example.org',
+    createdAt: '2026-12-01T00:00:00.000Z',
+    refreshHash: h(S1),
+    refreshGen: 1,
+    pastRefreshHashes: [],
+    rotatedAt: RNOW - 3_600_000,
+    expiresAt: RNOW + 1e9,
+    slot: 0,
+  }
+
+  const afterFirst = (): GrantItem => ({
+    ...G0,
+    refreshHash: h(S2),
+    refreshGen: 2,
+    pastRefreshHashes: [h(S1)],
+    rotatedAt: RNOW,
+  })
+
+  interface RefreshOptions {
+    grant?: GrantItem | undefined
+    reads?: (GrantItem | undefined)[]
+    member?: MemberItem | undefined
+    caps?: TokenDeps['caps']
+    send?: TokenDeps['send']
+  }
+
+  function refreshDeps(options: RefreshOptions = {}) {
+    let clock = RNOW
+    let stored = 'grant' in options ? options.grant : G0
+    const reads = [...(options.reads ?? [])]
+    const updates: UpdateCommand[] = []
+    let applied = 0
+    const send = vi.fn((command: DocCommand): Promise<DocOutput> => {
+      const name = command.constructor.name
+      if (name !== 'UpdateCommand') return Promise.reject(new Error(`unexpected ${name}`))
+      const input = (command as UpdateCommand).input
+      updates.push(command as UpdateCommand)
+      const v = input.ExpressionAttributeValues!
+      if (!stored || stored.refreshGen !== v[':g'] || stored.refreshHash !== v[':h']) {
+        return Promise.reject(conflict())
+      }
+      stored = {
+        ...stored,
+        refreshHash: v[':nh'] as string,
+        pastRefreshHashes: v[':past'] as string[],
+        refreshGen: v[':g1'] as number,
+        rotatedAt: v[':now'] as number,
+        expiresAt: v[':exp'] as number,
+        lastUsedAt: v[':iso'] as string,
+      }
+      applied += 1
+      return Promise.resolve({})
+    })
+    const get = vi.fn(() =>
+      Promise.resolve(reads.length > 0 ? reads.shift() : stored && { ...stored }),
+    )
+    const revoke = vi.fn(() => Promise.resolve(true))
+    const member = 'member' in options ? options.member : activeMember()
+    const capSite = vi.fn((): Promise<CapResult> => Promise.resolve({ ok: true }))
+    const grantHour = vi.fn((): Promise<CapResult> => Promise.resolve({ ok: true }))
+    const value: TokenDeps = {
+      site,
+      tableName: TABLE,
+      send: options.send ?? send,
+      caps: options.caps ?? { site: capSite, grantHour, warm: () => undefined },
+      grants: { get, revoke },
+      members: { get: vi.fn(() => Promise.resolve(member)) },
+      loadTokenKey: () => Promise.resolve(RKEY),
+      now: () => clock,
+    }
+    return {
+      value,
+      send,
+      get,
+      revoke,
+      capSite,
+      updates,
+      applied: () => applied,
+      setGrant: (grant: GrantItem) => {
+        stored = grant
+      },
+      setNow: (ms: number) => {
+        clock = ms
+      },
+    }
+  }
+
+  const refreshForm = (overrides: Record<string, string | undefined> = {}) => {
+    const fields: Record<string, string | undefined> = {
+      grant_type: 'refresh_token',
+      refresh_token: `${G}.${S1}`,
+      client_id: C,
+      ...overrides,
+    }
+    return event(
+      Object.fromEntries(
+        Object.entries(fields).filter((e): e is [string, string] => e[1] !== undefined),
+      ),
+    )
+  }
+
+  it('rotates the refresh token and records the previous hash', async () => {
+    const d = refreshDeps()
+    const result = await token(refreshForm(), d.value)
+    expect(result.statusCode).toBe(200)
+    const out = body(result)
+    expect(out.refresh_token).toBe(`${G}.${S2}`)
+    expect(out.expires_in).toBe(3600)
+    expect(verifyAccessToken(out.access_token as string, RKEY, RESOURCE, RNOW)?.g).toBe(G)
+    expect(d.updates).toHaveLength(1)
+    const input = d.updates[0]!.input
+    expect(input.Key).toEqual(grantKey(G))
+    expect(input.ConditionExpression).toBe('#rg = :g AND #rh = :h')
+    const v = input.ExpressionAttributeValues!
+    expect(v[':g1']).toBe(2)
+    expect(v[':nh']).toBe(h(S2))
+    expect(v[':past']).toEqual([h(S1)])
+    expect(v[':now']).toBe(RNOW)
+    expect(v[':iso']).toBe(new Date(RNOW).toISOString())
+    expect(d.revoke).not.toHaveBeenCalled()
+  })
+
+  it('returns the same pair to a retry inside the grace window, with one write', async () => {
+    const d = refreshDeps()
+    const first = body(await token(refreshForm(), d.value))
+    d.setNow(RNOW + 5_000)
+    const second = body(await token(refreshForm(), d.value))
+    expect(second.access_token).toBe(first.access_token)
+    expect(second.refresh_token).toBe(first.refresh_token)
+    expect(second.expires_in).toBe((first.expires_in as number) - 5)
+    expect(d.updates).toHaveLength(1)
+    expect(d.revoke).not.toHaveBeenCalled()
+  })
+
+  it('revokes on reuse of the previous token after the grace window', async () => {
+    const d = refreshDeps({ grant: afterFirst() })
+    d.setNow(RNOW + 10_001)
+    await expectInvalidGrant(token(refreshForm(), d.value))
+    expect(d.revoke).toHaveBeenCalledTimes(1)
+    expect(d.revoke).toHaveBeenCalledWith(G, '42')
+    expect(d.updates).toHaveLength(0)
+  })
+
+  it.each([
+    [
+      'two generations back',
+      { refreshGen: 3, refreshHash: h(S3), pastRefreshHashes: [h(S2), h(S1)] },
+    ],
+    [
+      'three generations back',
+      {
+        refreshGen: 4,
+        refreshHash: h('x'.repeat(43)),
+        pastRefreshHashes: [h(S3), h(S2), h(S1)],
+      },
+    ],
+  ])('revokes a token %s even inside the grace window', async (_name, fields) => {
+    const d = refreshDeps({ grant: { ...G0, ...fields, rotatedAt: RNOW - 1_000 } })
+    await expectInvalidGrant(token(refreshForm(), d.value))
+    expect(d.revoke).toHaveBeenCalledTimes(1)
+    expect(d.updates).toHaveLength(0)
+  })
+
+  it('revokes on an unknown secret for the right client only', async () => {
+    const random = `${G}.${'r'.repeat(43)}`
+    const d = refreshDeps()
+    await expectInvalidGrant(token(refreshForm({ refresh_token: random }), d.value))
+    expect(d.revoke).toHaveBeenCalledWith(G, '42')
+
+    const other = refreshDeps()
+    await expectInvalidGrant(
+      token(
+        refreshForm({ refresh_token: random, client_id: `dcr_${'b'.repeat(22)}` }),
+        other.value,
+      ),
+    )
+    expect(other.revoke).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['missing', undefined],
+    ['expired', { ...G0, expiresAt: RNOW }],
+    ['not activated', { ...G0, refreshHash: undefined }],
+  ])('refuses a %s grant without revoking', async (_name, grant) => {
+    const d = refreshDeps({ grant })
+    await expectInvalidGrant(token(refreshForm(), d.value))
+    expect(d.revoke).not.toHaveBeenCalled()
+    expect(d.updates).toHaveLength(0)
+  })
+
+  it('serves both of two concurrent refreshes from one rotation', async () => {
+    const d = refreshDeps({ reads: [G0, G0] })
+    const [a, b] = await Promise.all([token(refreshForm(), d.value), token(refreshForm(), d.value)])
+    expect(a.statusCode).toBe(200)
+    expect(b.statusCode).toBe(200)
+    expect(body(a)).toEqual(body(b))
+    expect(d.updates).toHaveLength(2)
+    expect(d.applied()).toBe(1)
+    expect(d.get).toHaveBeenCalledTimes(3)
+    expect(d.revoke).not.toHaveBeenCalled()
+  })
+
+  it('keeps only the newest five past hashes', async () => {
+    const past = ['a', 'b', 'c', 'd', 'e'].map((c) => h(c.repeat(43)))
+    const d = refreshDeps({ grant: { ...G0, pastRefreshHashes: past } })
+    await token(refreshForm(), d.value)
+    expect(d.updates[0]!.input.ExpressionAttributeValues![':past']).toEqual([
+      h(S1),
+      ...past.slice(0, 4),
+    ])
+  })
+
+  it.each([
+    ['blocked', activeMember({ status: 'blocked' })],
+    ['missing', undefined],
+    ['fenced at createdAt', activeMember({ mcpFenceAt: G0.createdAt })],
+    ['fenced after createdAt', activeMember({ mcpFenceAt: '2026-12-02T00:00:00.000Z' })],
+  ])('revokes when the member is %s', async (_name, member) => {
+    const d = refreshDeps({ member })
+    await expectInvalidGrant(token(refreshForm(), d.value))
+    expect(d.revoke).toHaveBeenCalledWith(G, '42')
+    expect(d.updates).toHaveLength(0)
+  })
+
+  it.each([
+    ['a garbage refresh_token', refreshForm({ refresh_token: 'garbage' }), 'invalid_grant'],
+    ['a missing client_id', refreshForm({ client_id: undefined }), 'invalid_request'],
+  ])('refuses %s before any cap or table call', async (_name, request, error) => {
+    const d = refreshDeps()
+    const result = await token(request, d.value)
+    expect(result.statusCode).toBe(400)
+    expect(body(result).error).toBe(error)
+    expect(d.capSite).not.toHaveBeenCalled()
+    expect(d.send).not.toHaveBeenCalled()
+    expect(d.get).not.toHaveBeenCalled()
+  })
+
+  it('answers a warm grant-hour refusal without any counter write', async () => {
+    const config = loadConfig('test/fixtures/deploy.json')
+    const capSite = {
+      ...site,
+      timeZone: 'Asia/Dubai',
+      limits: config.limits,
+    }
+    const H = 'H'.repeat(22)
+    const counter = vi.fn((command: DocCommand): Promise<DocOutput> => {
+      const key = (command as UpdateCommand).input.Key as { pk: string }
+      if (key.pk === `GRANT#${G}`) return Promise.reject(conflict())
+      return Promise.resolve({})
+    })
+    const caps = createPreSignInCaps({
+      tableName: TABLE,
+      send: counter,
+      site: capSite,
+      now: () => RNOW,
+      notify: vi.fn(async () => {}),
+      memo: new Memo(() => RNOW),
+    })
+    const d = refreshDeps({ caps, send: counter })
+
+    const first = await token(refreshForm(), d.value)
+    expect(first.statusCode).toBe(429)
+    const message = body(first).error_description
+    const calls = counter.mock.calls.length
+
+    for (let i = 0; i < 5; i++) {
+      const again = await token(refreshForm(), d.value)
+      expect(again.statusCode).toBe(429)
+      expect(body(again).error_description).toBe(message)
+    }
+    expect(counter).toHaveBeenCalledTimes(calls)
+
+    await token(refreshForm({ refresh_token: `${H}.${S1}` }), d.value)
+    expect(counter.mock.calls.length).toBeGreaterThan(calls)
   })
 })

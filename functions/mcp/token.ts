@@ -3,15 +3,18 @@ import {
   ConditionalCheckFailedException,
   TransactionCanceledException,
 } from '@aws-sdk/client-dynamodb'
-import { DeleteCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb'
+import { DeleteCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import {
   ACCESS_TTL_SECONDS,
   MCP_SCOPE,
+  PAST_REFRESH_HASHES,
+  REFRESH_GRACE_MS,
   REFRESH_TTL_MS,
   hashSecret,
   mcpResource,
   type AuthCode,
+  type GrantItem,
 } from '../../src/shared/mcp-oauth.js'
 import {
   authCodeKey,
@@ -21,12 +24,18 @@ import {
 } from '../../src/shared/table-keys.js'
 import type { DocSend } from '../app/dynamo.js'
 import { json } from '../app/http.js'
-import { memberUnchangedCheck, type GrantStore } from '../app/grant-store.js'
+import { grantFenced, memberUnchangedCheck, type GrantStore } from '../app/grant-store.js'
 import type { MemberItem, MemberStore } from '../app/member-store.js'
 import type { McpSite } from './context.js'
 import { oauthError, readForm, type McpResult } from './http.js'
 import { BusyError, busyOnThrottle, type CapResult, type PreSignInCaps } from './limits.js'
-import { formatRefreshToken, newRefreshSecret, signAccessToken } from './tokens.js'
+import {
+  deriveNextSecret,
+  formatRefreshToken,
+  newRefreshSecret,
+  parseRefreshToken,
+  signAccessToken,
+} from './tokens.js'
 
 export interface TokenDeps {
   site: McpSite
@@ -215,18 +224,161 @@ async function exchangeCode(form: CodeForm, deps: TokenDeps): Promise<McpResult>
   if (activated === 'refused') return invalidGrant()
 
   const key = await deps.loadTokenKey()
-  const exp = Math.floor(now / 1000) + ACCESS_TTL_SECONDS
+  return issueTokens(deps.site, key, {
+    grantId: code.grantId,
+    googleSub: code.googleSub,
+    secret,
+    issuedAt: now,
+    now,
+  })
+}
+
+interface Issue {
+  grantId: string
+  googleSub: string
+  secret: string
+  issuedAt: number
+  now: number
+}
+
+function issueTokens(site: McpSite, key: string, issue: Issue): McpResult {
+  const exp = Math.floor(issue.issuedAt / 1000) + ACCESS_TTL_SECONDS
   const accessToken = signAccessToken(
-    { g: code.grantId, s: code.googleSub, aud: mcpResource(deps.site.mcpHost), exp },
+    { g: issue.grantId, s: issue.googleSub, aud: mcpResource(site.mcpHost), exp },
     key,
   )
   return json(200, {
     access_token: accessToken,
     token_type: 'Bearer',
-    expires_in: exp - Math.floor(now / 1000),
-    refresh_token: formatRefreshToken(code.grantId, secret),
+    expires_in: exp - Math.floor(issue.now / 1000),
+    refresh_token: formatRefreshToken(issue.grantId, issue.secret),
     scope: MCP_SCOPE,
   })
+}
+
+interface RefreshForm {
+  grantId: string
+  secret: string
+  clientId: string
+}
+
+function rotation(
+  tableName: string,
+  grant: GrantItem,
+  presented: string,
+  nextHash: string,
+  now: number,
+) {
+  const expiresAt = now + REFRESH_TTL_MS
+  const past = [presented, ...(grant.pastRefreshHashes ?? [])].slice(0, PAST_REFRESH_HASHES)
+  return new UpdateCommand({
+    TableName: tableName,
+    Key: grantKey(grant.grantId),
+    UpdateExpression:
+      'SET #rh = :nh, #past = :past, #rg = :g1, #ra = :now, #exp = :exp, #ttl = :ttl, #lu = :iso',
+    ConditionExpression: '#rg = :g AND #rh = :h',
+    ExpressionAttributeNames: {
+      '#rh': 'refreshHash',
+      '#past': 'pastRefreshHashes',
+      '#rg': 'refreshGen',
+      '#ra': 'rotatedAt',
+      '#exp': 'expiresAt',
+      '#ttl': 'ttl',
+      '#lu': 'lastUsedAt',
+    },
+    ExpressionAttributeValues: {
+      ':nh': nextHash,
+      ':past': past,
+      ':g1': grant.refreshGen + 1,
+      ':g': grant.refreshGen,
+      ':h': presented,
+      ':now': now,
+      ':exp': expiresAt,
+      ':ttl': Math.ceil(expiresAt / 1000),
+      ':iso': new Date(now).toISOString(),
+    },
+  })
+}
+
+async function rotated(deps: TokenDeps, command: UpdateCommand): Promise<boolean> {
+  try {
+    await busyOnThrottle(deps.send(command))
+    return true
+  } catch (error) {
+    if (error instanceof ConditionalCheckFailedException) return false
+    throw error
+  }
+}
+
+function usable(grant: GrantItem | undefined, clientId: string, now: number): grant is GrantItem {
+  return (
+    grant !== undefined &&
+    grant.expiresAt > now &&
+    grant.refreshHash !== undefined &&
+    grant.clientId === clientId
+  )
+}
+
+async function revoked(deps: TokenDeps, grant: GrantItem): Promise<McpResult> {
+  await busyOnThrottle(deps.grants.revoke(grant.grantId, grant.googleSub))
+  return invalidGrant()
+}
+
+async function settle(
+  deps: TokenDeps,
+  req: RefreshForm,
+  grant: GrantItem,
+  key: string,
+  now: number,
+  mayRotate: boolean,
+): Promise<McpResult> {
+  const h = hashSecret(req.secret)
+  const past = grant.pastRefreshHashes ?? []
+  const gen = grant.refreshGen
+  const issue = (secret: string, issuedAt: number) =>
+    issueTokens(deps.site, key, {
+      grantId: grant.grantId,
+      googleSub: grant.googleSub,
+      secret,
+      issuedAt,
+      now,
+    })
+
+  if (h === grant.refreshHash) {
+    if (!mayRotate) return busy()
+    const next = deriveNextSecret(key, grant.grantId, gen + 1, req.secret)
+    if (await rotated(deps, rotation(deps.tableName, grant, h, hashSecret(next), now))) {
+      return issue(next, now)
+    }
+    const fresh = await busyOnThrottle(deps.grants.get(grant.grantId))
+    if (!usable(fresh, req.clientId, now)) return invalidGrant()
+    return settle(deps, req, fresh, key, now, false)
+  }
+  if (h === past[0] && grant.rotatedAt !== undefined && now - grant.rotatedAt <= REFRESH_GRACE_MS) {
+    return issue(deriveNextSecret(key, grant.grantId, gen, req.secret), grant.rotatedAt)
+  }
+  return revoked(deps, grant)
+}
+
+async function refresh(req: RefreshForm, deps: TokenDeps): Promise<McpResult> {
+  const warm = deps.caps.warm(req.grantId)
+  if (warm && !warm.ok) return capRefused(warm)
+  const siteCap = await deps.caps.site('TOKEN')
+  if (!siteCap.ok) return capRefused(siteCap)
+  const grantCap = await deps.caps.grantHour(req.grantId)
+  if (!grantCap.ok) return capRefused(grantCap)
+
+  const grant = await busyOnThrottle(deps.grants.get(req.grantId))
+  const now = deps.now()
+  if (!usable(grant, req.clientId, now)) return invalidGrant()
+
+  const member = await deps.members.get(grant.googleSub)
+  if (!member || member.status !== 'active' || grantFenced(grant.createdAt, member)) {
+    return revoked(deps, grant)
+  }
+
+  const key = await deps.loadTokenKey()
+  return settle(deps, req, grant, key, now, true)
 }
 
 export async function token(event: APIGatewayProxyEventV2, deps: TokenDeps): Promise<McpResult> {
@@ -239,6 +391,18 @@ export async function token(event: APIGatewayProxyEventV2, deps: TokenDeps): Pro
       if (!fields) return invalidRequest('The token request is incomplete or malformed.')
       try {
         return await exchangeCode(fields, deps)
+      } catch (error) {
+        if (error instanceof BusyError) return busy()
+        throw error
+      }
+    }
+    case 'refresh_token': {
+      const parsed = parseRefreshToken(form.get('refresh_token') ?? '')
+      if (!parsed) return invalidGrant()
+      const clientId = form.get('client_id')
+      if (!present(clientId)) return invalidRequest('client_id is required.')
+      try {
+        return await refresh({ ...parsed, clientId }, deps)
       } catch (error) {
         if (error instanceof BusyError) return busy()
         throw error

@@ -174,6 +174,36 @@ describe('createPreSignInCaps grantHour', () => {
   })
 })
 
+describe('createPreSignInCaps warm', () => {
+  it('reads memoized refusals without calling send', async () => {
+    const t = setup(['conflict', 'ok', 'conflict'])
+    expect(t.caps.warm('G')).toBeUndefined()
+
+    const grantRefusal = await t.caps.grantHour('G')
+    expect(grantRefusal.ok).toBe(false)
+    const calls = vi.mocked(t.send).mock.calls.length
+    expect(t.caps.warm('G')).toEqual(grantRefusal)
+    expect(t.caps.warm('H')).toBeUndefined()
+
+    t.setNow(nextLocalHourStart(NOW, TZ))
+    expect(t.caps.warm('G')).toBeUndefined()
+    expect(t.send).toHaveBeenCalledTimes(calls)
+  })
+
+  it('returns the TOKEN site refusal first', async () => {
+    const t = setup(['conflict', 'ok', 'conflict'])
+    const siteRefusal = await t.caps.site('TOKEN')
+    expect(siteRefusal.ok).toBe(false)
+    await t.caps.grantHour('G')
+    const calls = vi.mocked(t.send).mock.calls.length
+    expect(t.caps.warm('G')).toEqual(siteRefusal)
+    expect(t.caps.warm('H')).toEqual(siteRefusal)
+    t.setNow(nextLocalDayStart(NOW, TZ))
+    expect(t.caps.warm('G')).toBeUndefined()
+    expect(t.send).toHaveBeenCalledTimes(calls)
+  })
+})
+
 describe('busyOnThrottle', () => {
   it('turns throttling errors into BusyError', async () => {
     for (const name of [
