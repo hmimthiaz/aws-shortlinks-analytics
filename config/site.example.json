@@ -1,0 +1,50 @@
+{
+  "sourceUrl": "https://github.com/hmimthiaz/aws-shortlinks-analytics",
+  "footerNote": "Made with {heart} by the Example team",
+  "operator": {
+    "url": "https://example.com",
+    "bio": "Sample operator bio for the example deployment.",
+    "socials": [
+      { "network": "github", "url": "https://github.com/example" },
+      { "network": "website", "url": "https://example.com" }
+    ]
+  },
+  "home": {
+    "badge": "Sample badge",
+    "headline": "Sample headline",
+    "headlineAccent": "accent",
+    "intro": "Sample introduction text for the example home page.",
+    "closingHeadline": "Sample closing headline",
+    "extraFaq": [{ "q": "Sample question?", "a": "Sample answer." }]
+  },
+  "about": {
+    "title": "About the example",
+    "blocks": [
+      { "type": "paragraph", "text": "Sample paragraph text." },
+      { "type": "heading", "text": "Sample heading" },
+      { "type": "quote", "text": "Sample quote text.", "cite": "Sample author" },
+      { "type": "list", "items": ["Sample item one", "Sample item two"] },
+      {
+        "type": "timeline",
+        "items": [
+          {
+            "date": "2020",
+            "title": "Sample milestone",
+            "text": "Sample detail.",
+            "highlight": true
+          }
+        ]
+      },
+      { "type": "callout", "title": "Sample callout", "text": "Sample callout text." },
+      { "type": "button", "label": "Sample button", "href": "https://example.com/start" }
+    ]
+  },
+  "legal": {
+    "terms": {
+      "independenceExtra": "Sample statement about independence from third parties."
+    },
+    "privacy": {
+      "extraBlocks": []
+    }
+  }
+}
