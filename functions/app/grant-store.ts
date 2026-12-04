@@ -7,6 +7,7 @@ import {
   grantKey,
   grantSlotKey,
   INDEX_NAME,
+  memberKey,
   memberPartition,
   type ItemKey,
 } from '../../src/shared/table-keys.js'
@@ -39,6 +40,36 @@ type FenceFields = Pick<MemberItem, 'joinedAt' | 'mcpFenceAt'>
 export function grantFenced(createdAt: string, member: FenceFields): boolean {
   if (member.mcpFenceAt !== undefined && createdAt <= member.mcpFenceAt) return true
   return createdAt < member.joinedAt
+}
+
+export function memberUnchangedCheck(
+  tableName: string,
+  member: Pick<MemberItem, 'googleSub' | 'joinedAt' | 'emailNorm' | 'mcpFenceAt'>,
+) {
+  const values: Record<string, unknown> = {
+    ':active': 'active',
+    ':joined': member.joinedAt,
+    ':email': member.emailNorm,
+  }
+  let fence = 'attribute_not_exists(#f)'
+  if (member.mcpFenceAt !== undefined) {
+    fence = '#f = :fence'
+    values[':fence'] = member.mcpFenceAt
+  }
+  return {
+    ConditionCheck: {
+      TableName: tableName,
+      Key: memberKey(member.googleSub),
+      ConditionExpression: `#s = :active AND #j = :joined AND #e = :email AND ${fence}`,
+      ExpressionAttributeNames: {
+        '#s': 'status',
+        '#j': 'joinedAt',
+        '#e': 'emailNorm',
+        '#f': 'mcpFenceAt',
+      },
+      ExpressionAttributeValues: values,
+    },
+  }
 }
 
 export function dynamoGrantStore(tableName: string, send: DocSend): GrantStore {

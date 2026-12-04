@@ -5,6 +5,7 @@ import {
   ConnectionsNotClosedError,
   dynamoGrantStore,
   grantFenced,
+  memberUnchangedCheck,
 } from '../functions/app/grant-store.js'
 import type { DocCommand, DocOutput, DocSend } from '../functions/app/dynamo.js'
 
@@ -108,6 +109,47 @@ describe('grantFenced', () => {
     )
     expect(grantFenced('2025-12-31T23:59:59.999Z', { joinedAt: JOINED })).toBe(true)
     expect(grantFenced('2026-01-02T00:00:00.000Z', { joinedAt: JOINED })).toBe(false)
+  })
+})
+
+describe('memberUnchangedCheck', () => {
+  const base = { googleSub: '42', joinedAt: JOINED, emailNorm: 'a@example.com' }
+
+  function bareNames(expression: string) {
+    return expression
+      .replace(/attribute_not_exists\(#\w+\)/g, '')
+      .split(/[\s=()]+/)
+      .filter((t) => t !== '' && t !== 'AND' && !t.startsWith('#') && !t.startsWith(':'))
+  }
+
+  it('requires no fence when the member has none', () => {
+    const { ConditionCheck: c } = memberUnchangedCheck('T', base)
+    expect(c.TableName).toBe('T')
+    expect(c.Key).toEqual({ pk: 'MEMBER#42', sk: 'PROFILE' })
+    expect(c.ConditionExpression).toBe(
+      '#s = :active AND #j = :joined AND #e = :email AND attribute_not_exists(#f)',
+    )
+    expect(c.ExpressionAttributeNames).toEqual({
+      '#s': 'status',
+      '#j': 'joinedAt',
+      '#e': 'emailNorm',
+      '#f': 'mcpFenceAt',
+    })
+    expect(c.ExpressionAttributeValues).toEqual({
+      ':active': 'active',
+      ':joined': JOINED,
+      ':email': 'a@example.com',
+    })
+    expect(c.ExpressionAttributeValues).not.toHaveProperty(':fence')
+    expect(bareNames(c.ConditionExpression)).toEqual([])
+  })
+
+  it('pins the fence the member was read with', () => {
+    const fence = '2026-07-01T00:00:00.000Z'
+    const { ConditionCheck: c } = memberUnchangedCheck('T', { ...base, mcpFenceAt: fence })
+    expect(c.ConditionExpression.endsWith('#f = :fence')).toBe(true)
+    expect(c.ExpressionAttributeValues[':fence']).toBe(fence)
+    expect(bareNames(c.ConditionExpression)).toEqual([])
   })
 })
 

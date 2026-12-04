@@ -130,7 +130,7 @@ describe('member store', () => {
     expect(command.input).toEqual({
       TableName: 'data',
       Key: { pk: 'MEMBER#111', sk: 'PROFILE' },
-      UpdateExpression: 'SET #s = :to, gsi1pk = :gpk, blockedAt = :now',
+      UpdateExpression: 'SET #s = :to, gsi1pk = :gpk, blockedAt = :now, mcpFenceAt = :now',
       ConditionExpression: '#s IN (:f0, :f1)',
       ExpressionAttributeNames: { '#s': 'status' },
       ExpressionAttributeValues: {
@@ -152,6 +152,7 @@ describe('member store', () => {
     expect(input.UpdateExpression).toBe(
       'SET #s = :to, gsi1pk = :gpk REMOVE blockedAt, blockedEmailNorm, deletedAt, deletedBy',
     )
+    expect(input.UpdateExpression).not.toContain('mcpFenceAt')
     expect(input.ExpressionAttributeValues).toEqual({
       ':to': 'active',
       ':gpk': 'MEMBERS#active',
@@ -173,7 +174,7 @@ describe('member store', () => {
     await store.setStatus('111', ['active'], 'deleted', now, 'admin')
     const input = send.mock.calls[0]![0].input as Record<string, unknown>
     expect(input.UpdateExpression).toBe(
-      'SET #s = :to, gsi1pk = :gpk, deletedAt = :now, deletedBy = :by',
+      'SET #s = :to, gsi1pk = :gpk, deletedAt = :now, mcpFenceAt = :now, deletedBy = :by',
     )
     expect(input.ExpressionAttributeValues).toMatchObject({ ':now': now, ':by': 'admin' })
   })
@@ -210,7 +211,9 @@ describe('member store', () => {
 
   it('builds the status transaction item', () => {
     const item = statusUpdate('data', '111', ['active'], 'deleted', now)
-    expect(item.Update?.UpdateExpression).toBe('SET #s = :to, gsi1pk = :gpk, deletedAt = :now')
+    expect(item.Update?.UpdateExpression).toBe(
+      'SET #s = :to, gsi1pk = :gpk, deletedAt = :now, mcpFenceAt = :now',
+    )
     expect(item.Update?.ConditionExpression).toBe('#s IN (:f0)')
   })
 

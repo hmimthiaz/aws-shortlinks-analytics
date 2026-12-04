@@ -231,10 +231,10 @@ function statusUpdateInput(
     ':gpk': memberIndexKey(to, '', '').gsi1pk,
   }
   if (to === 'blocked') {
-    expression += ', blockedAt = :now'
+    expression += ', blockedAt = :now, mcpFenceAt = :now'
     values[':now'] = now
   } else if (to === 'deleted') {
-    expression += ', deletedAt = :now'
+    expression += ', deletedAt = :now, mcpFenceAt = :now'
     values[':now'] = now
     if (deletedBy !== undefined) {
       expression += ', deletedBy = :by'
