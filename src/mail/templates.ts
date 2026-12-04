@@ -1,38 +1,77 @@
 import type { MailMessage } from '../shared/mailer.js'
 import type { RuntimeSettings } from '../shared/settings.js'
 import { days } from '../shared/time.js'
+import { personEmail } from './html-email.js'
+import { plainName } from './plain-name.js'
 
 export function inviteMessage(
-  i: { to: string; inviterEmail: string; inviterSub?: string; link: string },
+  i: {
+    to: string
+    inviterEmail: string
+    inviterName?: string
+    inviterSub?: string
+    byAdmin: boolean
+    link: string
+  },
   s: RuntimeSettings,
+  now: number,
 ): MailMessage {
+  const name = plainName(i.inviterName)
+  const inviter = name ?? i.inviterEmail
+  const heading = `${inviter} invited you to ${s.domain}`
+  const who = name === undefined ? i.inviterEmail : `${name} (${i.inviterEmail})`
+  const mail = personEmail(
+    {
+      preheader: `Sign in with Google to join ${s.domain}.`,
+      heading,
+      paragraphs: [
+        [
+          `${s.domain} is a members-only link shortener. Links are checked for safety and counted without storing anyone's IP address. ${who} thought you'd like it.`,
+        ],
+        [
+          'To join, sign in with Google using the account ',
+          { strong: i.to },
+          `. The invite only works with that Google account, and it expires in ${days(s.limits.inviteExpiryDays)}.`,
+        ],
+      ],
+      button: { label: 'Accept the invite', href: i.link },
+      why: `You got it because ${who}, ${i.byAdmin ? 'the admin' : 'a member'}, invited ${i.to}.`,
+    },
+    s,
+    now,
+  )
   return {
     to: i.to,
-    subject: `${i.inviterEmail} invited you to ${s.domain}`,
-    text: [
-      `${i.inviterEmail} invited you to ${s.domain}, a link shortener.`,
-      '',
-      `Accept the invite: ${i.link}`,
-      '',
-      `This invite works only for ${i.to}, which must be a Google account (Gmail or Google Workspace).`,
-      `It expires in ${days(s.limits.inviteExpiryDays)}.`,
-      '',
-      `If you don't know ${i.inviterEmail}, ignore this email.`,
-    ].join('\n'),
+    subject: heading,
+    ...mail,
     tags:
       i.inviterSub === undefined ? { kind: 'invite' } : { kind: 'invite', inviter: i.inviterSub },
   }
 }
 
-export function welcomeMessage(i: { to: string }, s: RuntimeSettings): MailMessage {
+export function welcomeMessage(i: { to: string }, s: RuntimeSettings, now: number): MailMessage {
+  const heading = `You're in. Welcome to ${s.domain}`
+  const mail = personEmail(
+    {
+      preheader: 'Your request was approved. Make your first short link.',
+      heading,
+      paragraphs: [
+        [
+          'Your request to join was approved. Sign in with the Google account ',
+          { strong: i.to },
+          ' and make your first short link.',
+        ],
+      ],
+      button: { label: `Open ${s.domain}`, href: `${s.appOrigin}/` },
+      why: `You got it because ${i.to} asked to join ${s.domain}.`,
+    },
+    s,
+    now,
+  )
   return {
     to: i.to,
-    subject: `You're in: ${s.domain}`,
-    text: [
-      `Your request to join ${s.domain} was approved.`,
-      '',
-      `Sign in at ${s.appOrigin}/ with the Google account ${i.to}.`,
-    ].join('\n'),
+    subject: `You're in: welcome to ${s.domain}`,
+    ...mail,
     tags: { kind: 'welcome' },
   }
 }

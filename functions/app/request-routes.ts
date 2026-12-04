@@ -144,7 +144,7 @@ export function createRequestRoutes(deps: RequestDeps): Routes {
       throw error
     }
     try {
-      await deps.mailer.send(welcomeMessage({ to: request.email }, settings))
+      await deps.mailer.send(welcomeMessage({ to: request.email }, settings, now))
     } catch (error) {
       if (!(error instanceof MailDisabledError)) {
         console.error('Approval mail failed', { error: errorName(error) })

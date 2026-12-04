@@ -18,43 +18,76 @@ const settings = (inviteExpiryDays: number): RuntimeSettings => ({
   limits: { ...base.limits, inviteExpiryDays },
 })
 
+const NOW = Date.UTC(2026, 11, 4)
+
 const invite = {
   to: 'b@gmail.com',
   inviterEmail: 'friend@example.org',
+  inviterName: 'Omar Hassan',
   inviterSub: '42',
+  byAdmin: false,
   link: 'https://app.example.com/invite#t',
 }
 
 describe('inviteMessage', () => {
-  it('builds the subject, text and tags', () => {
-    const message = inviteMessage(invite, settings(3))
-    expect(message.subject).toBe('friend@example.org invited you to example.com')
+  it('builds the subject, text, html, icon and tags', () => {
+    const message = inviteMessage(invite, settings(3), NOW)
+    expect(message.subject).toBe('Omar Hassan invited you to example.com')
+    expect(message.text).toContain('Omar Hassan invited you to example.com')
+    expect(message.text).toContain("Omar Hassan (friend@example.org) thought you'd like it.")
+    expect(message.text).toContain(
+      'To join, sign in with Google using the account b@gmail.com. The invite only works with that Google account, and it expires in 3 days.',
+    )
     expect(message.text).toContain('Accept the invite: https://app.example.com/invite#t')
     expect(message.text).toContain(
-      'This invite works only for b@gmail.com, which must be a Google account (Gmail or Google Workspace).',
+      'You got it because Omar Hassan (friend@example.org), a member, invited b@gmail.com.',
     )
-    expect(message.text).toContain('It expires in 3 days.')
-    expect(message.text).toContain("If you don't know friend@example.org, ignore this email.")
+    expect(message.html).toContain('<b>b@gmail.com</b>')
+    expect(message.images?.map((image) => image.contentId)).toEqual(['brand-icon'])
     expect(message.tags).toEqual({ kind: 'invite', inviter: '42' })
   })
 
+  it('says the admin invited when the admin sent it', () => {
+    const message = inviteMessage({ ...invite, byAdmin: true }, settings(3), NOW)
+    expect(message.text).toContain(
+      'You got it because Omar Hassan (friend@example.org), the admin, invited b@gmail.com.',
+    )
+  })
+
+  it.each([undefined, 'Win at evil.com'])('falls back to the address for the name %s', (name) => {
+    const message = inviteMessage({ ...invite, inviterName: name }, settings(3), NOW)
+    expect(message.subject).toBe('friend@example.org invited you to example.com')
+    expect(message.text).toContain("friend@example.org thought you'd like it.")
+    expect(message.text).not.toContain('(friend@example.org)')
+    expect(message.text).toContain(
+      'You got it because friend@example.org, a member, invited b@gmail.com.',
+    )
+    expect(message.html).not.toContain('evil.com')
+  })
+
   it('uses the singular for one day', () => {
-    expect(inviteMessage(invite, settings(1)).text).toContain('It expires in 1 day.')
+    expect(inviteMessage(invite, settings(1), NOW).text).toContain('expires in 1 day.')
   })
 
   it('omits the inviter tag without inviterSub', () => {
-    const admin = { to: invite.to, inviterEmail: invite.inviterEmail, link: invite.link }
-    expect(inviteMessage(admin, settings(3)).tags).toEqual({ kind: 'invite' })
+    expect(inviteMessage({ ...invite, inviterSub: undefined }, settings(3), NOW).tags).toEqual({
+      kind: 'invite',
+    })
   })
 })
 
 describe('welcomeMessage', () => {
   it('builds the message', () => {
-    const message = welcomeMessage({ to: 'b@gmail.com' }, settings(3))
-    expect(message.subject).toBe("You're in: example.com")
-    expect(message.text).toBe(
-      'Your request to join example.com was approved.\n\nSign in at https://app.example.com/ with the Google account b@gmail.com.',
+    const message = welcomeMessage({ to: 'b@gmail.com' }, settings(3), NOW)
+    expect(message.subject).toBe("You're in: welcome to example.com")
+    expect(message.text).toContain("You're in. Welcome to example.com")
+    expect(message.text).toContain(
+      'Your request to join was approved. Sign in with the Google account b@gmail.com and make your first short link.',
     )
+    expect(message.text).toContain('Open example.com: https://app.example.com/')
+    expect(message.text).toContain('You got it because b@gmail.com asked to join example.com.')
+    expect(message.html).toContain('<b>b@gmail.com</b>')
+    expect(message.images?.map((image) => image.contentId)).toEqual(['brand-icon'])
     expect(message.tags).toEqual({ kind: 'welcome' })
   })
 })
