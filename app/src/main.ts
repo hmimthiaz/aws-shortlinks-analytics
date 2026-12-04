@@ -18,6 +18,7 @@ import { parseRoute, type Route } from './route.js'
 import { centredPage, renderShell } from './shell.js'
 import { renderState } from './state-view.js'
 import { renderStats } from './stats-view.js'
+import { closeDialogs } from './ui/dialog.js'
 import { applyAppearance, browserStorage, readAppearance } from './ui/theme.js'
 import type { View } from './view.js'
 
@@ -151,6 +152,7 @@ applyAppearance(document.documentElement, readAppearance(browserStorage()))
 
 if (app) {
   window.addEventListener('hashchange', () => {
+    closeDialogs()
     showRoute(app)
   })
   void boot(app)

@@ -7,6 +7,7 @@ export interface DialogHandle {
 
 const FIRST_FIELD = 'input:not([disabled]), textarea:not([disabled]), select:not([disabled])'
 let headingCount = 0
+const openDialogs = new Map<HTMLDialogElement, (() => boolean) | undefined>()
 
 function labelByHeading(el: HTMLDialogElement): void {
   const heading = el.querySelector<HTMLElement>('h2, h3')
@@ -35,16 +36,22 @@ export function openDialog(
     if (options.locked?.()) event.preventDefault()
   })
   el.addEventListener('close', () => {
+    openDialogs.delete(el)
     el.remove()
     options.onClose?.()
     if (opener?.isConnected) opener.focus()
   })
   document.body.append(el)
   el.showModal()
+  openDialogs.set(el, options.locked)
   const initial =
     el.querySelector<HTMLElement>('[autofocus]') ??
     el.querySelector<HTMLElement>(FIRST_FIELD) ??
     el.querySelector<HTMLElement>('[data-cancel]')
   initial?.focus()
   return { el, close: () => el.close() }
+}
+
+export function closeDialogs(): void {
+  for (const [el, locked] of openDialogs) if (!locked?.()) el.close()
 }
