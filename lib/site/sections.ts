@@ -12,7 +12,6 @@ import {
   renderOperatorName,
   renderPrivacyContact,
   renderPrivacyRetention,
-  renderPrivacyToc,
   renderPrivacyExtra,
   renderTermsExtra,
   renderTermsIndependenceExtra,
@@ -51,5 +50,4 @@ export const SECTIONS: Readonly<Record<string, Section>> = {
   'privacy-extra': renderPrivacyExtra,
   'privacy-retention': renderPrivacyRetention,
   'privacy-contact': renderPrivacyContact,
-  'privacy-toc': renderPrivacyToc,
 }

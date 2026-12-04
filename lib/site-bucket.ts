@@ -15,6 +15,7 @@ import { fillIcons } from './site/icons.js'
 import { decorateExternalLinks } from './site/inline.js'
 import { jsonLd } from './site/jsonld.js'
 import { SECTIONS, type PageContext } from './site/sections.js'
+import { fillToc } from './site/toc.js'
 import { BINARY_DIRS } from './typed-files.js'
 import { compileTailwindCss } from './tailwind.js'
 
@@ -241,7 +242,7 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
       '{{ANALYTICS_POLICY}}',
       () => analyticsPolicy,
     )
-    const html = assertFilled(decorateExternalLinks(fillIcons(filled), link), key)
+    const html = assertFilled(fillToc(decorateExternalLinks(fillIcons(filled), link), key), key)
     rendered.set(key, ctx.indexed ? html.replace('</head>', () => `${jsonLd(ctx)}</head>`) : html)
   }
   const cssSource = join(dir, SITE_CSS_SOURCE)

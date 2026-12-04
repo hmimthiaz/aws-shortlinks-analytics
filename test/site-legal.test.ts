@@ -42,7 +42,11 @@ const withExtras: LoadedSite = {
         extraBlocks: [{ type: 'paragraph', text: 'Extra terms paragraph.' }],
       },
       privacy: {
-        extraBlocks: [{ type: 'paragraph', text: 'Extra privacy paragraph.' }],
+        extraBlocks: [
+          { type: 'heading', text: 'Extra *privacy* heading' },
+          { type: 'paragraph', text: 'Extra privacy paragraph.' },
+          { type: 'heading', text: 'Extra *privacy* heading' },
+        ],
       },
     },
   },
@@ -126,6 +130,26 @@ describe('privacy page extra blocks', () => {
   it('appends the extra blocks after the Changes section', () => {
     const html = page(withExtras)
     expect(html.indexOf('Extra privacy paragraph.')).toBeGreaterThan(html.indexOf('id="changes"'))
+  })
+
+  it('gives the extra headings ids and lists them in both tables of contents', () => {
+    const html = page(withExtras)
+    const heading = 'Extra <em>privacy</em> heading'
+    for (const id of ['extra-privacy-heading', 'extra-privacy-heading-2']) {
+      expect(html).toContain(`<h2 id="${id}" class="`)
+      expect(html.split(`<li><a href="#${id}">${heading}</a></li>`)).toHaveLength(3)
+    }
+  })
+
+  it('refuses an extra heading whose id is already on the page', () => {
+    const clash: LoadedSite = {
+      ...withExtras,
+      content: {
+        ...withExtras.content,
+        legal: { privacy: { extraBlocks: [{ type: 'heading', text: 'Changes' }] } },
+      },
+    }
+    expect(() => page(clash)).toThrow('Duplicate heading id changes in privacy.html')
   })
 
   it('renders nothing when there are none', () => {

@@ -199,7 +199,7 @@ Keys:
 - `operator`: `url`, `bio`, `photo` and `socials` (networks: linkedin, github, x, instagram, facebook, youtube, threads, bluesky, mastodon, medium, website).
 - `home`: `badge`, `headline`, `headlineAccent`, `intro`, `closingHeadline` and `extraFaq` (0-6 entries).
 - `about`: `title`, `blocks`, `signature` and `disclaimer`.
-- `legal.terms`: `independenceExtra` and `extraBlocks`. `legal.privacy.extraBlocks`.
+- `legal.terms`: `independenceExtra` and `extraBlocks`. `legal.privacy.extraBlocks`: its headings also appear in the page's "On this page" list, so none may share a title with a built-in privacy heading.
 
 Block types: paragraph, heading, image (`width` is `text` or `full`), quote, list, timeline (1-8 items, `highlight`), callout and button; at most 40 blocks a page.
 

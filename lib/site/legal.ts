@@ -28,7 +28,7 @@ export function renderTermsExtra(ctx: PageContext): string {
 export function renderPrivacyExtra(ctx: PageContext): string {
   const blocks = ctx.values.site.content.legal?.privacy?.extraBlocks
   if (!blocks) return ''
-  return renderBlocks(blocks, { ...ctx.link, images: ctx.values.site.images })
+  return renderBlocks(blocks, { ...ctx.link, images: ctx.values.site.images, headingIds: true })
 }
 
 export function renderPrivacyRetention(ctx: PageContext): string {
@@ -56,31 +56,4 @@ export function renderPrivacyContact(ctx: PageContext): string {
             sends your IP address and browser data to Google, under
             <a class="link" href="https://policies.google.com/privacy">Google's Privacy Policy</a>.
           </p>`
-}
-
-const PRIVACY_HEADINGS: readonly (readonly [string, string])[] = [
-  ['who-is-responsible', 'Who is responsible'],
-  ['people-who-sign-in', 'People who sign in'],
-  ['members', 'Members'],
-  ['invites', 'Invites'],
-  ['requests-to-join', 'Requests to join'],
-  ['link-checks', 'Link checks'],
-  ['deleted-links-and-accounts', 'Deleted links and accounts'],
-  ['blocked-accounts', 'Blocked accounts'],
-  ['visitors', 'Visitors'],
-  ['google-analytics', 'Google Analytics'],
-  ['when-you-contact-us', 'When you contact us'],
-  ['where-data-is-kept', 'Where data is kept'],
-  ['your-choices', 'Your choices'],
-  ['changes', 'Changes'],
-]
-
-export function renderPrivacyToc(ctx: PageContext): string {
-  return PRIVACY_HEADINGS.filter(([id]) => {
-    if (id === 'google-analytics') return Boolean(ctx.values.googleAnalyticsId)
-    if (id === 'when-you-contact-us') return Boolean(ctx.values.contactForm)
-    return true
-  })
-    .map(([id, title]) => `<li><a href="#${id}">${title}</a></li>`)
-    .join('')
 }

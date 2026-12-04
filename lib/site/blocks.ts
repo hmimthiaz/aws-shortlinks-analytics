@@ -5,6 +5,7 @@ import { formatInline, type LinkContext } from './inline.js'
 
 export interface BlockContext extends LinkContext {
   images: ReadonlyMap<string, SiteImage>
+  headingIds?: boolean
 }
 
 type TimelineItem = Extract<Block, { type: 'timeline' }>['items'][number]
@@ -42,12 +43,21 @@ function imageBlock(block: Extract<Block, { type: 'image' }>, ctx: BlockContext)
   return `${open}<img src="/site/assets/custom/${escapeHtml(block.src)}" alt="${escapeHtml(alt)}" width="${image.width}" height="${image.height}" loading="lazy" decoding="async" class="w-full h-auto rounded-2xl border border-base-300">${caption}</figure>`
 }
 
-function renderBlock(block: Block, ctx: BlockContext): string {
+function slug(text: string): string {
+  return (
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'section'
+  )
+}
+
+function renderBlock(block: Block, ctx: BlockContext, id: string | undefined): string {
   switch (block.type) {
     case 'paragraph':
       return `<p class="max-w-3xl text-lg leading-relaxed text-base-content/75">${formatInline(block.text, ctx)}</p>`
     case 'heading':
-      return `<h2 class="max-w-3xl pt-4 text-2xl font-bold tracking-tight">${formatInline(block.text, ctx)}</h2>`
+      return `<h2${id ? ` id="${id}"` : ''} class="max-w-3xl pt-4 text-2xl font-bold tracking-tight">${formatInline(block.text, ctx)}</h2>`
     case 'image':
       return imageBlock(block, ctx)
     case 'quote': {
@@ -68,5 +78,13 @@ function renderBlock(block: Block, ctx: BlockContext): string {
 }
 
 export function renderBlocks(blocks: readonly Block[], ctx: BlockContext): string {
-  return `<div class="space-y-5">${blocks.map((block) => renderBlock(block, ctx)).join('')}</div>`
+  const used = new Map<string, number>()
+  const headingId = (block: Block): string | undefined => {
+    if (!ctx.headingIds || block.type !== 'heading') return undefined
+    const base = slug(block.text)
+    const count = (used.get(base) ?? 0) + 1
+    used.set(base, count)
+    return count === 1 ? base : `${base}-${count}`
+  }
+  return `<div class="space-y-5">${blocks.map((block) => renderBlock(block, ctx, headingId(block))).join('')}</div>`
 }
