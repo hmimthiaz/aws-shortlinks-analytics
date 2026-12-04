@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  googleButton,
-  showMissingId,
-  showSignIn,
-  showUnavailable,
-} from '../app/src/welcome-view.js'
+import { showMissingId, showSignIn, showUnavailable } from '../app/src/welcome-view.js'
 import { asElement, button, byTag, FakeNode, installFakeDom } from './helpers/fake-dom.js'
 
 vi.mock('../app/src/api.js', () => ({ api: vi.fn() }))
@@ -26,13 +21,12 @@ const hasClass = (n: FakeNode, name: string): boolean =>
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('googleButton', () => {
+describe('the Google button', () => {
   it('links to the login route with the G logo', () => {
-    page()
-    const g = googleButton() as unknown as FakeNode
-    expect(g.tag).toBe('a')
+    const g = byTag(signIn({ invited: false, failed: false }), 'a').find((a) =>
+      hasClass(a, 'gbtn'),
+    )!
     expect(g.attrs.href).toBe('/api/auth/login')
-    expect(hasClass(g, 'gbtn')).toBe(true)
     expect(byTag(g, 'svg')).toHaveLength(1)
     expect(byTag(g, 'path')).toHaveLength(4)
     expect(g.textContent).toBe('Sign in with Google')

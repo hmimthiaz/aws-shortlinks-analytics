@@ -35,7 +35,7 @@ function googleLogo(): SVGElement {
   return svg
 }
 
-export function googleButton(): HTMLAnchorElement {
+function googleButton(): HTMLAnchorElement {
   return h(
     'a',
     { href: '/api/auth/login', class: 'gbtn' },

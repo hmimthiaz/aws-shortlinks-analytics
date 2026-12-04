@@ -98,6 +98,7 @@ describe('centredPage', () => {
   afterEach(() => vi.unstubAllGlobals())
   const open = (opts: Parameters<typeof centredPage>[1]): FakeNode => {
     installFakeDom('#/')
+    Object.assign(globalThis.document, { title: 'example.com' })
     const page = new FakeNode('div')
     centredPage(asElement(page), opts)
     return page
@@ -106,11 +107,13 @@ describe('centredPage', () => {
     root.all().filter((n) => (n.attrs.class ?? '').split(' ').includes(name))
 
   it('shows a two-tone headline and the brand when signed out', () => {
-    const page = open({ domain: 'example.com', headline: { ink: 'Hello.', sunset: 'Hi.' } })
+    const page = open({ headline: { ink: 'Hello.', sunset: 'Hi.' } })
     const h1 = byTag(page, 'h1')[0]!
     expect(classOf(h1, 'ink-text')[0]?.textContent).toBe('Hello.')
     expect(classOf(h1, 'sunset-text')[0]?.textContent).toBe('Hi.')
     expect(classOf(page, 'brand-mark')).toHaveLength(1)
+    expect(page.textContent).toContain('example.com')
+    expect(byTag(page, 'a').map((a) => a.attrs.href)).toContain('https://example.com/privacy')
     expect(page.textContent).not.toContain('Sign out')
   })
 
@@ -125,7 +128,7 @@ describe('centredPage', () => {
   })
 
   it('swaps the glow for grey on calm pages and shows the pill', () => {
-    const page = open({ domain: 'example.com', headline: { ink: 'No.' }, calm: true, pill: 'Note' })
+    const page = open({ headline: { ink: 'No.' }, calm: true, pill: 'Note' })
     expect(classOf(page, 'calm')).toHaveLength(1)
     expect(classOf(page, 'pill')[0]?.textContent).toBe('Note')
     expect(classOf(page, 'sunset-text').some((n) => n.textContent === 'No.')).toBe(false)
