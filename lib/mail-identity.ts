@@ -23,10 +23,15 @@ function mailHost(config: DeployConfig): string {
   return `${config.mailSubdomain}.${config.domain}`
 }
 
-export function sendMailStatement(scope: Construct, config: DeployConfig): iam.PolicyStatement {
+/** `raw` also allows the raw messages that carry an inline image (the invite and welcome). */
+export function sendMailStatement(
+  scope: Construct,
+  config: DeployConfig,
+  { raw = false }: { raw?: boolean } = {},
+): iam.PolicyStatement {
   const stack = cdk.Stack.of(scope)
   return new iam.PolicyStatement({
-    actions: ['ses:SendEmail'],
+    actions: raw ? ['ses:SendEmail', 'ses:SendRawEmail'] : ['ses:SendEmail'],
     resources: [
       stack.formatArn({ service: 'ses', resource: 'identity', resourceName: mailHost(config) }),
       stack.formatArn({

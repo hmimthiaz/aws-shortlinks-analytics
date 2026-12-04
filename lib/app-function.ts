@@ -93,7 +93,7 @@ export class AppFunction extends Construct {
     })
 
     acknowledge(this.fn, NODE_LTS_RUNTIME)
-    this.fn.addToRolePolicy(sendMailStatement(this, config))
+    this.fn.addToRolePolicy(sendMailStatement(this, config, { raw: true }))
     linkTable.grant(
       this.fn,
       'dynamodb:GetItem',

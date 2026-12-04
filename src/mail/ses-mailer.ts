@@ -1,6 +1,7 @@
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
 import { z } from 'zod'
-import { MailDisabledError, type Mailer } from '../shared/mailer.js'
+import { MailDisabledError, type InlineImage, type Mailer } from '../shared/mailer.js'
+import { inlineImageMessage } from './mime.js'
 
 export type SesSend = (command: SendEmailCommand) => Promise<unknown>
 
@@ -8,6 +9,16 @@ const TAG_PATTERN = /^[A-Za-z0-9_-]{1,256}$/
 export const MAX_SUBJECT_LENGTH = 200
 const FROM_NAME_PATTERN = /^[^"\r\n\\]{1,100}$/
 const REPLY_TO_FORBIDDEN = /[\r\n,;<>]/
+const IMAGE_NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/
+const IMAGE_TYPE_PATTERN = /^image\/[a-z0-9.+-]{1,32}$/
+
+function validImage(image: InlineImage): boolean {
+  return (
+    IMAGE_NAME_PATTERN.test(image.contentId) &&
+    IMAGE_NAME_PATTERN.test(image.fileName) &&
+    IMAGE_TYPE_PATTERN.test(image.contentType)
+  )
+}
 
 export function liveSesSend(): SesSend {
   const client = new SESv2Client({ maxAttempts: 3 })
@@ -29,6 +40,7 @@ export function sesMailer(
         throw new MailDisabledError()
       }
       const tagEntries = Object.entries(tags ?? {})
+      const inline = images ?? []
       const valid =
         FROM_NAME_PATTERN.test(options.fromName) &&
         z.email().safeParse(to).success &&
@@ -36,36 +48,45 @@ export function sesMailer(
         subject.length <= MAX_SUBJECT_LENGTH &&
         (replyTo === undefined ||
           (z.email().safeParse(replyTo).success && !REPLY_TO_FORBIDDEN.test(replyTo))) &&
-        tagEntries.every(([name, value]) => TAG_PATTERN.test(name) && TAG_PATTERN.test(value))
+        tagEntries.every(([name, value]) => TAG_PATTERN.test(name) && TAG_PATTERN.test(value)) &&
+        (inline.length === 0 || html !== undefined) &&
+        inline.every(validImage)
       if (!valid) {
         throw new Error('Invalid mail message')
       }
+      const content =
+        html !== undefined && inline.length > 0
+          ? {
+              Raw: {
+                Data: Buffer.from(
+                  inlineImageMessage({
+                    fromName: options.fromName,
+                    fromAddress: options.mailFrom,
+                    to,
+                    ...(replyTo === undefined ? {} : { replyTo }),
+                    subject,
+                    text,
+                    html,
+                    images: inline,
+                  }),
+                ),
+              },
+            }
+          : {
+              Simple: {
+                Subject: { Data: subject, Charset: 'UTF-8' },
+                Body: {
+                  Text: { Data: text, Charset: 'UTF-8' },
+                  ...(html === undefined ? {} : { Html: { Data: html, Charset: 'UTF-8' } }),
+                },
+              },
+            }
       await send(
         new SendEmailCommand({
           FromEmailAddress: `"${options.fromName}" <${options.mailFrom}>`,
           Destination: { ToAddresses: [to] },
           ...(replyTo === undefined ? {} : { ReplyToAddresses: [replyTo] }),
-          Content: {
-            Simple: {
-              Subject: { Data: subject, Charset: 'UTF-8' },
-              Body: {
-                Text: { Data: text, Charset: 'UTF-8' },
-                ...(html === undefined ? {} : { Html: { Data: html, Charset: 'UTF-8' } }),
-              },
-              ...(images === undefined || images.length === 0
-                ? {}
-                : {
-                    Attachments: images.map((image) => ({
-                      FileName: image.fileName,
-                      ContentType: image.contentType,
-                      ContentDisposition: 'INLINE' as const,
-                      ContentId: image.contentId,
-                      ContentTransferEncoding: 'BASE64' as const,
-                      RawContent: image.bytes,
-                    })),
-                  }),
-            },
-          },
+          Content: content,
           ConfigurationSetName: options.configurationSetName,
           EmailTags: tagEntries.map(([Name, Value]) => ({ Name, Value })),
         }),
