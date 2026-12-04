@@ -87,6 +87,16 @@ function zoneParts(iso: string, options: Intl.DateTimeFormatOptions, timeZone: s
     parts.find((part) => part.type === type)?.value ?? ''
 }
 
+const LONG_DATE = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
+
+export function longDate(date: Date): string {
+  return LONG_DATE.format(date)
+}
+
 export function formatDate(iso: string, timeZone: string): string {
   const part = zoneParts(iso, { day: 'numeric', month: 'numeric', year: 'numeric' }, timeZone)
   return `${Number(part('day'))} ${MONTHS[Number(part('month')) - 1] ?? ''} ${part('year')}`

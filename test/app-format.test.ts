@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { countText, errorText, formatDate, formatDateTime, statsQuery } from '../app/src/format.js'
+import {
+  countText,
+  errorText,
+  formatDate,
+  formatDateTime,
+  longDate,
+  statsQuery,
+} from '../app/src/format.js'
 
 describe('errorText', () => {
   it('maps error codes', () => {
@@ -77,6 +84,13 @@ describe('formatDate', () => {
     expect(formatDate('2026-09-03T21:30:00Z', 'Asia/Dubai')).toBe('4 Sep 2026')
     expect(formatDate('2026-09-03T19:30:00Z', 'Asia/Dubai')).toBe('3 Sep 2026')
     expect(formatDate('2026-12-03T10:00:00Z', 'Asia/Dubai')).toBe('3 Dec 2026')
+  })
+})
+
+describe('longDate', () => {
+  it('writes the date in the browser zone with the full month name', () => {
+    expect(longDate(new Date(2027, 0, 3))).toBe('3 January 2027')
+    expect(longDate(new Date(2026, 11, 31, 23, 30))).toBe('31 December 2026')
   })
 })
 

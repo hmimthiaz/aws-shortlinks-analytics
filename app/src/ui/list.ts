@@ -353,7 +353,7 @@ function tabBar(
   tabs: NonNullable<ListOptions<unknown>['tabs']>,
   badges: Map<string, HTMLElement>,
 ): HTMLElement {
-  const bar = h('nav', { class: 'tabs tabs-border mb-4', 'aria-label': 'Sections' })
+  const bar = h('nav', { class: 'tabs tabs-box mb-4', 'aria-label': 'Sections' })
   for (const tab of tabs) {
     const link = h(
       'a',

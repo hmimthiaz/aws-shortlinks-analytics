@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { appBinaryFiles, buildAppPages } from '../lib/app-pages.js'
 
 const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://*.googleusercontent.com; connect-src 'self'; form-action 'self'; base-uri 'none'"
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://*.googleusercontent.com; connect-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'"
 
 describe('buildAppPages', () => {
   const site = buildAppPages('example.com')
@@ -35,8 +35,20 @@ describe('buildAppPages', () => {
 
   it('provides the binary icons', () => {
     const files = appBinaryFiles()
-    expect([...files.keys()].sort()).toEqual(['apple-touch-icon.png', 'favicon.ico'])
+    expect([...files.keys()].sort()).toEqual([
+      'apple-touch-icon.png',
+      'favicon.ico',
+      'fonts/inter-latin.woff2',
+    ])
     for (const body of files.values()) expect(body.length).toBeGreaterThan(0)
+  })
+
+  it('ships the Inter font', () => {
+    expect(appBinaryFiles().get('fonts/inter-latin.woff2')?.length).toBeGreaterThan(10_000)
+  })
+
+  it('allows fonts only from itself', () => {
+    expect(site.get('index.html')).toContain("font-src 'self'")
   })
 
   it('bundles a script without innerHTML', () => {
@@ -54,10 +66,29 @@ describe('buildAppPages', () => {
       expect(css).not.toMatch(/@(import|plugin|source)\b/)
     })
 
-    it('carries the nord and halloween contrast overrides', () => {
-      expect(css).toMatch(/254\.027/)
-      expect(css).toMatch(/262\.88/)
-      expect(css).toContain('halloween')
+    it('defines the dxb themes and no stock ones', () => {
+      expect(css).toContain('dxb-light')
+      expect(css).toContain('dxb-dark')
+      expect(css).not.toMatch(/\bnord\b|\bhalloween\b/)
+      expect(css).toMatch(/#0a0a0a/i)
+    })
+
+    it('loads Inter from the app itself', () => {
+      expect(css).toMatch(/font-family:\s*["']?Inter/)
+      expect(css).toContain('/fonts/inter-latin.woff2')
+    })
+
+    it('keeps light error text readable on its soft tint', () => {
+      expect(css).toMatch(/\[data-theme=dxb-light\]\{[^}]*--color-error:#be123c/)
+    })
+
+    it('gives buttons the site pill shape', () => {
+      expect(css).toMatch(/\.btn\{[^}]*border-radius:\s*999px/)
+    })
+
+    it('carries the shared site classes', () => {
+      for (const name of ['.brand-mark', '.bar-humans', '.bar-bots', '.page-title', '.tabs-box'])
+        expect(css).toContain(name)
     })
 
     it('follows a dark OS theme', () => {

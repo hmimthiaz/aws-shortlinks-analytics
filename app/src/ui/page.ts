@@ -13,11 +13,7 @@ export function pageHeader(o: {
   back?: { href: string; label: string }
   actions?: Node[]
 }): HTMLElement {
-  const text = h(
-    'div',
-    { class: 'min-w-0' },
-    h('h1', { class: 'text-xl sm:text-2xl font-semibold tracking-tight' }, o.title),
-  )
+  const text = h('div', { class: 'min-w-0' }, h('h1', { class: 'page-title' }, o.title))
   if (o.description)
     text.append(h('p', { class: 'text-base-content/60 mt-1 hidden sm:block' }, o.description))
   const row = h('div', { class: 'flex items-start justify-between gap-3 mb-4 sm:mb-6' }, text)

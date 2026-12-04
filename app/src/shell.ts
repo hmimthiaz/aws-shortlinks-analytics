@@ -24,7 +24,7 @@ export function navActive(hash: string, href: string): boolean {
   return path === href
 }
 
-function signOutButton(className: string): HTMLButtonElement {
+export function signOutButton(className: string): HTMLButtonElement {
   const button = h('button', { type: 'button', class: className }, 'Sign out') as HTMLButtonElement
   button.addEventListener('click', () => {
     void (async () => {
@@ -46,7 +46,7 @@ function brand(domain: string): HTMLElement {
   return h(
     'a',
     { href: '#/', class: 'flex items-center gap-2 font-semibold text-base tracking-tight' },
-    h('span', { class: 'bg-primary text-primary-content rounded-md p-1.5' }, icon('link-2')),
+    h('span', { class: 'brand-mark rounded-md p-1.5' }, icon('link-2')),
     domain,
   )
 }
@@ -193,6 +193,37 @@ function markActive(nav: HTMLElement): void {
   }
 }
 
+export function appFooter(
+  me: Pick<Me, 'domain' | 'contactForm' | 'contactEmail'>,
+  year = new Date().getFullYear(),
+): HTMLElement {
+  const site = `https://${me.domain}`
+  const contact = me.contactForm ? `${site}/contact` : `mailto:${me.contactEmail}`
+  const link = (href: string, label: string): HTMLElement =>
+    h('a', { href, class: 'link link-hover' }, label)
+  return h(
+    'footer',
+    { class: 'app-footer w-full max-w-5xl mx-auto px-4 md:px-8' },
+    h(
+      'div',
+      {
+        class:
+          'border-t border-base-300 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-base-content/60',
+      },
+      h('span', {}, `© ${year} `, h('span', { class: 'sunset-text font-semibold' }, me.domain)),
+      h(
+        'nav',
+        { class: 'flex gap-2', 'aria-label': 'Site' },
+        link(contact, 'Contact'),
+        '·',
+        link(`${site}/privacy`, 'Privacy'),
+        '·',
+        link(`${site}/terms`, 'Terms'),
+      ),
+    ),
+  )
+}
+
 export function renderShell(page: HTMLElement, me: Me): HTMLElement {
   const toggle = h('input', {
     id: 'nav',
@@ -203,11 +234,11 @@ export function renderShell(page: HTMLElement, me: Me): HTMLElement {
   const menu = navMenu(me)
   const shell = h(
     'div',
-    { class: 'drawer lg:drawer-open max-w-7xl mx-auto' },
+    { class: 'drawer lg:drawer-open max-w-7xl mx-auto app-column' },
     toggle,
     h(
       'div',
-      { class: 'drawer-content flex flex-col min-h-screen' },
+      { class: 'drawer-content content-top flex flex-col min-h-screen' },
       h(
         'div',
         { class: 'navbar bg-base-100 border-b border-base-300 lg:hidden' },
@@ -228,6 +259,7 @@ export function renderShell(page: HTMLElement, me: Me): HTMLElement {
         ),
       ),
       slot,
+      appFooter(me),
     ),
     h(
       'div',
@@ -235,7 +267,7 @@ export function renderShell(page: HTMLElement, me: Me): HTMLElement {
       h('label', { for: 'nav', class: 'drawer-overlay', 'aria-label': 'Close menu' }),
       h(
         'aside',
-        { class: 'bg-base-100 border-r xl:border-l border-base-300 w-64 min-h-full flex flex-col' },
+        { class: 'bg-base-100 border-r border-base-300 w-64 min-h-full flex flex-col' },
         h('div', { class: 'px-5 py-5' }, brand(me.domain)),
         h(
           'div',
@@ -266,35 +298,69 @@ export function renderShell(page: HTMLElement, me: Me): HTMLElement {
   return slot
 }
 
-export function centredPage(page: HTMLElement, me?: Me, signedIn = me !== undefined): HTMLElement {
-  const domain = me?.domain ?? document.title
-  const body = h('div', { class: 'card-body gap-4' })
+export interface Headline {
+  ink: string
+  sunset?: string
+}
+
+function signedInChip(me: Me): HTMLElement {
+  return h(
+    'div',
+    { class: 'who' },
+    h('span', { class: 'who-avatar', 'aria-hidden': 'true' }, me.email.charAt(0).toUpperCase()),
+    h('span', { class: 'truncate min-w-0' }, me.email),
+    signOutButton('who-signout'),
+  )
+}
+
+export function centredPage(
+  page: HTMLElement,
+  opts: {
+    me?: Me
+    domain?: string
+    headline: Headline
+    calm?: boolean
+    pill?: string
+    about?: boolean
+  },
+): HTMLElement {
+  const domain = opts.me?.domain ?? opts.domain ?? document.title
+  const title = h(
+    'h1',
+    { class: 'prelude-title' },
+    h('span', { class: 'ink-text' }, opts.headline.ink),
+  )
+  if (opts.headline.sunset)
+    title.append(h('br'), h('span', { class: 'sunset-text' }, opts.headline.sunset))
+  const body = h('div', { class: 'w-full flex flex-col items-center gap-4' })
+  const site = `https://${domain}`
+  const links = h(
+    'p',
+    { class: 'text-xs text-base-content/60' },
+    h('a', { href: `${site}/privacy`, class: 'link link-hover' }, 'Privacy'),
+    ' · ',
+    h('a', { href: `${site}/terms`, class: 'link link-hover' }, 'Terms'),
+  )
+  if (opts.about)
+    links.append(
+      ' · ',
+      h('a', { href: `${site}/`, class: 'link link-hover' }, `What is ${domain}?`),
+    )
   const column = h(
     'div',
-    { class: 'w-full max-w-md flex flex-col items-center gap-4' },
-    brand(domain),
-    h('div', { class: 'card bg-base-100 border border-base-300 w-full max-w-md' }, body),
+    { class: 'w-full max-w-md flex flex-col items-center text-center gap-4' },
+    opts.me ? signedInChip(opts.me) : brand(domain),
   )
-  if (signedIn) {
-    const signOut = signOutButton('link')
-    column.append(
-      h(
-        'p',
-        { class: 'text-sm opacity-70' },
-        ...(me ? [`Signed in as ${me.email} · `] : []),
-        signOut,
-      ),
-    )
-  }
-  column.append(
+  if (opts.pill) column.append(h('span', { class: 'pill' }, opts.pill))
+  column.append(title, body, links)
+  page.replaceChildren(
     h(
-      'p',
-      { class: 'text-xs opacity-60' },
-      h('a', { href: `https://${domain}/privacy`, class: 'link' }, 'Privacy'),
-      ' · ',
-      h('a', { href: `https://${domain}/terms`, class: 'link' }, 'Terms'),
+      'div',
+      {
+        class: `prelude content-top${opts.calm ? ' calm' : ''} min-h-screen grid place-items-center px-4 py-10`,
+      },
+      column,
     ),
   )
-  page.replaceChildren(h('div', { class: 'min-h-screen grid place-items-center p-4' }, column))
   return body
 }

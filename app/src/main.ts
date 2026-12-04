@@ -16,11 +16,12 @@ import { renderLinks } from './links-view.js'
 import { parseMe, type Me } from './me.js'
 import { parseRoute, type Route } from './route.js'
 import { centredPage, renderShell } from './shell.js'
-import { renderState } from './state-view.js'
+import { renderState, stateHeadline } from './state-view.js'
 import { renderStats } from './stats-view.js'
 import { closeDialogs } from './ui/dialog.js'
 import { applyAppearance, browserStorage, readAppearance } from './ui/theme.js'
 import type { View } from './view.js'
+import { showMissingId, showSignIn, showUnavailable } from './welcome-view.js'
 
 const app = document.getElementById('app')
 let viewSlot: HTMLElement | undefined
@@ -65,23 +66,6 @@ function showRoute(root: HTMLElement): void {
   void render(view, root, currentMe)
 }
 
-function unavailable(page: HTMLElement): void {
-  centredPage(page).append(h('p', {}, 'Temporarily unavailable. Reload in a minute.'))
-}
-
-function showSignIn(page: HTMLElement, invited: boolean): void {
-  const body = centredPage(page)
-  if (location.search.includes('signin=failed')) {
-    body.append(h('p', { role: 'alert', class: 'text-error' }, 'Sign-in failed. Try again.'))
-  }
-  if (invited) {
-    body.append(
-      h('p', {}, "You've been invited. Sign in with the Google account for the invited address."),
-    )
-  }
-  body.append(h('a', { href: '/api/auth/login', class: 'btn btn-primary' }, 'Sign in with Google'))
-}
-
 async function acceptInvite(
   token: string,
 ): Promise<{ reboot: boolean; notice?: string; keep?: boolean }> {
@@ -106,18 +90,19 @@ async function boot(root: HTMLElement): Promise<void> {
   if (!page.isConnected) return
   const invite = pendingInvite(window.sessionStorage)
   if (res.status === 403 && field(res.body, 'error') === 'not_approved') {
-    centredPage(page, undefined, true).append(
-      h('p', {}, 'Your sign-in has no Google account ID. Sign out and sign in again.'),
-    )
+    showMissingId(page)
     return
   }
   if (res.status === 0 || res.status >= 500) {
-    unavailable(page)
+    showUnavailable(page)
     return
   }
   const me = res.status === 200 ? parseMe(res.body) : undefined
   if (!me) {
-    showSignIn(page, invite !== undefined)
+    showSignIn(page, {
+      invited: invite !== undefined,
+      failed: location.search.includes('signin=failed'),
+    })
     return
   }
   let notice: string | undefined
@@ -141,8 +126,17 @@ async function boot(root: HTMLElement): Promise<void> {
     showRoute(root)
     return
   }
-  const view = centredPage(page, me)
-  if (notice) view.append(h('p', { role: 'alert', class: 'alert alert-warning' }, notice))
+  const view = centredPage(page, { me, ...stateHeadline(me) })
+  if (notice) {
+    view.append(
+      h(
+        'div',
+        { role: 'alert', class: 'alert alert-warning alert-soft w-full text-left block' },
+        h('b', {}, "That invite didn't work."),
+        ` ${notice} Ask the person who invited you to send a new one, or ask to join below.`,
+      ),
+    )
+  }
   renderState(view, me, () => {
     void boot(root)
   })

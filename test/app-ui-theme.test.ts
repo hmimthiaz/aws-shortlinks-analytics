@@ -41,8 +41,8 @@ describe('saveAppearance', () => {
 
 describe('themeFor', () => {
   it('maps appearance to a theme', () => {
-    expect(themeFor('light')).toBe('nord')
-    expect(themeFor('dark')).toBe('halloween')
+    expect(themeFor('light')).toBe('dxb-light')
+    expect(themeFor('dark')).toBe('dxb-dark')
     expect(themeFor('system')).toBeUndefined()
   })
 })
@@ -51,9 +51,9 @@ describe('applyAppearance', () => {
   it('sets data-theme for light and dark, removes it for system', () => {
     const root = { setAttribute: vi.fn(), removeAttribute: vi.fn() }
     applyAppearance(root, 'light')
-    expect(root.setAttribute).toHaveBeenCalledWith('data-theme', 'nord')
+    expect(root.setAttribute).toHaveBeenCalledWith('data-theme', 'dxb-light')
     applyAppearance(root, 'dark')
-    expect(root.setAttribute).toHaveBeenCalledWith('data-theme', 'halloween')
+    expect(root.setAttribute).toHaveBeenCalledWith('data-theme', 'dxb-dark')
     applyAppearance(root, 'system')
     expect(root.removeAttribute).toHaveBeenCalledWith('data-theme')
   })
