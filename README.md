@@ -415,7 +415,19 @@ The form is off until you add `recaptcha`; `/contact` then shows `contactEmail`.
    rm <file>
    ```
 
-4. Add `recaptcha` to `config/deploy.json` and deploy.
+4. Turn the API on first. The site pages deploy with the stack `shortlinks-<slug>-app`, and `/api/contact` with `shortlinks-<slug>-admin` after it, so a single deploy would publish the form before its API exists. Add `recaptcha` to `config/deploy.json` with `"publishForm": false` and deploy. `/contact` still shows `contactEmail`.
+5. Check the API. A POST from the site origin with a made-up token must answer `400` with `not_sent` (a `503` with `paused` means the secret or key is wrong):
+
+   ```sh
+   body='{"submissionId":"00000000-0000-4000-8000-000000000000","token":"test","topic":"question","name":"Test","email":"test@example.com","message":"Checking the contact API."}'
+   curl -s -w ' %{http_code}\n' -X POST https://app.<domain>/api/contact \
+     -H 'origin: https://<domain>' -H 'content-type: application/json' \
+     -H "x-amz-content-sha256: $(printf %s "$body" | shasum -a 256 | cut -d' ' -f1)" \
+     --data "$body"
+   # {"error":"not_sent"} 400
+   ```
+
+6. Publish the form: remove `publishForm` from `recaptcha` (or set it to `true`) and deploy again.
 
 Each message passes a hidden honeypot field, the WAF rate rule `contact-rate-limit-per-ip` (`limits.contactRateLimitPer5Min`), a daily budget of reCAPTCHA assessments (`limits.contactAssessmentsPerDay`) and a daily message cap (`limits.contactMessagesPerDay`). When a cap is reached, the form is paused and the site answers 503 with the address in `contactEmail`.
 
@@ -450,7 +462,7 @@ A deployment made before the redesigned app upgrades in two deploys with a backf
 2. Run `pnpm run backfill:search`. It is a dry run: it checks the AWS account and prints what it would update. Then run `pnpm run backfill:search --apply`. Repeat the dry run until it prints `to update 0` and `conflicts 0`. The backfill can be re-run: it sets a link's lifetime clicks only when the link has none, so a re-run never changes an existing click count. Run one more dry run right before step 3.
 3. Deploy the current version.
 
-A deployment made before the new site exists upgrades with two optional steps. To use your own words and images, create `config/site.json` (see "Your site's content"). To turn on the contact form, create the secret and add `recaptcha` (see "Contact form"). Then deploy the current version.
+A deployment made before the new site exists upgrades with two optional steps. To use your own words and images, create `config/site.json` (see "Your site's content"). Then deploy the current version. To turn on the contact form, follow "Contact form": two deploys, the API first, then the form.
 
 ### Before inviting anyone
 
