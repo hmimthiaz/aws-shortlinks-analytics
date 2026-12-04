@@ -2,7 +2,7 @@ import { stripTags } from './html.js'
 
 export const TOC_SLOT = '<!--toc-->'
 const SLOT = new RegExp(`([ \\t]*)${TOC_SLOT}`, 'g')
-const HEADING = /<h2 id="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g
+const HEADING = /<h2\b[^>]*?\sid="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g
 
 export function fillToc(html: string, file: string): string {
   if (!html.includes(TOC_SLOT)) return html

@@ -339,6 +339,14 @@ describe('render pipeline', () => {
     expect(page).toBe('<p>{{YEAR}} {{YEAR}}</p>')
   })
 
+  it('lists a heading whose id is not its first attribute', () => {
+    const page = renderSite(
+      pageDir('{{TOC}}<h2 class="x" id="a">A</h2>'),
+      values('example.com'),
+    ).get('page.html')
+    expect(page).toBe('<li><a href="#a">A</a></li><h2 class="x" id="a">A</h2>')
+  })
+
   it('opens external links in a new tab and fills icons', () => {
     const page =
       renderSite(

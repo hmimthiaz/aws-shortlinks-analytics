@@ -57,7 +57,7 @@ function renderBlock(block: Block, ctx: BlockContext, id: string | undefined): s
     case 'paragraph':
       return `<p class="max-w-3xl text-lg leading-relaxed text-base-content/75">${formatInline(block.text)}</p>`
     case 'heading':
-      return `<h2${id ? ` id="${id}"` : ''} class="max-w-3xl pt-4 text-2xl font-bold tracking-tight">${formatInline(block.text)}</h2>`
+      return `<h2${id ? ` data-heading-id="${id}"` : ''} class="max-w-3xl pt-4 text-2xl font-bold tracking-tight">${formatInline(block.text)}</h2>`
     case 'image':
       return imageBlock(block, ctx)
     case 'quote': {
@@ -78,13 +78,23 @@ function renderBlock(block: Block, ctx: BlockContext, id: string | undefined): s
 }
 
 export function renderBlocks(blocks: readonly Block[], ctx: BlockContext): string {
-  const used = new Map<string, number>()
-  const headingId = (block: Block): string | undefined => {
-    if (!ctx.headingIds || block.type !== 'heading') return undefined
-    const base = slug(unescapeHtml(stripTags(formatInline(block.text))))
-    const count = (used.get(base) ?? 0) + 1
-    used.set(base, count)
-    return count === 1 ? base : `${base}-${count}`
-  }
+  const headingId = (block: Block): string | undefined =>
+    ctx.headingIds && block.type === 'heading'
+      ? slug(unescapeHtml(stripTags(formatInline(block.text))))
+      : undefined
   return `<div class="space-y-5">${blocks.map((block) => renderBlock(block, ctx, headingId(block))).join('')}</div>`
+}
+
+const PAGE_ID = /\sid="([^"]+)"/g
+const PENDING_ID = /<h2 data-heading-id="([^"]+)"/g
+
+// Extra headings wait for the whole page so their ids can avoid every id already on it.
+export function placeHeadingIds(html: string): string {
+  const used = new Set([...html.matchAll(PAGE_ID)].map(([, id = '']) => id))
+  return html.replace(PENDING_ID, (_match, base: string) => {
+    let id = base
+    for (let n = 2; used.has(id); n++) id = `${base}-${n}`
+    used.add(id)
+    return `<h2 id="${id}"`
+  })
 }

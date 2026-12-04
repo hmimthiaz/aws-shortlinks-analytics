@@ -1,4 +1,5 @@
 import type { HtmlValues } from '../site-bucket.js'
+import { placeHeadingIds } from './blocks.js'
 import { lucideIcon } from './icons.js'
 import { decorateExternalLinks } from './inline.js'
 import { jsonLd } from './jsonld.js'
@@ -45,7 +46,7 @@ function withJsonLd(html: string, ctx: PageContext): string {
 }
 
 export function renderPage(template: string, ctx: PageContext, analyticsPolicy: string): string {
-  const body = fillToc(fillTokens(template, ctx, analyticsPolicy), ctx.file)
+  const body = fillToc(placeHeadingIds(fillTokens(template, ctx, analyticsPolicy)), ctx.file)
   const html = decorateExternalLinks(body, ctx.link)
   return ctx.indexed ? withJsonLd(html, ctx) : html
 }

@@ -180,15 +180,24 @@ describe('privacy page extra blocks', () => {
     expect(html).not.toMatch(/<a [^>]*>[^<]*(?:<(?!\/a>)[^<]*)*<a /)
   })
 
-  it('refuses an extra heading whose id is already on the page', () => {
-    const clash: LoadedSite = {
-      ...withExtras,
-      content: {
-        ...withExtras.content,
-        legal: { privacy: { extraBlocks: [{ type: 'heading', text: 'Changes' }] } },
-      },
-    }
-    expect(() => page(clash)).toThrow('Duplicate heading id changes in privacy.html')
+  const headings = (...texts: string[]): LoadedSite => ({
+    ...withExtras,
+    content: {
+      ...withExtras.content,
+      legal: { privacy: { extraBlocks: texts.map((text) => ({ type: 'heading', text })) } },
+    },
+  })
+  const ids = (html: string): string[] =>
+    [...html.matchAll(/<h2 id="([^"]+)" class="max-w-3xl/g)].map((m) => m[1] ?? '')
+
+  it('moves an extra heading off an id a built-in heading has', () => {
+    const html = page(headings('Changes'))
+    expect(ids(html)).toEqual(['changes-2'])
+    expect(html.split('id="changes"')).toHaveLength(2)
+  })
+
+  it('keeps counting up until an extra heading id is free', () => {
+    expect(ids(page(headings('Foo', 'Foo 2', 'Foo')))).toEqual(['foo', 'foo-2', 'foo-3'])
   })
 
   it('renders nothing when there are none', () => {
