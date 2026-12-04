@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url'
 import { SESv2Client } from '@aws-sdk/client-sesv2'
+import { z } from 'zod'
 import { loadConfig } from '../config/load.js'
 import { siteHosts, siteNames } from '../lib/naming.js'
 import { inviteMessage, welcomeMessage } from '../src/mail/templates.js'
@@ -15,7 +16,7 @@ const USAGE = 'Usage: pnpm mail:test [address]'
 const SIMULATOR = 'success@simulator.amazonses.com'
 
 // Not a real invite token: it matches no stored invite, so the link cannot accept anything.
-const FAKE_INVITE_TOKEN = 'test-only-token-that-accepts-nothing'
+export const FAKE_INVITE_TOKEN = 'x'.repeat(43)
 
 export async function sendTestEmails(
   to: string,
@@ -33,7 +34,7 @@ export async function sendTestEmails(
         inviterEmail: `admin@${settings.domain}`,
         inviterName: 'Sample Inviter',
         byAdmin: true,
-        link: `${settings.appOrigin}/accept/${FAKE_INVITE_TOKEN}`,
+        link: `${settings.appOrigin}/#/invite/${FAKE_INVITE_TOKEN}`,
       },
       settings,
       now,
@@ -42,10 +43,15 @@ export async function sendTestEmails(
   await mailer.send(welcomeMessage({ to }, settings, now))
 }
 
-async function main(): Promise<void> {
-  const args = process.argv.slice(2)
+export function recipient(args: string[]): string {
   if (args.length > 1) throw new Error(USAGE)
   const to = args[0] ?? SIMULATOR
+  if (!z.email().safeParse(to).success) throw new Error(`${to} is not an email address. ${USAGE}`)
+  return to
+}
+
+async function main(): Promise<void> {
+  const to = recipient(process.argv.slice(2))
   const config = loadConfig()
   await checkAccount(config.awsProfile, config.expectedAccountId)
   const settings = settingsFromConfig(config, siteHosts(config.domain, config.subdomains))
