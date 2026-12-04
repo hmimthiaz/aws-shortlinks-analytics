@@ -4,15 +4,28 @@ import { errorText, longDate } from './format.js'
 import type { Me } from './me.js'
 import type { Headline } from './shell.js'
 
-const DAY_MS = 86_400_000
-
 function canRestore(me: Me): boolean {
   return me.restoreUntil !== undefined && Date.parse(me.restoreUntil) > Date.now()
 }
 
-// The server allows a new request from this instant, so show the first whole day on or after it.
+function startOfDay(at: Date): Date {
+  return new Date(at.getFullYear(), at.getMonth(), at.getDate())
+}
+
+// Dates are in the browser's zone. A new request is allowed from this instant, so show the
+// first whole day on or after it.
 function retryDay(iso: string): string {
-  return longDate(new Date(Math.ceil(Date.parse(iso) / DAY_MS) * DAY_MS).toISOString())
+  const at = new Date(iso)
+  const day = startOfDay(at)
+  if (day < at) day.setDate(day.getDate() + 1)
+  return longDate(day)
+}
+
+// Restoring stops at this instant, so show the last whole day before it.
+function lastRestoreDay(iso: string): string {
+  const day = startOfDay(new Date(iso))
+  day.setDate(day.getDate() - 1)
+  return longDate(day)
 }
 
 export function stateHeadline(me: Me): { headline: Headline; calm: boolean } {
@@ -213,7 +226,7 @@ export function renderState(view: HTMLElement, me: Me, reboot: () => void): void
       if (canRestore(me) && me.restoreUntil) {
         nodes.push(
           lead(
-            `Your account is deleted, but you can bring it back until ${longDate(me.restoreUntil)}. Restore it and your links work again.`,
+            `Your account is deleted, but you can bring it back until ${lastRestoreDay(me.restoreUntil)}. Restore it and your links work again.`,
           ),
           ...restoreButton(reboot),
         )

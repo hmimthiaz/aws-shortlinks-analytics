@@ -91,11 +91,10 @@ const LONG_DATE = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
-  timeZone: 'UTC',
 })
 
-export function longDate(iso: string): string {
-  return LONG_DATE.format(new Date(iso))
+export function longDate(date: Date): string {
+  return LONG_DATE.format(date)
 }
 
 export function formatDate(iso: string, timeZone: string): string {

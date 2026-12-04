@@ -1,3 +1,5 @@
+process.env.TZ = 'America/Los_Angeles'
+
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { memberSettings, parseMe, type Me } from '../app/src/me.js'
 import { renderState, stateHeadline } from '../app/src/state-view.js'
@@ -221,13 +223,16 @@ describe('renderState', () => {
   })
 
   it('gives the retry date in words on rejected, never earlier than the server allows', () => {
-    const at = (retryAfter: string): string => screen({ state: 'rejected', retryAfter }).textContent
-    expect(at('2027-01-03T00:00:00Z')).toContain(
+    const at = (retryAfter: Date): string =>
+      screen({ state: 'rejected', retryAfter: retryAfter.toISOString() }).textContent
+    expect(at(new Date(2027, 0, 3))).toContain(
       "Your request wasn't approved. You're welcome to ask again from 3 January 2027.",
     )
-    expect(at('2027-01-02T10:00:00Z')).toContain('ask again from 3 January 2027.')
+    expect(at(new Date(2027, 0, 2, 10))).toContain('ask again from 3 January 2027.')
+    expect(at(new Date(2027, 0, 2, 20))).toContain('ask again from 3 January 2027.')
     expect(
-      screen({ state: 'rejected', retryAfter: '2027-01-03T00:00:00Z' }).find('a')?.attrs.href,
+      screen({ state: 'rejected', retryAfter: new Date(2027, 0, 3).toISOString() }).find('a')?.attrs
+        .href,
     ).toBe('https://example.com/')
   })
 
@@ -248,11 +253,13 @@ describe('renderState', () => {
     expect(view.find('a')?.attrs.href).toBe('mailto:c@example.com')
   })
 
-  it('offers restore before the date', () => {
-    const view = screen({ state: 'deleted', restoreUntil: '2999-01-02T12:00:00Z' })
+  it('offers restore until the last full day before the deadline', () => {
+    const view = screen({ state: 'deleted', restoreUntil: new Date(2999, 0, 2, 20).toISOString() })
     expect(view.textContent).toContain(
-      'Your account is deleted, but you can bring it back until 2 January 2999. Restore it and your links work again.',
+      'Your account is deleted, but you can bring it back until 1 January 2999. Restore it and your links work again.',
     )
+    const midnight = screen({ state: 'deleted', restoreUntil: new Date(2999, 0, 2).toISOString() })
+    expect(midnight.textContent).toContain('bring it back until 1 January 2999.')
     expect(view.find('button')?.textContent).toBe('Restore my account')
   })
 

@@ -78,6 +78,10 @@ describe('buildAppPages', () => {
       expect(css).toContain('/fonts/inter-latin.woff2')
     })
 
+    it('keeps light error text readable on its soft tint', () => {
+      expect(css).toMatch(/\[data-theme=dxb-light\]\{[^}]*--color-error:#be123c/)
+    })
+
     it('gives buttons the site pill shape', () => {
       expect(css).toMatch(/\.btn\{[^}]*border-radius:\s*999px/)
     })

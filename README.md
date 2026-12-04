@@ -276,7 +276,7 @@ The hostnames below use the default subdomains; with `subdomains` set, use yours
    rm -rf "$d"
    ```
 8. Names and pictures: each sign-in maps the Google name and profile picture address to the user pool's standard `name` and `picture` attributes; the app keeps them on the member record (and a pending request) from the latest sign-in, name cleaned and capped at 100 characters, picture only from `https://*.googleusercontent.com`. The app shows them in the header, on the Account page and on the admin's Members, Requests and Blocks pages and a member's "invited by". On an accepted invite the admin sees who joined by email and name; a member sees only the name of the person who joined, and only while that person is an active member, never their email; the browser loads the picture from Google without a referrer and shows initials if it fails. The image is never copied. Members who joined earlier get theirs at their next sign-in.
-9. Look and feel: daisyUI themes nord (light) and halloween (dark). Appearance in the user menu is System (follows the device, including macOS Auto), Light or Dark, and is saved in the browser only. QR codes for short links are made in the browser (PNG and SVG), and scans count as clicks.
+9. Look and feel: the site's look, with its own daisyUI themes `dxb-light` and `dxb-dark` and the Inter font shipped with the app (`/fonts/inter-latin.woff2`, allowed by the CSP's `font-src 'self'`). Appearance in the user menu is System (follows the device, including macOS Auto), Light or Dark, and is saved in the browser only. QR codes for short links are made in the browser (PNG and SVG), and scans count as clicks.
 
 ### Members, requests and invites
 

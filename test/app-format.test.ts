@@ -88,9 +88,9 @@ describe('formatDate', () => {
 })
 
 describe('longDate', () => {
-  it('writes the UTC date with the full month name', () => {
-    expect(longDate('2027-01-03T00:00:00Z')).toBe('3 January 2027')
-    expect(longDate('2026-12-31T23:30:00Z')).toBe('31 December 2026')
+  it('writes the date in the browser zone with the full month name', () => {
+    expect(longDate(new Date(2027, 0, 3))).toBe('3 January 2027')
+    expect(longDate(new Date(2026, 11, 31, 23, 30))).toBe('31 December 2026')
   })
 })
 
