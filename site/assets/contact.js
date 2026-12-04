@@ -12,6 +12,7 @@
   var EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
   var SHORT_LINK_PATTERN = new RegExp(
     '^(https?://)?(www\\.)?' + domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/[A-Za-z0-9_-]+$',
+    'i',
   )
   var MESSAGES = {
     topic: 'Choose a topic.',
@@ -23,7 +24,7 @@
   var FAILED = "We couldn't send that. Please try again."
   var PAUSED = 'Messages are paused, try again later.'
   var RETRY_DELAY_MS = 3000
-  var FIELDS = ['topic', 'name', 'email', 'message', 'shortLink']
+  var FIELDS = ['topic', 'shortLink', 'name', 'email', 'message']
 
   var button = form.querySelector('button[type="submit"]')
   var buttonLabel = button.lastChild

@@ -61,6 +61,14 @@ describe('contact.js', () => {
     expect(source).toContain('idPayload')
   })
 
+  it('accepts the short link domain in any case, as the server does', () => {
+    expect(source).toMatch(/'\/\[A-Za-z0-9_-\]\+\$',\s*'i',\s*\)/)
+  })
+
+  it('focuses the first invalid field in page order', () => {
+    expect(source).toContain("var FIELDS = ['topic', 'shortLink', 'name', 'email', 'message']")
+  })
+
   it('retries an in-progress submission', () => {
     expect(source).toContain('409')
     expect(source).toContain("'in_progress'")
