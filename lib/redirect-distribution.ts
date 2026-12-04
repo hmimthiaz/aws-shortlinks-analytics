@@ -154,6 +154,7 @@ export class RedirectDistribution extends Construct {
       logGroup,
       distribution: this.distribution,
       distributionPaths: ['/site/assets/*'],
+      prune: false,
     })
     const siteFilesUpload = siteFiles.node.findChild('CustomResource')
     for (const d of binary) siteFilesUpload.node.addDependency(d)

@@ -191,6 +191,8 @@ Your own words and images live in one private file, `config/site.json`. It is gi
 
 Images go in `config/site-assets/`: `.png`, `.jpg`/`.jpeg`, `.webp` or `.avif` (no SVG), at most 1 MB each and 20 files. Every image needs an `alt`, unless it has `"decorative": true`.
 
+Images you remove stay in the website bucket (so pages cached for up to 5 minutes keep working) until you delete them by hand: `aws s3 rm s3://<website-bucket>/site/assets/custom/<file> --profile <profile>`.
+
 Keys:
 
 - `sourceUrl`, `footerNote` (`{heart}` and `{flag:xx}` are replaced by a heart and a flag) and `socialImage` (1200×630).

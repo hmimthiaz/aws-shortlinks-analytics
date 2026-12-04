@@ -279,12 +279,12 @@ describe('site images', () => {
     return Object.entries(found).filter(([id]) => id.includes('SiteBinaryPng'))
   }
 
-  it('keeps the same png deployment with pruning when the last image is removed', () => {
+  it('keeps the same png deployment, never pruning, when the last image is removed', () => {
     const before = pngDeployment(withImage)
     const after = pngDeployment(NEUTRAL_SITE)
     expect(before).toHaveLength(1)
     expect(after.map(([id]) => id)).toEqual(before.map(([id]) => id))
-    for (const [, resource] of [...before, ...after]) expect(resource.Properties.Prune).toBe(true)
+    for (const [, resource] of [...before, ...after]) expect(resource.Properties.Prune).toBe(false)
   })
 })
 

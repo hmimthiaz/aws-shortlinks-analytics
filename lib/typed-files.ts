@@ -35,6 +35,7 @@ export interface TypedFilesProps {
   logGroup: logs.ILogGroup
   distribution?: cloudfront.IDistribution
   distributionPaths?: string[]
+  prune?: boolean
 }
 
 function pascal(ext: string): string {
@@ -82,7 +83,7 @@ export function deployTypedFiles(
       include: props.dirs.map((d) => `${d}*${ext}`),
       contentType,
       cacheControl: [s3deploy.CacheControl.fromString(props.cacheControl)],
-      prune: true,
+      prune: props.prune ?? true,
       logGroup: props.logGroup,
       distribution: props.distribution,
       distributionPaths: props.distributionPaths,
