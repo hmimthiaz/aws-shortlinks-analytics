@@ -55,7 +55,7 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-[MIT](LICENSE). Third-party licenses are in `THIRD_PARTY_NOTICES`.
+[MIT](LICENSE). Third-party licenses are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 
 ## Contributing
 
