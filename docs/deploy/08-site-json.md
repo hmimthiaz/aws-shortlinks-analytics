@@ -37,7 +37,7 @@ Put your own words and images on the public site, or skip this step for a neutra
 
 4. To keep the file somewhere else, set `SHORTLINKS_SITE` to its path. The images then go in `site-assets/` next to that file.
 
-- A heading in `extraBlocks` must not repeat a heading already on that page. A repeat fails the deploy.
+- Give each heading in `extraBlocks` a title no other heading on that page uses. A repeat gets `-2` added to its link id.
 - Images you remove later stay in the website bucket until you delete them by hand:
 
   ```sh
