@@ -146,6 +146,12 @@ describe('renderHead', () => {
     }
   })
 
+  it('loads the menu script deferred on every page', () => {
+    for (const file of [...indexedPages, ...errorPages]) {
+      expect(head(file), file).toContain('<script src="/site/assets/menu.js" defer></script>')
+    }
+  })
+
   it('preloads the font before the stylesheet and uses no inline style', () => {
     const html = head('index.html')
     expect(html.indexOf('rel="preload"')).toBeGreaterThan(-1)

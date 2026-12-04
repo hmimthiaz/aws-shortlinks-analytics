@@ -107,6 +107,7 @@ describe.each(VALUE_SETS)('site output: %s', (_name, siteValues) => {
       const allowed =
         attr(attrs, 'type') === 'application/ld+json' ||
         attr(attrs, 'src') === '/site/assets/consent.js' ||
+        attr(attrs, 'src') === '/site/assets/menu.js' ||
         (key === 'contact.html' && attr(attrs, 'src') === '/site/assets/contact.js')
       expect(allowed, `script ${attrs}`).toBe(true)
     }

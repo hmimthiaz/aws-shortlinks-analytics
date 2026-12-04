@@ -123,6 +123,7 @@ export function renderHead(ctx: PageContext): string {
     '<link rel="manifest" href="/site/assets/brand/site.webmanifest" />',
     '<link rel="preload" href="/site/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />',
     '<link rel="stylesheet" href="/site/assets/site.css" />',
+    '<script src="/site/assets/menu.js" defer></script>',
   )
   if (ctx.indexed) lines.push(...shareTags(ctx, title, description, canonical))
   if (ctx.indexed && googleAnalyticsId) {
