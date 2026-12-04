@@ -173,6 +173,7 @@ function liveDeps(): AppDeps {
   const mailer = sesMailer(
     {
       mailFrom: settings.mailFrom,
+      fromName: settings.domain,
       configurationSetName: requireEnv('MAIL_CONFIG_SET'),
       emailsEnabled: settings.emailsEnabled,
     },

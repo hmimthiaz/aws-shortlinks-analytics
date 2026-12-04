@@ -5,6 +5,7 @@ import { MailDisabledError } from '../src/shared/mailer.js'
 
 const options = {
   mailFrom: 'no-reply@mail.example.com',
+  fromName: 'example.com',
   configurationSetName: 'shortlinks-example-com-mail',
   emailsEnabled: true,
 }
@@ -22,7 +23,7 @@ describe('sesMailer', () => {
     const command = send.mock.calls[0]![0] as SendEmailCommand
     expect(command).toBeInstanceOf(SendEmailCommand)
     expect(command.input).toEqual({
-      FromEmailAddress: 'no-reply@mail.example.com',
+      FromEmailAddress: '"example.com" <no-reply@mail.example.com>',
       Destination: { ToAddresses: ['a@example.org'] },
       Content: {
         Simple: {
@@ -37,6 +38,54 @@ describe('sesMailer', () => {
       ],
     })
   })
+
+  it('sends html and inline images when given', async () => {
+    const send = vi.fn().mockResolvedValue({})
+    await sesMailer(options, send).send({
+      to: 'a@example.org',
+      subject: 'Hi',
+      text: 'Body',
+      html: '<p>Hi</p>',
+      images: [
+        {
+          contentId: 'brand-icon',
+          fileName: 'icon.png',
+          contentType: 'image/png',
+          bytes: Uint8Array.of(1, 2, 3),
+        },
+      ],
+    })
+    const simple = (send.mock.calls[0]![0] as SendEmailCommand).input.Content?.Simple
+    expect(simple?.Body).toEqual({
+      Text: { Data: 'Body', Charset: 'UTF-8' },
+      Html: { Data: '<p>Hi</p>', Charset: 'UTF-8' },
+    })
+    expect(simple?.Attachments).toEqual([
+      {
+        FileName: 'icon.png',
+        ContentType: 'image/png',
+        ContentDisposition: 'INLINE',
+        ContentId: 'brand-icon',
+        ContentTransferEncoding: 'BASE64',
+        RawContent: Uint8Array.of(1, 2, 3),
+      },
+    ])
+  })
+
+  it.each([['a"b'], ['a\nb']])(
+    'rejects a sender name with a quote or line break',
+    async (fromName) => {
+      const send = vi.fn()
+      await expect(
+        sesMailer({ ...options, fromName }, send).send({
+          to: 'a@example.org',
+          subject: 'Hi',
+          text: 'b',
+        }),
+      ).rejects.toThrow('Invalid mail message')
+      expect(send).not.toHaveBeenCalled()
+    },
+  )
 
   it('sends empty EmailTags without tags', async () => {
     const send = vi.fn().mockResolvedValue({})

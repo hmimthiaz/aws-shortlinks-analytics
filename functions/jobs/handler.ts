@@ -124,6 +124,7 @@ function liveDeps(): { jobDeps: JobDeps; cleanup: CleanupDeps; mail: MailJobDeps
   const mailer = sesMailer(
     {
       mailFrom: settings.mailFrom,
+      fromName: settings.domain,
       configurationSetName: requireEnv('MAIL_CONFIG_SET'),
       emailsEnabled: settings.emailsEnabled,
     },
