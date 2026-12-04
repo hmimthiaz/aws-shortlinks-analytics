@@ -46,7 +46,7 @@ export function formatInline(text: string, ctx: LinkContext): string {
 }
 
 function attribute(attrs: string, name: string): string | undefined {
-  return new RegExp(`\\b${name}="([^"]*)"`).exec(attrs)?.[1]
+  return new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs)?.[1]
 }
 
 function withExternalRel(attrs: string): string {
@@ -68,7 +68,7 @@ function withArrow(inner: string): string {
 export function decorateExternalLinks(html: string, ctx: LinkContext): string {
   return html.replace(ANCHOR, (anchor, attrs: string, inner: string) => {
     const href = attribute(attrs, 'href')
-    if (href === undefined || /\btarget=/.test(attrs)) return anchor
+    if (href === undefined || attribute(attrs, 'target') !== undefined) return anchor
     if (!isExternalHref(href.replaceAll('&amp;', '&'), ctx)) return anchor
     const classes = (attribute(attrs, 'class') ?? '').split(/\s+/)
     const isTextLink = !classes.includes('btn') && !inner.includes('<svg')

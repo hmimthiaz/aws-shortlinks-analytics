@@ -108,6 +108,18 @@ describe('decorateExternalLinks', () => {
     expect(decorateExternalLinks(html, ctx)).toBe(html)
   })
 
+  it('decorates a link whose address contains target=', () => {
+    const out = decorateExternalLinks('<a href="https://other.org/?target=1">x</a>', ctx)
+    expect(out).toContain('target="_blank"')
+    expect(out).toContain('rel="noopener noreferrer"')
+    expect(out).toContain(NOTE)
+  })
+
+  it('leaves a link with its own target attribute alone', () => {
+    const html = '<a href="https://other.org/" target="_self">x</a>'
+    expect(decorateExternalLinks(html, ctx)).toBe(html)
+  })
+
   it('changes nothing on a second run', () => {
     const once = decorateExternalLinks('<a href="https://e.com">read more</a>', ctx)
     expect(decorateExternalLinks(once, ctx)).toBe(once)
