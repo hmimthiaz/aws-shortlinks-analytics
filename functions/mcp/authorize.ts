@@ -1,0 +1,158 @@
+import { randomBytes } from 'node:crypto'
+import { MCP_SCOPE, PENDING_TTL_MS, mcpIssuer, mcpResource } from '../../src/shared/mcp-oauth.js'
+import { redirect } from '../app/http.js'
+import type { ClientDocResult } from './client-metadata.js'
+import { DCR_CLIENT_ID, redirectMatches } from './clients.js'
+import type { McpSite } from './context.js'
+import { htmlError, type McpResult } from './http.js'
+import { BusyError, type PreSignInCaps } from './limits.js'
+import type { McpStore } from './mcp-store.js'
+
+export interface AuthorizeDeps {
+  site: McpSite
+  store: Pick<McpStore, 'getClient' | 'touchClient' | 'putPending'>
+  caps: Pick<PreSignInCaps, 'site'>
+  fetchClientDoc: (clientId: string) => Promise<ClientDocResult>
+  now: () => number
+  random?: (n: number) => Buffer
+}
+
+type Query = Record<string, string | undefined>
+
+interface Client {
+  clientName: string
+  clientDomain: string
+  redirectUris: string[]
+  registered: boolean
+}
+
+const MAX_PARAM_LENGTH = 2048
+const MAX_STATE_LENGTH = 1024
+const CODE_CHALLENGE = /^[A-Za-z0-9_-]{43}$/
+
+const unknownApp = () =>
+  htmlError(400, 'Unknown app', 'This app could not be identified. Start again from the app.')
+
+function presentParam(value: string | undefined): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_PARAM_LENGTH
+}
+
+async function resolveClient(
+  clientId: string,
+  redirectUri: string,
+  deps: AuthorizeDeps,
+  now: number,
+): Promise<Client | undefined> {
+  if (clientId.startsWith('https://')) {
+    const result = await deps.fetchClientDoc(clientId)
+    if (!result.ok) return undefined
+    return {
+      clientName: result.doc.clientName,
+      clientDomain: new URL(clientId).hostname,
+      redirectUris: result.doc.redirectUris,
+      registered: false,
+    }
+  }
+  if (!DCR_CLIENT_ID.test(clientId)) return undefined
+  const client = await deps.store.getClient(clientId, now)
+  if (!client) return undefined
+  return {
+    clientName: client.clientName,
+    clientDomain: new URL(redirectUri).hostname,
+    redirectUris: client.redirectUris,
+    registered: true,
+  }
+}
+
+function scopeAllowed(scope: string | undefined): boolean {
+  if (scope === undefined) return true
+  return scope.split(' ').every((token) => token === '' || token === MCP_SCOPE)
+}
+
+function requestError(query: Query, resource: string): [string, string] | undefined {
+  if (query.response_type !== 'code') {
+    return ['unsupported_response_type', 'Only the code response type is supported.']
+  }
+  if (query.code_challenge_method !== 'S256' || !CODE_CHALLENGE.test(query.code_challenge ?? '')) {
+    return ['invalid_request', 'A S256 code challenge is required.']
+  }
+  if (query.resource !== undefined && query.resource !== resource) {
+    return ['invalid_target', 'Unknown resource.']
+  }
+  if (query.state !== undefined && query.state.length > MAX_STATE_LENGTH) {
+    return ['invalid_request', 'state is too long.']
+  }
+  if (!scopeAllowed(query.scope)) {
+    return ['invalid_scope', `Only the ${MCP_SCOPE} scope is supported.`]
+  }
+  return undefined
+}
+
+function errorRedirect(
+  redirectUri: string,
+  error: string,
+  description: string,
+  state: string | undefined,
+  issuer: string,
+): McpResult {
+  const params = new URLSearchParams({ error, error_description: description })
+  if (state !== undefined && state.length <= MAX_STATE_LENGTH) params.set('state', state)
+  params.set('iss', issuer)
+  const separator = redirectUri.includes('?') ? '&' : '?'
+  return redirect(`${redirectUri}${separator}${params.toString()}`)
+}
+
+export async function authorize(query: Query, deps: AuthorizeDeps): Promise<McpResult> {
+  try {
+    const cap = await deps.caps.site('AUTHORIZE')
+    if (!cap.ok) return htmlError(429, 'Too many sign-in requests', cap.message)
+  } catch (error) {
+    if (error instanceof BusyError) return htmlError(503, 'Busy', 'Busy, try later.')
+    throw error
+  }
+
+  const clientId = query.client_id
+  const redirectUri = query.redirect_uri
+  if (!presentParam(clientId) || !presentParam(redirectUri)) {
+    return htmlError(400, 'Bad request', 'client_id and redirect_uri are required.')
+  }
+
+  const now = deps.now()
+  const client = await resolveClient(clientId, redirectUri, deps, now)
+  if (!client) return unknownApp()
+  if (!redirectMatches(client.redirectUris, redirectUri)) {
+    return htmlError(
+      400,
+      'Wrong return address',
+      'This app asked to return to an address it did not register.',
+    )
+  }
+
+  const resource = mcpResource(deps.site.mcpHost)
+  const failure = requestError(query, resource)
+  if (failure) {
+    return errorRedirect(
+      redirectUri,
+      failure[0],
+      failure[1],
+      query.state,
+      mcpIssuer(deps.site.mcpHost),
+    )
+  }
+
+  if (client.registered) await deps.store.touchClient(clientId, now)
+  const random = deps.random ?? randomBytes
+  const requestId = random(16).toString('base64url')
+  await deps.store.putPending({
+    requestId,
+    clientId,
+    clientName: client.clientName,
+    clientDomain: client.clientDomain,
+    redirectUri,
+    codeChallenge: query.code_challenge as string,
+    state: query.state,
+    resource,
+    expiresAt: now + PENDING_TTL_MS,
+  })
+  return redirect(`${deps.site.appOrigin}/connect?request=${requestId}`)
+}
