@@ -235,7 +235,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
         },
         startKey,
       ),
-      startKey ? undefined : links.ownerCounts(sub),
+      startKey || q || status ? undefined : links.ownerCounts(sub),
     ])
     return page(result, encodeIndexCursor, counts)
   }

@@ -288,6 +288,32 @@ describe('mountList', () => {
     expect(onCounts).toHaveBeenCalledWith({ unread: 2 })
   })
 
+  it('keeps the last tab badges when a first page comes back without counts', async () => {
+    apiMock
+      .mockResolvedValueOnce({ status: 200, body: { items: [], counts: { active: 3 } } })
+      .mockResolvedValueOnce({ status: 200, body: { items: [] } })
+    const root = new FakeNode('div')
+    mountList<Item>(root as unknown as HTMLElement, {
+      endpoint: '/api/links',
+      searchPlaceholder: 'Search links',
+      noun: ['link', 'links'],
+      renderRow: (item) => new FakeNode('li', item.id) as unknown as HTMLElement,
+      empty: () => new FakeNode('div') as unknown as HTMLElement,
+      onSignedOut: () => undefined,
+      tabs: [{ href: '#/links', label: 'Active', countKey: 'active', active: true }],
+      filter: { param: 'status', label: 'Status', options: [['paused', 'Paused']] },
+    })
+    await flush()
+    const badge = byTag(root, 'a')[0]?.children.find((n) => n.tag === 'span')
+    expect([badge?.textContent, badge?.hidden]).toEqual(['3', false])
+    const select = byTag(root, 'select')[0]!
+    select.value = 'paused'
+    select.fire('change')
+    await flush()
+    expect(apiMock).toHaveBeenLastCalledWith('/api/links?status=paused', expect.anything())
+    expect([badge?.textContent, badge?.hidden]).toEqual(['3', false])
+  })
+
   it('offers Keep searching when a batch is empty but has a cursor', async () => {
     apiMock.mockResolvedValueOnce({ status: 200, body: { items: [], nextCursor: 'c1' } })
     const root = mount()

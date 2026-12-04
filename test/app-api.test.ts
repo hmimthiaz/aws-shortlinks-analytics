@@ -405,11 +405,22 @@ describe('app api', () => {
       undefined,
     )
     expect(parse(res).items).toEqual([a])
-    expect(parse(res).counts).toEqual({ active: 3, deleted: 1 })
-    expect(links.ownerCounts).toHaveBeenCalledWith('1234567890')
     await call('GET', '/api/links', { query: { deleted: '1' } })
     expect(links.ownerLinks).toHaveBeenLastCalledWith('1234567890', { deleted: true }, undefined)
     expect(members.profiles).not.toHaveBeenCalled()
+  })
+
+  it('counts own links only on an unfiltered first page', async () => {
+    const { links, call } = setup()
+    links.ownerLinks.mockResolvedValue({ links: [] })
+    for (const query of [{ status: 'paused' }, { q: 'doc' }]) {
+      const res = await call('GET', '/api/links', { query })
+      expect(parse(res)).not.toHaveProperty('counts')
+    }
+    expect(links.ownerCounts).not.toHaveBeenCalled()
+    const res = await call('GET', '/api/links')
+    expect(parse(res).counts).toEqual({ active: 3, deleted: 1 })
+    expect(links.ownerCounts).toHaveBeenCalledWith('1234567890')
   })
 
   it('rejects a bad own-list status or search', async () => {
