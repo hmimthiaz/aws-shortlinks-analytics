@@ -44,7 +44,6 @@ const customSite: LoadedSite = {
         bytes: Buffer.from('x'),
         width: 800,
         height: 400,
-        contentType: 'image/png',
       },
     ],
   ]),

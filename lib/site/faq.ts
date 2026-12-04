@@ -1,5 +1,6 @@
 import { recheckCadence } from './features.js'
 import { formatInline } from './inline.js'
+import { JOINING_CLOSED } from './copy.js'
 import type { PageContext } from './sections.js'
 
 export interface FaqItem {
@@ -28,7 +29,7 @@ export function faqItems(ctx: PageContext): FaqItem[] {
   const cadence = recheckCadence(limits.recheckIntervalDays)
   const invite = invitesEnabled
     ? "Ask a member to invite you, or sign in with Google and write a line about why you'd like to join. The admin reviews every request."
-    : 'Joining is currently closed. Members can still sign in.'
+    : JOINING_CLOSED
   const safe = `Every link is checked before it goes live: redirects are followed and the address is checked with Google Web Risk and a blocklist. Live links are checked again ${cadence} while they're being clicked, and a harmful link is switched off. Spotted one? Report it on the`
   const record =
     "The time, which link, your country, the referring site's domain and your browser's user-agent string. Never your IP address, never the full referring address, and no cookies on redirects."

@@ -134,7 +134,6 @@ describe('JSON-LD, with fixture content', () => {
           bytes: Buffer.from('png'),
           width: 1,
           height: 1,
-          contentType: 'image/png',
         },
       ],
     ]),

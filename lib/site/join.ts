@@ -1,3 +1,4 @@
+import { JOINING_CLOSED } from './copy.js'
 import type { PageContext } from './sections.js'
 
 const ART_KEY =
@@ -58,7 +59,7 @@ function row(step: Step, index: number): string {
 export function renderJoin(ctx: PageContext): string {
   const intro = ctx.values.invitesEnabled
     ? 'No passwords, no long forms. Four steps from signing in to sharing your first link.'
-    : 'Joining is currently closed. Members can still sign in.'
+    : JOINING_CLOSED
   return `<section id="how" class="scroll-mt-20 border-y border-base-300 bg-base-200 py-20">
       <div class="mx-auto grid max-w-6xl gap-12 px-4 lg:grid-cols-[1fr_1.6fr]">
         <div class="lg:sticky lg:top-28 lg:self-start">

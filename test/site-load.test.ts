@@ -89,7 +89,7 @@ describe('loadSiteContent', () => {
   it('reads size and type of a referenced image', () => {
     const path = setup({ operator: { photo: 'me.png' } }, { 'me.png': png(30, 20) })
     const image = loadSiteContent(path).images.get('me.png')
-    expect(image).toMatchObject({ width: 30, height: 20, contentType: 'image/png' })
+    expect(image).toMatchObject({ width: 30, height: 20 })
   })
 
   it('reports the file date as updatedAt', () => {

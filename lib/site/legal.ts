@@ -25,6 +25,12 @@ export function renderTermsExtra(ctx: PageContext): string {
   return renderBlocks(blocks, { ...ctx.link, images: ctx.values.site.images })
 }
 
+export function renderPrivacyExtra(ctx: PageContext): string {
+  const blocks = ctx.values.site.content.legal?.privacy?.extraBlocks
+  if (!blocks) return ''
+  return renderBlocks(blocks, { ...ctx.link, images: ctx.values.site.images })
+}
+
 export function renderPrivacyRetention(ctx: PageContext): string {
   const contact = ctx.values.contactForm
     ? ', contact messages {{CONTACT_MESSAGE_DAYS}} in the inbox'

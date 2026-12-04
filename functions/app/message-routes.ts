@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { CONTACT_TOPICS, type ContactTopic } from '../../src/shared/contact.js'
+import { MESSAGES_INDEX_PK } from '../../src/shared/table-keys.js'
 import type { ApiDeps, ApiRequest, Routes } from './api.js'
 import type { ContactStore, MessageItem } from './contact-store.js'
 import { errorResult, json, noContent, type Result } from './http.js'
@@ -39,7 +40,7 @@ export function createMessageRoutes(deps: ApiDeps): Routes {
     let startKey
     if (query.cursor) {
       startKey = decodeIndexCursor(query.cursor)
-      if (!startKey || startKey.gsi1pk !== 'MESSAGES') return invalidRequest()
+      if (!startKey || startKey.gsi1pk !== MESSAGES_INDEX_PK) return invalidRequest()
     }
     const now = deps.now()
     const options: { topic?: ContactTopic; q?: string; now: number } = { now }

@@ -1,4 +1,5 @@
 import { formatInline } from './inline.js'
+import { JOINING_CLOSED } from './copy.js'
 import type { PageContext } from './sections.js'
 
 const GOOGLE_G =
@@ -21,7 +22,7 @@ export function renderHero(ctx: PageContext): string {
     : ''
   const subline = invitesEnabled
     ? 'Already a member? Sign in. Not yet? Ask a member for an invite, or request one.'
-    : 'Joining is currently closed. Members can still sign in.'
+    : JOINING_CLOSED
   return `<div class="hero-glow" aria-hidden="true"></div>
       <div class="grid-bg absolute inset-0" aria-hidden="true"></div>
       <div class="relative mx-auto max-w-6xl px-4 pt-20 pb-10 text-center max-sm:pt-14">
@@ -46,7 +47,7 @@ export function renderClosing(ctx: PageContext): string {
   )
   const subline = invitesEnabled
     ? 'No invite yet? Sign in and ask to join; the admin reviews every request.'
-    : 'Joining is currently closed. Members can still sign in.'
+    : JOINING_CLOSED
   return `<div class="mx-auto max-w-6xl px-4 pt-24 text-center">
         <h2 class="text-4xl font-bold tracking-tight text-balance">${headline}</h2>
         <p class="mt-3 text-base-content/70">${subline}</p>

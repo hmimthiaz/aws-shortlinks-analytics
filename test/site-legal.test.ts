@@ -41,6 +41,9 @@ const withExtras: LoadedSite = {
         independenceExtra: 'This service is run independently.',
         extraBlocks: [{ type: 'paragraph', text: 'Extra terms paragraph.' }],
       },
+      privacy: {
+        extraBlocks: [{ type: 'paragraph', text: 'Extra privacy paragraph.' }],
+      },
     },
   },
 }
@@ -115,6 +118,22 @@ describe('terms page with site content', () => {
 
 const privacy = (more: Partial<SiteValues> = {}): string =>
   (renderSite(SITE_DIR, values(NEUTRAL_SITE, more)).get('privacy.html') ?? '').replace(/\s+/g, ' ')
+
+describe('privacy page extra blocks', () => {
+  const page = (site: LoadedSite): string =>
+    (renderSite(SITE_DIR, values(site)).get('privacy.html') ?? '').replace(/\s+/g, ' ')
+
+  it('appends the extra blocks after the Changes section', () => {
+    const html = page(withExtras)
+    expect(html.indexOf('Extra privacy paragraph.')).toBeGreaterThan(html.indexOf('id="changes"'))
+  })
+
+  it('renders nothing when there are none', () => {
+    const html = page(NEUTRAL_SITE)
+    expect(html).not.toContain('Extra privacy paragraph.')
+    expect(html).not.toContain('{{')
+  })
+})
 
 const PRIVACY_IDS = [
   'who-is-responsible',

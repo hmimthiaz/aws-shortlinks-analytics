@@ -52,12 +52,7 @@ const expectedSourceUrl = repositoryUrl.replace(/^git\+/, '').replace(/\.git$/, 
 
 const imageSite: LoadedSite = {
   content: {},
-  images: new Map([
-    [
-      'me.png',
-      { name: 'me.png', bytes: Buffer.from('png'), width: 1, height: 1, contentType: 'image/png' },
-    ],
-  ]),
+  images: new Map([['me.png', { name: 'me.png', bytes: Buffer.from('png'), width: 1, height: 1 }]]),
 }
 
 function pageDir(body: string): string {

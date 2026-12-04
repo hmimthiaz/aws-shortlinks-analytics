@@ -8,12 +8,12 @@ const ASSETS_FOLDER = 'site-assets'
 const MAX_FILES = 20
 const MAX_BYTES = 1_048_576
 
-const KINDS: Record<string, { kind: ImageKind; contentType: string }> = {
-  png: { kind: 'png', contentType: 'image/png' },
-  jpg: { kind: 'jpeg', contentType: 'image/jpeg' },
-  jpeg: { kind: 'jpeg', contentType: 'image/jpeg' },
-  webp: { kind: 'webp', contentType: 'image/webp' },
-  avif: { kind: 'avif', contentType: 'image/avif' },
+const KINDS: Record<string, ImageKind> = {
+  png: 'png',
+  jpg: 'jpeg',
+  jpeg: 'jpeg',
+  webp: 'webp',
+  avif: 'avif',
 }
 
 export interface SiteImage {
@@ -21,7 +21,6 @@ export interface SiteImage {
   bytes: Buffer
   width: number
   height: number
-  contentType: string
 }
 
 export interface LoadedSite {
@@ -102,13 +101,13 @@ function loadImages(
     if (!files.has(name)) invalid(path, field, 'file not found in config/site-assets/')
     const bytes = readFileSync(join(folder, name))
     if (bytes.length > MAX_BYTES) invalid(path, field, 'larger than 1 MB')
-    const type = KINDS[extname(name).slice(1).toLowerCase()]
-    if (!type) invalid(path, field, 'not a readable image')
+    const kind = KINDS[extname(name).slice(1).toLowerCase()]
+    if (!kind) invalid(path, field, 'not a readable image')
     try {
-      const { width, height } = imageSize(bytes, type.kind)
-      images.set(name, { name, bytes, width, height, contentType: type.contentType })
+      const { width, height } = imageSize(bytes, kind)
+      images.set(name, { name, bytes, width, height })
     } catch {
-      invalid(path, field, `not a readable ${type.kind} image`)
+      invalid(path, field, `not a readable ${kind} image`)
     }
   }
   return images

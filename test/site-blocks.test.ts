@@ -8,7 +8,6 @@ const image: SiteImage = {
   bytes: Buffer.from(''),
   width: 640,
   height: 480,
-  contentType: 'image/png',
 }
 const ctx: BlockContext = {
   domain: 'example.com',
