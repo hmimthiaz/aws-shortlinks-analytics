@@ -64,7 +64,7 @@ Settings are named in backticks with their defaults; every limit is listed in [C
 ### Sending
 
 - Each invite is for one address, which must be a Google account: Gmail, or a Google Workspace address.
-- The invite is mailed to, and listed as, the address as typed.
+- The invite is mailed to the address as typed, and listed under it while it is waiting.
 - Matching uses the normalised address: lower case, and for Gmail, dots and anything after `+` dropped. `googlemail.com` counts as `gmail.com`.
 - The admin can switch invites off for one member, or grant extra slots (up to 99 in all).
 - A permanently bounced invite email also switches that member's invites off; see [Email](email.md).
@@ -79,7 +79,7 @@ Settings are named in backticks with their defaults; every limit is listed in [C
 
 ### Limits on addresses
 
-- Invites cannot be cancelled. An open invite stays open until it is accepted or expires; then its slot frees.
+- Invites cannot be cancelled. An open invite stays open until it is accepted, expires or its sender leaves; then its slot frees.
 - One live invite per address. Only the admin can send another invite to an address that already has one.
 - An invite that expires unused keeps a keyed hash of the address for `inviteMemoryDays`, refusing new member invites to it.
 - An invite closed because its sender was blocked or deleted their account keeps that memory for at least `inviteMemoryDays` from closing.
@@ -97,7 +97,7 @@ Settings are named in backticks with their defaults; every limit is listed in [C
 | `deletedLinkRecoveryDays` | 7 | Days a deleted link can be restored |
 
 - Members get random codes only. The admin can choose a code.
-- The admin is exempt from `linksPerUserPerDay` and `editCooldownHours`. Every link create and edit is still checked; see [Link safety](link-safety.md).
+- The admin is exempt from `linksPerUserPerDay` and `editCooldownHours`. Every link creation and destination edit is still checked; see [Link safety](link-safety.md).
 - A link switched off for safety or by the admin is locked: its owner cannot edit, switch on or delete it.
 - The admin cannot switch on a link its owner switched off.
 - Deleting a link stops it within about 60 seconds and keeps it under Deleted for `deletedLinkRecoveryDays`.
@@ -124,7 +124,7 @@ Settings are named in backticks with their defaults; every limit is listed in [C
 - A block records both the Google account ID and the email. Block records have no expiry.
 - A blocked person cannot request, be invited, accept an invite or come back.
 - The admin can also block an email or a Google account ID with no member behind it.
-- A member an email block missed is blocked in full at their next sign-in. Examples: they had joined moments before, or their Google email changed.
+- A member an email block missed is blocked in full at their next request to the app. Examples: they had joined moments before, or their Google email changed.
 - Blocking an account its owner deleted keeps the deletion: the account is still purged, and the block stays after the purge.
 - Removing that block never restores the account.
 
@@ -145,7 +145,7 @@ Each run:
 4. Purges links and accounts past their recovery window.
 5. Resumes blocklist sweeps that did not finish.
 
-- The job saves its place in the table and resumes there if it runs out of time.
+- The table pass saves its place and resumes there if the job runs out of time. Stranger cleanup starts over.
 
 ## Address key
 

@@ -51,7 +51,7 @@ What a deployment stores about visitors and members, for how long, and what it n
 
 - Link destinations are sent to Google Web Risk when a link is created or edited and when it is re-checked.
 - Redirect chains are stored as host and path only, never query strings.
-- The destination itself is stored in full, as entered.
+- The destination itself is stored in full, as a normalised URL.
 - See [link safety](link-safety.md).
 
 ## Abuse investigation
@@ -72,5 +72,6 @@ What a deployment stores about visitors and members, for how long, and what it n
 
 - A message keeps the topic, name, email, message text and, for a harmful-link report, the short link.
 - No IP address or browser details are kept with it. The reCAPTCHA score is stored as a number.
+- With `emailsEnabled` on, each new message is also emailed to `contactEmail`. That copy stays in that mailbox.
 - The contact page sends the visitor's IP address and browser data to Google reCAPTCHA Enterprise.
 - See [email](email.md) and [website](website.md).

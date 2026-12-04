@@ -30,10 +30,10 @@ What the app sends through Amazon SES, the two switches that control it, how bou
 
 ## Look of the emails
 
-- Emails to people are HTML with a plain-text version.
+- Invite and welcome emails are HTML with a plain-text version. Notices and admin alerts are plain text.
 - The site icon travels inside the message (`multipart/related`, inline), so there are no remote images.
 - Links are not rewritten and no tracking pixels are added.
-- The app sends these as raw messages, so its role also holds `ses:SendRawEmail` on the mail identity and configuration set.
+- The app sends the HTML emails as raw messages, so its role also holds `ses:SendRawEmail` on the mail identity and configuration set.
 
 ## Switches
 
@@ -54,7 +54,7 @@ Both are top-level settings in `config/deploy.json` and default to `false`.
 - The rule `shortlinks-<slug>-mail-events` passes every bounce to the jobs Lambda, which acts only on permanent invite bounces.
 - A permanent bounce of a member's invite sets `invitesOff: bounce` on that member and emails `alertEmail`.
 - A permanent bounce of an admin invite emails `alertEmail` only. No record changes.
-- Complaints and rejects reach no handler. SES suppresses the address and the complaint alarm watches the rate.
+- Complaints and rejects reach no handler. SES suppresses complaining addresses, and the complaint alarm watches the rate.
 - A second bounce for a member already switched off changes nothing.
 - Other bounce types, and bounces of other email kinds, are ignored.
 - Two alarms watch your sending reputation. See [Operations](operations.md#alarms).

@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for helping. This project is a deployable, invite-only URL shortener for AWS; read the
-[README](README.md) for what it does and how a deployment works.
+[README](README.md) for what it does; `docs/deploy/` for deploying.
 
 ## Reporting bugs and asking for features
 
@@ -40,7 +40,7 @@ requests are merged with a merge commit, never squashed or rebased, so history s
 - **Privacy.** Never log or store visitor IP addresses, member email addresses or Google account
   IDs. If a change alters what is stored or for how long, update `site/privacy.html` in the same
   pull request.
-- **Docs.** Update the README when behaviour, configuration or deployment steps change.
+- **Docs and changelog.** When behaviour, configuration or deployment steps change, update the page in [docs/](docs/README.md) and add a line under Unreleased in [CHANGELOG.md](CHANGELOG.md). A new setting also goes in `config/deploy.example.json` (or `config/site.example.json`) and `docs/configuration.md` (or `docs/site-content.md`); tests check this.
 - **Infrastructure checks.** Infrastructure changes must pass cdk-nag (AwsSolutions), which runs
   on every synth; any exception is acknowledged next to its resource with a written reason.
 - **Deployed identity.** Renames must not change deployed resources; `test/stack-identity.test.ts`

@@ -8,7 +8,7 @@ Your words and images for the home, About, terms and privacy pages live in one p
 
 - `config/site.json` is git-ignored. Start from `config/site.example.json`.
 - Set `SHORTLINKS_SITE` to use another path. The images then go in `site-assets/` next to that file.
-- With no file, the site is neutral. Every key is optional.
+- With no file, the site is neutral. Every top-level key is optional; a block, FAQ item or social entry has its own required fields.
 - Unknown keys fail the check. Any bad value stops the synth and names the field.
 - Feature cards, How to join and the product picture follow the product's settings, not this file.
 
@@ -31,7 +31,7 @@ Fields marked "inline" take light formatting.
 | Key | Limit | Notes |
 | --- | --- | --- |
 | `sourceUrl` | `https://` URL, 2,000 characters | Source code link. Defaults to the repository URL in `package.json`. |
-| `footerNote` | inline, 200 characters | `{heart}` and `{flag:xx}` become a heart and a flag. |
+| `footerNote` | inline, 200 characters | `{heart}` and `{flag:xx}` become a heart and a flag. A country code with no bundled flag fails the check. |
 | `socialImage` | image file name | Link-preview image. Needs a file in `config/site-assets/`. Without it, the built-in card is used. |
 
 ## `operator`
@@ -66,7 +66,7 @@ Networks: `linkedin`, `github`, `x`, `instagram`, `facebook`, `youtube`, `thread
 | --- | --- |
 | `about.title` | inline, 120 characters |
 | `about.blocks` | at most 40 blocks |
-| `about.signature` | plain text, 120 characters |
+| `about.signature` | inline rules, 120 characters; shown as plain text |
 | `about.disclaimer` | inline, 300 characters |
 
 ## `legal`
@@ -77,9 +77,10 @@ Networks: `linkedin`, `github`, `x`, `instagram`, `facebook`, `youtube`, `thread
 | `legal.terms.extraBlocks` | at most 40 blocks |
 | `legal.privacy.extraBlocks` | at most 40 blocks |
 
+- `legal.terms` and `legal.privacy` group the keys of each page.
 - Headings in `extraBlocks` also appear in that page's "On this page" list.
 - Give each heading a title not used by a built-in heading on the same page.
-- A repeated title gets a `-2` suffix on its link target and is listed twice.
+- A heading whose link target is taken gets `-2`, then `-3` and so on, and is listed again.
 
 ## Blocks
 
@@ -91,7 +92,7 @@ Used in `about.blocks`, `legal.terms.extraBlocks` and `legal.privacy.extraBlocks
 | `heading` | `heading.text` | inline, 120 characters |
 | `image` | `image.src`, `image.alt`, `image.decorative`, `image.caption`, `image.width` | see below |
 | `quote` | `quote.text`, `quote.cite` | text inline, 2,000 characters; cite plain, 120 characters, optional |
-| `list` | `list.items[]` | 1-20 items, each inline, 2,000 characters |
+| `list` | `list.items` | 1-20 items, each inline, 2,000 characters |
 | `timeline` | `timeline.items[]` | 1-8 items, fields below |
 | `callout` | `callout.title`, `callout.text` | title inline, 120 characters; text inline, 2,000 characters |
 | `button` | `button.label`, `button.href` | label plain, 60 characters; href is `https://`, `/path` or `mailto:` |
@@ -124,7 +125,8 @@ Image keys are `socialImage`, `operator.photo` and `image.src` in any block. The
 | Folder | `config/site-assets/` |
 | Name | Starts with a letter or digit; letters, digits, `.`, `_` and `-`; up to 100 characters before the extension |
 | Formats | `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif` with a lowercase extension; no SVG |
-| Size | At most 1 MB each |
+| Size | At most 1 MiB each |
+| Dimensions | At most 20,000 pixels a side |
 | Count | At most 20 files in the folder |
 | Content | Must be a readable image of its type |
 

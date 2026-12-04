@@ -67,7 +67,7 @@ Turn on the public contact form with reCAPTCHA Enterprise, in two deploys.
 - The message from step 8 → appears on the app's Messages page
 
 ## If it fails
-- The curl answers `503` with `paused`: the secret or key is wrong, or a daily cap was reached.
+- The curl answers `503` with `paused`: the secret or key is wrong, Google did not answer, or a daily cap was reached.
 - Daily caps are `limits.contactMessagesPerDay` and `limits.contactAssessmentsPerDay`. The WAF rule uses `limits.contactRateLimitPer5Min`. See [Configuration](../configuration.md).
 - Each message also passes a hidden honeypot field. A filled one is dropped without a notice.
 

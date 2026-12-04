@@ -31,12 +31,13 @@ Create one test link and check that redirects, errors and the re-check job behav
 | `curl -sI https://<domain>/SMOKE1` | `302`, same destination (codes ignore case) |
 | `curl -sI https://<domain>/no-such-link` | `404` |
 | `curl -sI https://<domain>/` | `200` (the public site) |
-| `curl -sI "https://<domain>/smoke1?utm_source=test"` | `302`, `location` carries `utm_source=test` |
+| `curl -sI "https://<domain>/smoke1?utm_source=test&x=1"` | `302`, `location` carries `utm_source=test` but not `x=1` |
 | `curl -sI https://www.<domain>/smoke1` | `301` to `https://<domain>/smoke1` |
 
 - The UTM row applies when `passUtmTags` is `true`. The `www` row applies when `redirectWww` is `true`.
 - The UTM tag is added only if the destination does not already set it, is not a signed URL, and the value is plain text.
-- The re-check output contains `"done":true`. A run that checked links prints `false`; the next run finds nothing left.
+- The re-check output contains `"done":true`. A run that checked links prints `false`; repeat until one finds nothing left.
+- `"stopped":"daily_limit"` means the daily share is used: repeat the next day. With `"web_risk"`, check the key first.
 - A run can take up to 15 minutes, hence `--cli-read-timeout 900`. See [operations](../operations.md) for what the job does.
 - The join-request form appears only when `invitesEnabled` is on. [Step 20](20-invites-on.md) checks it.
 

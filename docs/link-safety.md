@@ -42,7 +42,7 @@ Each link stores `redirectChain` (host and path only, never query strings) and `
 |---|---|---|
 | `maxRedirectHops` | 5 | Redirects followed before the link is refused |
 | `fetchTimeoutMs` | 2000 | Time allowed for each hop |
-| `checkBudgetMs` | 8000 | Time allowed for the whole check |
+| `checkBudgetMs` | 8000 | Time allowed for following the redirects; Web Risk calls come after |
 | `webRiskTimeoutMs` | 2000 | Time allowed for each Web Risk call |
 
 Allowed ranges and cross-checks between these values are in the [configuration reference](configuration.md). For the Lambda concurrency this check uses, see [reserved concurrency](deploy/17-reserved-concurrency.md).
@@ -62,7 +62,7 @@ Web Risk calls are capped per day so a runaway client cannot exceed Google's fre
 - Each check reserves `maxRedirectHops` + 1 calls and returns the calls it did not use.
 - At a limit, checks are refused with "Daily limit reached. Try again tomorrow." until the next day in `timeZone`.
 - The admin is notified once per local day, at the first limit reached. With `emailsEnabled` off, no email is sent. See [email](email.md).
-- A second check by the same person while one runs is refused with "Another link check is running."
+- A second check by the same person while one runs is refused with "Another link check is running. Try again in a moment."
 - Config validation requires `linkChecksPerDay` x 31 to stay at or below 100,000, Google's free monthly allowance.
 
 ## Blocklist
@@ -119,7 +119,7 @@ aws logs tail /aws/lambda/shortlinks-<slug>-recheck --profile <profile> --region
 ```
 
 - Repeat the invoke until the `Re-check finished` log line shows `done: true`.
-- A run that checked links reports `done: false`. The next run finds nothing left and reports `true`.
+- A run that checked links reports `done: false`. Repeat until a run finds nothing left and reports `true`.
 - If a run stopped at the daily share, repeat on the next day.
 
 ## Web Risk key

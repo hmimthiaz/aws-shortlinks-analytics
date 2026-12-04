@@ -8,7 +8,7 @@ Ask AWS now for SES production access and a higher Lambda concurrency quota, bec
 - [Step 3: AWS SSO](03-aws-sso.md)
 
 ## Do
-1. Check whether SES already has production access in `<region>`.
+1. Pick the `region` you will deploy to; step 7 records it. Check whether SES already has production access in `<region>`.
    ```sh
    aws sesv2 get-account --profile <profile> --region <region>
    ```

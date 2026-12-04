@@ -8,8 +8,8 @@ Prices checked: 2026-12-04. Prices are for US East (N. Virginia) and vary by reg
 
 | Part | What you pay | Notes |
 | --- | --- | --- |
-| CloudFront, redirect distribution (`example.com`) | $15.00 (Pro flat-rate plan) | Required. Pro includes access logs, which click analytics read. See [CloudFront plans](14-cloudfront-plans.md). |
-| CloudFront, app distribution (`app.example.com`) | $0 (Free plan), $15.00 (Pro), or per use (pay-as-you-go) | Set by `appPricingPlan`: `free`, `pro` or `payAsYouGo`. |
+| CloudFront, redirect distribution (`example.com`) | $15.00 (Pro flat-rate plan) | Pro, or pay-as-you-go. The Free plan has no access logs, which click analytics read. See [CloudFront plans](14-cloudfront-plans.md). |
+| CloudFront, app distribution (`app.example.com`) | $0 (Free plan), $15.00 (Pro), or per use (pay-as-you-go) | Chosen in the CloudFront console; `appPricingPlan` (`free`, `pro` or `payAsYouGo`) must match. |
 | AWS WAF, both web ACLs | $0 on a flat-rate plan | Flat-rate plans include the web ACL. Rule limit: Free 5, Pro 25. |
 | AWS WAF, app web ACL on pay-as-you-go | $5.00 per web ACL + $1.00 per rule | 1 rule, or 2 with the contact form rule. Requests add $0.60 per 1M. From 1 February 2027: $0.01 an hour per protected resource (about $7.30) replaces the web ACL and rule charges. |
 | Secrets Manager | $0.40 per secret | 3 secrets always: `google-oauth`, `web-risk`, `address-key`. `recaptcha` adds a fourth. |
@@ -48,7 +48,7 @@ Prices checked: 2026-12-04. Prices are for US East (N. Virginia) and vary by reg
 | --- | --- | --- |
 | CloudFront Pro allowance | 10M requests, 50 TB data transfer, 50 GB S3 storage credit | No overage charges on flat-rate plans. AWS may slow delivery after sustained excess. |
 | CloudFront Free allowance | 1M requests, 100 GB data transfer, 5 GB S3 storage credit | App distribution traffic only. |
-| Lambda | 1M requests, 400,000 GB-seconds | `limits.redirectReservedConcurrency`, see [Reserved concurrency](17-reserved-concurrency.md). |
+| Lambda | 1M requests, 400,000 GB-seconds | Low traffic. `limits.redirectReservedConcurrency` caps a flood's rate, not the monthly total; see [Reserved concurrency](17-reserved-concurrency.md). |
 | DynamoDB storage | 25 GB | Small items: links, members, daily totals. |
 | Step Functions | 4,000 state transitions | About 560 a month from the stats runs. |
 | CloudWatch Logs | 5 GB ingestion, storage and queries | Log groups keep one month, the redirect access log group one day. |
@@ -90,14 +90,14 @@ Assumes 10,000 clicks, 20 members, 100 links, 200 emails, one region, the app on
 | **Per-use total** | | **about $0.09** | **about $0.05** |
 
 - Total for the sample month: about $16.25.
-- Fixed charges dominate. Clicks change the bill by cents until traffic grows by orders of magnitude.
+- Fixed charges dominate. At the sample's traffic, clicks add cents.
 
 ## Ways to keep it low
 
 - Keep the app distribution on the Free plan unless you need its access logs.
 - Attach the Route 53 hosted zone to the redirect distribution's plan.
 - Set `limits.redirectReservedConcurrency` to cap Lambda during a traffic flood. See [Reserved concurrency](17-reserved-concurrency.md).
-- Set `limits.monthlyBudgetUsd` (default 30). Alerts go out at 80% actual and 100% forecast spend.
+- Set `limits.monthlyBudgetUsd` (default 30). Alerts go out above 80% actual and 100% forecast spend.
 - The budget only sends alerts. It does not stop spending.
 - Leave `recaptcha` unset if you do not need the contact form. That saves one secret.
 - Choose SES à la carte pricing instead of the Essentials plan if your account was placed on it.

@@ -16,11 +16,11 @@ How people sign in to `app.<domain>`, how sessions work, and what the app shows:
 | Item | Value |
 | --- | --- |
 | Where the tokens live | `HttpOnly` cookies only; page script never sees a token |
-| ID token | 1 hour, renewed in the background from the refresh token |
+| ID token | 1 hour; a request that finds it expired renews it from the refresh token and retries |
 | Refresh token | 7 days; a sign-in lasts at most this long |
 | Sign-in cookie (state and PKCE verifier) | 10 minutes |
 
-- Signing out revokes the refresh token at Cognito, clears both cookies and ends the Cognito session.
+- Signing out tries to revoke the refresh token at Cognito, clears both cookies even if that fails, and ends the Cognito session.
 - A failed sign-in returns to the start page; the reason is logged, never shown.
 - To change the Google client secret, see [Operations](operations.md#google-client-secret).
 
@@ -36,10 +36,10 @@ Where they appear:
 
 | Who | Sees |
 | --- | --- |
-| Everyone signed in | Their own name and picture in the header and on the Account page |
+| Members and the admin | Their own name and picture in the header and on the Account page |
 | Admin | Names and pictures on Members, Requests and Blocked people, and each member's "invited by" |
 | Admin, on an accepted invite | The email and name of the person who joined |
-| Member, on an accepted invite | Only the name of the person who joined, and only while that person is an active member |
+| Member, on an accepted invite | Only the name of the person who joined, while they are an active member. The API response also carries their Google account ID. |
 
 ## Look
 
@@ -56,7 +56,7 @@ Where they appear:
 
 ## Lists and search
 
-- Lists show 25 items at a time, newest first, with "Load more".
+- Lists show up to 25 items at a time, newest first, with "Load more".
 - All links (admin) reads every link through the index `gsi2` (`gsi2pk = LINK`, `gsi2sk = <createdAt>#<code>`).
 - Search and filters run on the server over every item, not only the loaded rows.
 - A search term is 2 to 100 characters, matched in lower case.
@@ -69,7 +69,7 @@ Where they appear:
 | Requests | Email, Google account ID, reason, name | Pending, Rejected |
 | Members | Email, Google account ID, name | Active, Blocked, Deleted; how they joined |
 | Blocked people | Email, Google account ID, reason | Email or Google account ID |
-| A member's invites (admin) | Address as typed | Waiting, Accepted, Expired |
+| A member's invites (admin) | Address as typed, while the invite is waiting | Waiting, Accepted, Expired |
 
 ## Changes reach visitors
 

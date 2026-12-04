@@ -21,7 +21,7 @@ Every setting in `config/deploy.json`, grouped, with its default, allowed values
 | `awsProfile` | Required | Any string | AWS CLI profile used by every deploy. Empty (`""`) uses your default credentials. | Yes |
 | `expectedAccountId` | Required | 12 digits | Deploys refuse to run against any other account. | Before first deploy only |
 | `region` | Required | AWS region, such as `eu-west-1` | Where the stacks and their data live. CloudFront's certificate and WAF are always in `us-east-1`. | Before first deploy only |
-| `stackSlug` | Domain with dots as dashes (`example-com`) | 1-15 lowercase letters, digits and dashes, starting and ending with a letter or digit | The `<slug>` in every stack and resource name (`shortlinks-<slug>-…`). | Before first deploy only |
+| `stackSlug` | Domain with dots as dashes (`example-com`) | 1-15 lowercase letters, digits and dashes, starting and ending with a letter or digit | The `<slug>` in every stack name and named resource (`shortlinks-<slug>-…`). | Before first deploy only |
 
 ## Domain and names
 
@@ -32,10 +32,11 @@ Every setting in `config/deploy.json`, grouped, with its default, allowed values
 | `subdomains.app` | `app` | One lowercase DNS label, not `www` | The app lives at `<subdomains.app>.<domain>`. | Before first deploy only |
 | `subdomains.auth` | `auth` | One lowercase DNS label, not `www` | Google sign-in runs on `<subdomains.auth>.<domain>`. | Before first deploy only |
 | `mailSubdomain` | `mail` | One lowercase DNS label, not `www` | Emails come from `no-reply@<mailSubdomain>.<domain>`. | Before first deploy only |
-| `redirectWww` | `true` | `true`, `false` | `www.<domain>` sends a permanent redirect (301) to `https://<domain>`, keeping the path and query string. `false` leaves `www` without a DNS record. | Needs a step: `www.<domain>` must have no DNS record before you turn it on |
+| `redirectWww` | `true` | `true`, `false` | `www.<domain>` sends a permanent redirect (301) to `https://<domain>`, keeping the path and query string. `false` creates no `www` record. | Needs a step: `www.<domain>` must have no DNS record before you turn it on |
 | `appPricingPlan` | `free` | `free`, `pro`, `payAsYouGo` | Must match the CloudFront plan of the app distribution. Any value but `free` turns on the app's access logs. | Needs a step: [Step 14](deploy/14-cloudfront-plans.md) |
 
-- Renaming `subdomains.*` means new certificates, a new sign-in domain and a new Google redirect URI.
+- `subdomains` groups `app` and `auth`. Renaming either means new certificates.
+- Renaming `auth` also means a new sign-in domain and a new Google redirect URI. Renaming `app` changes the Cognito sign-in and sign-out URLs.
 - Each full app or auth hostname must be at most 64 characters. The deploy stops otherwise.
 
 ## People and email
@@ -46,7 +47,7 @@ Every setting in `config/deploy.json`, grouped, with its default, allowed values
 | `adminGoogleSub` | Required | Digits only, 1-255 | The admin's Google account ID. Only this account, with a verified email equal to `adminEmail`, is the admin. | Needs a step: [Step 13](deploy/13-admin-sign-in.md) |
 | `alertEmail` | Unset (uses `adminEmail`) | Email address or `null` | Receives alarm and budget emails. | Needs a step: confirm the new SNS subscription email after the deploy |
 | `contactEmail` | Required | Email address | Receives contact form notices. `/contact` shows it while the form is off. | Yes |
-| `operatorName` | Required | 1-100 characters, trimmed | The person or company named on the terms and privacy pages, and on About when `operator` is set. | Yes |
+| `operatorName` | Required | 1-100 characters, trimmed | The person or company named on the terms and privacy pages, and on About when `operator` is set, unless `about.signature` replaces it. | Yes |
 | `timeZone` | Required | IANA name, such as `Asia/Dubai`, or `UTC` | Days, daily caps and schedules use it. Changing it splits daily stats. | Before first deploy only |
 | `googleAnalyticsId` | Unset | GA4 ID, such as `G-ABC123XYZ`, or `null` | Turns on Google Analytics and the consent banner on the public site. Unset: neither. | Yes |
 
@@ -83,14 +84,14 @@ Every setting in `config/deploy.json`, grouped, with its default, allowed values
 
 | Setting | Default | Allowed | What it does | Change later? |
 | --- | --- | --- | --- | --- |
-| `limits.linksPerUserPerDay` | 20 | 1-1,000 | Links each user can create per day. | Yes |
+| `limits.linksPerUserPerDay` | 20 | 1-1,000 | Links each member can create per day. The admin is exempt. | Yes |
 | `limits.editCooldownHours` | 24 | 0-168 | Hours between a member's destination edits on one link. The admin is exempt. | Yes |
 
 ### Invites and requests
 
 | Setting | Default | Allowed | What it does | Change later? |
 | --- | --- | --- | --- | --- |
-| `limits.openInvitesPerMember` | 5 | 0-50 | Open invites a member can have at once. 0 turns member invites off. | Yes |
+| `limits.openInvitesPerMember` | 5 | 0-50 | Open invites a member can have at once. 0 turns member invites off, except extra slots the admin grants. | Yes |
 | `limits.inviteExpiryDays` | 3 | 1-30 | Invite lifetime. | Yes |
 | `limits.inviteMemoryDays` | 90 | 0-365 | Days an address from an expired or closed invite cannot be invited by a member. Kept only as a keyed hash. | Yes |
 | `limits.inviteEmailsPerDay` | 500 | 0-10,000 | Site-wide invite emails per day. Keep it at or below your SES daily quota. | Yes |
@@ -121,8 +122,8 @@ Every setting in `config/deploy.json`, grouped, with its default, allowed values
 | Setting | Default | Allowed | What it does | Change later? |
 | --- | --- | --- | --- | --- |
 | `limits.recheckChecksPerDay` | 1,000 | At least 0 | Share of `linkChecksPerDay` kept for the nightly re-check. | Yes |
-| `limits.recheckIntervalDays` | 7 | 1-90 | A link is re-checked at most this often. | Yes |
-| `limits.recheckLookbackDays` | 7 | 1-90 | Only links clicked in the last N days are re-checked. | Yes |
+| `limits.recheckIntervalDays` | 7 | 1-90 | The nightly pass re-checks a link at most this often. | Yes |
+| `limits.recheckLookbackDays` | 7 | 1-90 | The nightly pass re-checks only links clicked in the last N days. | Yes |
 | `limits.recheckBatchSize` | 50 | 1-500 | Links per re-check batch. | Yes |
 | `limits.recheckConcurrency` | 2 | 1-10 | Parallel re-check workers. | Yes |
 | `limits.recheckMaxLinksPerNight` | 500 | 1-10,000 | Most links re-checked in one night. | Yes |
@@ -133,7 +134,7 @@ Every setting in `config/deploy.json`, grouped, with its default, allowed values
 | --- | --- | --- | --- | --- |
 | `limits.fetchTimeoutMs` | 2,000 | 200-5,000 | Timeout per redirect hop. | Yes |
 | `limits.webRiskTimeoutMs` | 2,000 | 200-5,000 | Timeout per Web Risk call. | Yes |
-| `limits.checkBudgetMs` | 8,000 | 2,000-20,000 | Time for one whole link check. The redirect follower gets 1,000 ms less. | Yes |
+| `limits.checkBudgetMs` | 8,000 | 2,000-20,000 | Time for the redirect-following part of a check. The follower gets 1,000 ms less. Web Risk calls follow, under `webRiskTimeoutMs`. | Yes |
 | `limits.responseMarginMs` | 2,000 | 500-10,000 | Time kept free after a check to save the link and answer. | Yes |
 | `limits.appFunctionTimeoutSeconds` | 15 | 5-29 | App Lambda timeout. CloudFront waits one second longer on `/api/*`. | Yes |
 | `limits.fetcherFunctionTimeoutSeconds` | 10 | 2-29 | Link-checker Lambda timeout. | Yes |

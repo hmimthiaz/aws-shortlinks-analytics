@@ -30,7 +30,7 @@ This page only creates keys. Step 10 stores them: [Step 10: Secrets](10-secrets.
    | Authorised JavaScript origin | `https://auth.<domain>` |
    | Authorised redirect URI | `https://auth.<domain>/oauth2/idpresponse` |
 
-   If `subdomains.auth` in `config/deploy.json` is not `auth`, use that name in place of `auth` in both values.
+   If you will set `subdomains.auth` in step 7 to another label, use it in place of `auth` in both values.
 4. Copy the client ID and client secret. Step 10 stores them.
 
 ### Web Risk (required to create links)
@@ -56,7 +56,7 @@ Needed only for the contact form. Skip it if you do not enable the form.
 
 1. Create a Google Analytics 4 property and a web data stream for `<domain>`.
 2. Copy the measurement ID, which starts with `G-`.
-3. Put it in `config/deploy.json` as `googleAnalyticsId`. [Step 7](07-deploy-json.md) covers that file.
+3. Keep it for [Step 7](07-deploy-json.md), which sets it as `googleAnalyticsId`.
 
 ## Check
 - Google Auth Platform shows the client with the redirect URI `https://auth.<domain>/oauth2/idpresponse`.

@@ -29,6 +29,16 @@ Deploy all four stacks: the edge resources, the short links, the app site, and t
 - The new `auth.<domain>` sign-in domain can take up to an hour to work.
 - Re-running `pnpm run deploy` is safe. If it stops part way, run it again.
 
+## What the deploy creates
+
+| Stack | Main resources |
+| --- | --- |
+| `edge` | Certificates, the redirect and app web ACLs, the `shortlinks-<slug>-edge-alerts` topic and WAF alarm |
+| `app` | Data and stats tables, website bucket, redirect, fetcher, re-check and jobs Lambdas, the redirect distribution |
+| `app` (continued) | Firehose stream, click log bucket, Glue table, stats state machine, Athena workgroup, results bucket, SES identity, budget, alarms |
+| `admin` | User pool `shortlinks-<slug>-users`, app Lambda, app bucket and distribution, the `address-key` secret |
+| `logs` | Access log delivery from CloudFront to Firehose; app access logs when `appPricingPlan` is not `free` |
+
 ## Check
 - `pnpm run deploy` → exits with status 0.
 - Open `https://app.<domain>/` → the sign-in page shows **Sign in with Google**.

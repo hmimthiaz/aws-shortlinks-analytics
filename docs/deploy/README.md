@@ -64,9 +64,9 @@ Run `pnpm run deploy` each time. It is safe to re-run.
 | 7 | Invites and join requests on. | `invitesEnabled` |
 
 - No deploy is needed for the Web Risk secret.
-- A CloudFront plan needs a deploy only when you change `appPricingPlan` from `free`.
+- A CloudFront plan change needs a deploy only when `appPricingPlan` moves to or from `free`. See [Step 14](14-cloudfront-plans.md).
 - Deploys 5 and 6 apply only if you turn on the contact form.
-- Once you understand the steps, you can combine deploys.
+- Once you understand the steps, you can combine deploys, except 5 and 6. Combined, they publish the form before its API exists.
 
 ## Time
 

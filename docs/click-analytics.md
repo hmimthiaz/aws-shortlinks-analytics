@@ -6,7 +6,7 @@ How a click becomes a raw log record, how the daily totals are counted, and how 
 
 - CloudFront writes an access log record for each request to the redirect domain.
 - Records go to the log group `/aws/vendedlogs/shortlinks-<slug>/redirect-access`, kept 1 day.
-- The stack `shortlinks-<slug>-logs` in `us-east-1` sends them through the Firehose stream `shortlinks-<slug>-access-logs`.
+- The stack `shortlinks-<slug>-logs` in `us-east-1` sends them to the Firehose stream `shortlinks-<slug>-access-logs`, in your `region`.
 - Firehose buffers up to 15 minutes or 128 MiB, then writes Parquet files to a private S3 bucket.
 - The bucket expires objects after 396 days (about 13 months) and is kept if the stack is deleted.
 - The Glue database `shortlinks_<slug with underscores>` holds the table `redirect_access`.
@@ -44,7 +44,7 @@ All columns are strings. The table is partitioned by `dt`.
 
 ### Query the logs
 
-Run this in Athena:
+Run this in Athena in your `region`:
 
 ```sql
 SELECT dt, uri_stem, status, country, referrer_host
@@ -107,7 +107,7 @@ LIMIT 20;
 - Dates up to today are accepted. Logs are kept 13 months.
 - Start a recount only when no other stats run is in progress.
 - An older run that finishes later can overwrite newer totals.
-- Check with `aws stepfunctions list-executions --status-filter RUNNING --state-machine-arn <arn>`.
+- Check with `aws stepfunctions list-executions --profile <profile> --region <region> --status-filter RUNNING --state-machine-arn <arn>`.
 - After a failed-run email from the 02:15 run, recount both of its days (yesterday and the day before).
 
 ```sh

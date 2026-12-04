@@ -20,7 +20,7 @@ The pages live in `site/`. Your own words and images come from [Site content](si
 - Files under `site/assets/` are served at `/site/assets/...`. Other paths, apart from `/robots.txt`, `/sitemap.xml` and `/favicon.ico`, are short links.
 - `partials/` is inserted into pages and never uploaded on its own.
 - `404.html`, `link-disabled.html` and `link-removed.html` carry `noindex`. The first is served with status 404, the other two with 410.
-- Text files may be `.html`, `.css`, `.js`, `.svg` or `.txt`. Any other type fails the deploy.
+- Text files may be `.html`, `.css`, `.js`, `.svg` or `.txt`. Outside the binary folders, any other type fails the deploy.
 - Fonts, brand icons and custom images are uploaded as binary files.
 
 ## The `www` redirect
@@ -79,7 +79,7 @@ Section names: `head`, `header`, `footer`, `home-hero`, `features`, `how-to-join
 
 1. Edit the files in `site/`, or your site content.
 2. Run `pnpm run deploy`. It uploads the files and clears the CloudFront cache for the site paths.
-3. Wait up to 5 minutes. The redirect function caches each page for that long.
+3. Wait up to about 10 minutes. The redirect function and CloudFront each cache a page for 5 minutes.
 
 | Kind of file | Browser cache |
 | --- | --- |
@@ -100,7 +100,7 @@ Section names: `head`, `header`, `footer`, `home-hero`, `features`, `how-to-join
 - `lastmod` is the last Git commit to the page, `lib/site/` or `site/site.css`.
 - For `/` and `/about`, a later change to `config/site.json` moves it forward.
 - Pages share a social card and carry Open Graph and Twitter card tags. Set `socialImage` in [Site content](site-content.md#top-level-keys) to replace the built-in 1200×630 card.
-- Pages carry JSON-LD data: breadcrumbs on every page, and site, organisation, source code and FAQ entries on the home page.
+- Pages carry JSON-LD data: breadcrumbs on every indexed page, and site, organisation, source code and FAQ entries on the home page.
 - About adds a person entry when `operator` is set.
 - After the first deploy with `www` redirected to the bare domain, ask your search console to re-index the site.
 
@@ -109,7 +109,7 @@ Section names: `head`, `header`, `footer`, `home-hero`, `features`, `how-to-join
 - With `googleAnalyticsId` set, every indexed page loads `site/assets/consent.js`. The error pages do not.
 - `consent.js` loads Google Analytics 4 with Google Consent Mode.
 - Analytics storage and all advertising storage start denied. Advertising stays denied.
-- Analytics storage is granted only when the visitor clicks Accept on the banner.
+- Analytics storage is granted only when the visitor clicks Accept on the banner. Later visits restore that saved choice.
 - The choice is kept in the browser's `localStorage` under the key `consent-analytics`.
 - The footer's "Cookie settings" button reopens the banner.
 - Remove `googleAnalyticsId` and deploy to turn off analytics, the banner and the privacy page's analytics section.
@@ -123,6 +123,6 @@ Section names: `head`, `header`, `footer`, `home-hero`, `features`, `how-to-join
 
 To re-render the icons:
 
-1. Run `pnpm run icons svg <dir>` to write SVG sources.
-2. Render each SVG to a PNG of its size and save the 16, 32 and 48 pixel sizes in `<dir>` as `16.png`, `32.png` and `48.png`.
-3. Run `pnpm run icons ico <dir>` to pack the `.ico` file.
+1. From the repository root, run `pnpm run icons svg <dir>` with an existing `<dir>`. It writes SVG sources there and rewrites `favicon.svg`.
+2. Render each SVG to a PNG of its size with any SVG renderer, and save the 16, 32 and 48 pixel sizes in `<dir>` as `16.png`, `32.png` and `48.png`.
+3. Run `pnpm run icons ico <dir>` to pack `favicon.ico` from them.

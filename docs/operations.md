@@ -16,7 +16,7 @@ Seven alarms email `alertEmail` (default `adminEmail`) through SNS. Confirm both
 | `shortlinks-<slug>-mail-bounces` | The SES bounce rate is 4% or more | `shortlinks-<slug>-alerts` |
 | `shortlinks-<slug>-mail-complaints` | The SES complaint rate is 0.08% or more | `shortlinks-<slug>-alerts` |
 
-- The stalled alarm is in alarm after the first deploy until the first stats run succeeds. Expect one email.
+- The stalled alarm is in alarm after the first deploy until the first stats run succeeds. It can send one email.
 - Missing data counts as a breach only for the stalled alarm. For the others it counts as healthy.
 
 ## Investigating abuse
@@ -42,7 +42,7 @@ aws stepfunctions start-execution --profile <profile> --region <region> \
   --input '{"mode":"full","date":"2026-12-01"}'
 ```
 
-- Check first that no other run is in progress: `aws stepfunctions list-executions --status-filter RUNNING --state-machine-arn <arn>`.
+- Check first that no other run is in progress: `aws stepfunctions list-executions --profile <profile> --region <region> --status-filter RUNNING --state-machine-arn <arn>`.
 - The workgroup stops a stats query that scans more than 1 GiB, and that run fails.
 - Repeat the command for each day you need.
 
@@ -52,6 +52,7 @@ aws stepfunctions start-execution --profile <profile> --region <region> \
 | --- | --- | --- |
 | `shortlinks-<slug>/web-risk` | Yes | `put-secret-value` with the new key. Functions pick it up on their next cold start. |
 | `shortlinks-<slug>/google-oauth` | Yes | Update the secret, then copy it into Cognito. |
+| `shortlinks-<slug>/recaptcha` | Yes | `put-secret-value` with `{"apiKey":"..."}`, as for Web Risk. The app picks it up on its next cold start. |
 | `shortlinks-<slug>/address-key` | No | Stored hashes of invited and rejected addresses depend on it. |
 
 ### Web Risk key
