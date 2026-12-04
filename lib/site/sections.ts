@@ -1,6 +1,7 @@
 import type { SiteValues } from '../site-bucket.js'
 import { renderAboutBuilt, renderAboutPrinciples, renderAboutStory } from './about.js'
 import { renderFooter, renderHeader } from './chrome.js'
+import { renderContactForm } from './contact.js'
 import { renderFaq } from './faq.js'
 import { renderFeatures } from './features.js'
 import { renderHead } from './head.js'
@@ -41,6 +42,7 @@ export const SECTIONS: Readonly<Record<string, Section>> = {
   'about-story': renderAboutStory,
   'about-principles': renderAboutPrinciples,
   'about-built': renderAboutBuilt,
+  'contact-form': renderContactForm,
   'contact-ref': renderContactRef,
   'operator-name': renderOperatorName,
   'terms-independence-extra': renderTermsIndependenceExtra,
