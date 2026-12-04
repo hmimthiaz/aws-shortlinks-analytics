@@ -35,6 +35,8 @@ function wordmark(domain: string): { label: string; tail: string } {
   return { label, tail: domain.slice(label.length) }
 }
 
+const PREHEADER_FILLER = '&#847;&zwnj;&nbsp;'.repeat(40)
+
 export function personEmail(
   e: PersonEmail,
   s: RuntimeSettings,
@@ -57,7 +59,7 @@ export function personEmail(
   const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(e.heading)}</title></head>
 <body style="margin:0;padding:0;background:#fafafa;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(e.preheader)}</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(e.preheader)}${PREHEADER_FILLER}</div>
 <div style="background:#fafafa;padding:32px 16px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;font-family:${FONT};">
 <tr><td style="padding:0 4px 16px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>

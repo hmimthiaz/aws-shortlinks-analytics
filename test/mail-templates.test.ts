@@ -46,7 +46,7 @@ describe('inviteMessage', () => {
     )
     expect(message.html).toContain('<b>b@gmail.com</b>')
     expect(message.html).toContain(
-      'opacity:0;color:transparent;">example.com is a members-only link shortener.</div>',
+      'opacity:0;color:transparent;">example.com is a members-only link shortener.&#847;&zwnj;&nbsp;',
     )
     expect(message.images?.map((image) => image.contentId)).toEqual(['brand-icon'])
     expect(message.tags).toEqual({ kind: 'invite', inviter: '42' })
@@ -93,7 +93,7 @@ describe('welcomeMessage', () => {
     expect(message.text).toContain('You got it because b@gmail.com asked to join example.com.')
     expect(message.html).toContain('<b>b@gmail.com</b>')
     expect(message.html).toContain(
-      'opacity:0;color:transparent;">Your request to join was approved.</div>',
+      'opacity:0;color:transparent;">Your request to join was approved.&#847;&zwnj;&nbsp;',
     )
     expect(message.images?.map((image) => image.contentId)).toEqual(['brand-icon'])
     expect(message.tags).toEqual({ kind: 'welcome' })
@@ -143,6 +143,18 @@ describe('alerts', () => {
       subject: 'Your invite to x@example.org bounced',
       text: "Your invite to x@example.org couldn't be delivered.\n\nCheck the address and send a new invite: https://app.example.com/#/invites",
     })
+  })
+
+  it('keeps the invites-off subjects within the mailer limit for a very long address', () => {
+    const long = `${'a'.repeat(240)}@example.org`
+    const prefix = '[example.com] '.length
+    const bounced = invitesOffAlert({ bounced: long }, settings(3))
+    expect(bounced.subject.length + prefix).toBeLessThanOrEqual(200)
+    expect(bounced.text).toContain(long)
+    const member = invitesOffAlert({ memberEmail: long, bounced: 'x@example.org' }, settings(3))
+    expect(member.subject.length + prefix).toBeLessThanOrEqual(200)
+    expect(member.subject).toContain('…')
+    expect(member.text).toContain(long)
   })
 
   it('builds the link-disabled alert', () => {

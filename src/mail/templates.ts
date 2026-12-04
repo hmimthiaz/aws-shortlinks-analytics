@@ -114,13 +114,20 @@ export function digestAlert(
   }
 }
 
+const MAX_SUBJECT_LENGTH = 200
+
+function subjectAddress(address: string, s: RuntimeSettings, fixedLength: number): string {
+  const room = MAX_SUBJECT_LENGTH - `[${s.domain}] `.length - fixedLength
+  return address.length <= room ? address : `${address.slice(0, Math.max(room - 1, 0))}…`
+}
+
 export function invitesOffAlert(
   i: { memberEmail?: string; bounced: string },
   s: RuntimeSettings,
 ): { subject: string; text: string } {
   if (i.memberEmail === undefined) {
     return {
-      subject: `Your invite to ${i.bounced} bounced`,
+      subject: `Your invite to ${subjectAddress(i.bounced, s, 'Your invite to  bounced'.length)} bounced`,
       text: [
         `Your invite to ${i.bounced} couldn't be delivered.`,
         `Check the address and send a new invite: ${s.appOrigin}/#/invites`,
@@ -128,7 +135,7 @@ export function invitesOffAlert(
     }
   }
   return {
-    subject: `Invites switched off for ${i.memberEmail}`,
+    subject: `Invites switched off for ${subjectAddress(i.memberEmail, s, 'Invites switched off for '.length)}`,
     text: [
       `An invite from ${i.memberEmail} to ${i.bounced} couldn't be delivered, so their invites are now off.`,
       `Check with them, then turn invites back on from their member page: ${s.appOrigin}/#/admin/members`,

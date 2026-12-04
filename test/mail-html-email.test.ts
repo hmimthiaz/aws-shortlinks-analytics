@@ -99,6 +99,12 @@ describe('personEmail', () => {
     expect(evil.html).toContain('<b>&quot;&gt;&lt;img src=x&gt;</b>')
   })
 
+  it('follows the preheader with invisible filler inside the hidden div', () => {
+    const { html } = personEmail(email, withoutForm, now)
+    const filler = '&#847;&zwnj;&nbsp;'.repeat(40)
+    expect(html).toContain(`color:transparent;">Pre.${filler}</div>`)
+  })
+
   it('escapes the preheader, why, button label and href', () => {
     const evil = personEmail(
       {
