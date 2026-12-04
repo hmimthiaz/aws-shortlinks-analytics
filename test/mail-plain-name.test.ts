@@ -11,6 +11,8 @@ describe('plainName', () => {
     '',
     'omar@gmail.com',
     'Win at evil.com/x',
+    'Win at evil.com',
+    'Visit evil.com',
     'http://a',
     'Agent 007',
     'a'.repeat(61),

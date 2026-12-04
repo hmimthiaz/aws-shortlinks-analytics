@@ -99,6 +99,25 @@ describe('personEmail', () => {
     expect(evil.html).toContain('<b>&quot;&gt;&lt;img src=x&gt;</b>')
   })
 
+  it('escapes the preheader, why, button label and href', () => {
+    const evil = personEmail(
+      {
+        preheader: '<i>pre</i>',
+        heading: 'Hi',
+        paragraphs: [['x']],
+        button: { label: '<u>go</u>', href: 'https://app.example.com/"><b>x' },
+        why: '<em>why</em>',
+      },
+      withoutForm,
+      now,
+    )
+    expect(evil.html).toContain('&lt;i&gt;pre&lt;/i&gt;')
+    expect(evil.html).toContain('&lt;em&gt;why&lt;/em&gt;')
+    expect(evil.html).toContain('&lt;u&gt;go&lt;/u&gt;')
+    expect(evil.html).toContain('href="https://app.example.com/&quot;&gt;&lt;b&gt;x"')
+    for (const raw of ['<i>', '<em>', '<u>', '"><b>']) expect(evil.html).not.toContain(raw)
+  })
+
   it('links Contact to the form when it is published, else to mailto', () => {
     const form = personEmail(email, withForm, now)
     expect(form.html).toContain('href="https://example.com/contact"')
