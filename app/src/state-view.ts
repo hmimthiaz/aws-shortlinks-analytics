@@ -155,8 +155,23 @@ function restoreButton(reboot: () => void): HTMLElement[] {
   return [button, alert]
 }
 
-export function renderState(view: HTMLElement, me: Me, reboot: () => void): void {
+export function renderState(
+  view: HTMLElement,
+  me: Me,
+  reboot: () => void,
+  inviteFailure?: string,
+): void {
   const nodes: HTMLElement[] = []
+  if (inviteFailure) {
+    nodes.push(
+      h(
+        'div',
+        { role: 'alert', class: 'alert alert-warning alert-soft w-full text-left block' },
+        h('b', {}, "That invite didn't work."),
+        ` ${inviteFailure}`,
+      ),
+    )
+  }
   switch (me.state) {
     case 'stranger':
       if (me.adminSetup) {
@@ -175,7 +190,11 @@ export function renderState(view: HTMLElement, me: Me, reboot: () => void): void
         )
       }
       if (me.requestsOpen) {
-        if (!me.adminSetup)
+        if (inviteFailure)
+          nodes.push(
+            lead('Ask the person who invited you to send a new one, or ask to join below.'),
+          )
+        else if (!me.adminSetup)
           nodes.push(
             lead(
               `${me.domain} is members only. Ask a member for an invite, or send the admin a short note below.`,

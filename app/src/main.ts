@@ -127,19 +127,14 @@ async function boot(root: HTMLElement): Promise<void> {
     return
   }
   const view = centredPage(page, { me, ...stateHeadline(me) })
-  if (notice) {
-    view.append(
-      h(
-        'div',
-        { role: 'alert', class: 'alert alert-warning alert-soft w-full text-left block' },
-        h('b', {}, "That invite didn't work."),
-        ` ${notice} Ask the person who invited you to send a new one, or ask to join below.`,
-      ),
-    )
-  }
-  renderState(view, me, () => {
-    void boot(root)
-  })
+  renderState(
+    view,
+    me,
+    () => {
+      void boot(root)
+    },
+    notice,
+  )
 }
 
 applyAppearance(document.documentElement, readAppearance(browserStorage()))
