@@ -1,34 +1,19 @@
-import qrcode from 'qrcode-generator'
+import {
+  QR_QUIET,
+  QR_SVG_SIZE,
+  qrDarkPath,
+  qrMatrix,
+  qrSvgText,
+  qrUrl,
+} from '../../../src/shared/qr.js'
 import { h } from '../dom.js'
 import { openDialog } from './dialog.js'
 import { icon } from './icons.js'
 import { toast } from './toast.js'
 
-export const QR_QUIET = 4
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const PNG_TARGET = 1000
-const SVG_DOWNLOAD_SIZE = 1024
 const SCREEN_SIZE = 224
-
-export function qrMatrix(text: string): boolean[][] {
-  const qr = qrcode(0, 'M')
-  qr.addData(text)
-  qr.make()
-  const count = qr.getModuleCount()
-  return Array.from({ length: count }, (_, row) =>
-    Array.from({ length: count }, (_, col) => qr.isDark(row, col)),
-  )
-}
-
-function darkPath(matrix: boolean[][]): string {
-  let d = ''
-  matrix.forEach((cells, r) =>
-    cells.forEach((dark, c) => {
-      if (dark) d += `M${c + QR_QUIET} ${r + QR_QUIET}h1v1h-1z`
-    }),
-  )
-  return d
-}
 
 export function qrSvg(matrix: boolean[][], size: number, label: string): SVGSVGElement {
   const total = matrix.length + QR_QUIET * 2
@@ -45,18 +30,9 @@ export function qrSvg(matrix: boolean[][], size: number, label: string): SVGSVGE
   bg.setAttribute('fill', '#fff')
   const path = document.createElementNS(SVG_NS, 'path')
   path.setAttribute('fill', '#000')
-  path.setAttribute('d', darkPath(matrix))
+  path.setAttribute('d', qrDarkPath(matrix))
   svg.append(bg, path)
   return svg
-}
-
-export function qrSvgText(matrix: boolean[][], size: number): string {
-  const total = matrix.length + QR_QUIET * 2
-  return (
-    `<svg xmlns="${SVG_NS}" viewBox="0 0 ${total} ${total}" width="${size}" height="${size}" shape-rendering="crispEdges">` +
-    `<rect width="${total}" height="${total}" fill="#fff"/>` +
-    `<path fill="#000" d="${darkPath(matrix)}"/></svg>`
-  )
 }
 
 export function qrPngScale(moduleCount: number): number {
@@ -93,7 +69,7 @@ function pngBlob(matrix: boolean[][]): Promise<Blob | null> {
 
 export function openQrDialog(domain: string, code: string): void {
   const shortLink = `${domain}/${code}`
-  const url = `https://${domain}/${encodeURIComponent(code)}`
+  const url = qrUrl(domain, code)
   const matrix = qrMatrix(url)
   const base = `${domain}-${code}`
 
@@ -111,10 +87,7 @@ export function openQrDialog(domain: string, code: string): void {
   })
   const svg = h('button', { type: 'button', class: 'btn btn-sm' }, 'SVG')
   svg.addEventListener('click', () => {
-    download(
-      new Blob([qrSvgText(matrix, SVG_DOWNLOAD_SIZE)], { type: 'image/svg+xml' }),
-      `${base}.svg`,
-    )
+    download(new Blob([qrSvgText(matrix, QR_SVG_SIZE)], { type: 'image/svg+xml' }), `${base}.svg`)
   })
   const copy = h('button', { type: 'button', class: 'btn btn-sm' }, icon('copy'), 'Copy link')
   copy.addEventListener('click', () => {
