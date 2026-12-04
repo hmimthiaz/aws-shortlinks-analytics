@@ -178,6 +178,23 @@ Leave all three `null` until your account's Lambda concurrency limit is raised. 
 | --- | --- | --- | --- | --- |
 | `limits.monthlyBudgetUsd` | 30 | Above 0 | Monthly AWS budget, in US dollars, for the budget alert email. | Yes |
 
+## MCP connector
+
+Optional; off by default. Every MCP setting lives here.
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `limits.mcpCallsPerMemberPerMinute` | 20 | 1 to 1,000 | Most MCP tool calls one member can make in a minute. | Yes |
+| `limits.mcpCallsPerMemberPerHour` | 100 | 1 to 10,000 | Most MCP tool calls one member can make in a local clock hour. | Yes |
+| `limits.mcpCallsPerMemberPerDay` | 200 | 1 to 100,000 | Most MCP tool calls one member can make in a local day. | Yes |
+| `limits.mcpStatsCallsPerMemberPerDay` | 50 | 1 to 100,000 | Most `link_stats` calls one member can make in a day. They also count in the totals. | Yes |
+| `limits.mcpCallsPerDay` | `null` | `null` or at least 1 | MCP tool calls per day for the whole site. `null` uses the plan default: 20,000 on free, 50,000 on pro. | Yes |
+| `limits.mcpConnectionsPerMember` | 3 | 1 to 10 | Live connections one member can hold. | Yes |
+| `limits.mcpRegistrationsPerDay` | 100 | 1 to 100,000 | Dynamic client registrations per day, whole site. | Yes |
+| `limits.mcpAuthorizeRequestsPerDay` | 2,000 | 1 to 1,000,000 | Authorize requests per day, whole site. | Yes |
+| `limits.mcpTokenRequestsPerDay` | 20,000 | 1 to 10,000,000 | Token and revoke requests per day, whole site. | Yes |
+| `limits.mcpTokenRequestsPerGrantPerHour` | 30 | 1 to 1,000 | Token and revoke requests per connection per hour. | Yes |
+
 ## Rules between settings
 
 The config check refuses a file that breaks any of these.
@@ -195,4 +212,6 @@ The config check refuses a file that breaks any of these.
 | `linkChecksPerMemberPerDay` ≥ `maxRedirectHops` + 1 | A member can run at least one full check. |
 | `contactAssessmentsPerDay` ≥ `contactMessagesPerDay` | Every accepted message needs an assessment. |
 | `checkLockSeconds` ≥ `appFunctionTimeoutSeconds` | The lock outlasts the check it guards. |
+| `mcpCallsPerMemberPerMinute` ≤ `mcpCallsPerMemberPerHour` ≤ `mcpCallsPerMemberPerDay` | A shorter window cannot allow more than a longer one. |
+| `mcpStatsCallsPerMemberPerDay` ≤ `mcpCallsPerMemberPerDay` | Stats calls also count in the daily total. |
 | `appReservedConcurrency` + `fetcherReservedConcurrency` + `redirectReservedConcurrency` ≤ 900, counting only those set | AWS keeps 100 unreserved, assuming the default account limit of 1,000. A lower limit fails at deploy. |

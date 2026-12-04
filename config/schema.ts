@@ -63,6 +63,16 @@ export const limitsSchema = z
     checkLockSeconds: z.int().min(1).default(30),
     appReservedConcurrency: z.int().min(1).nullable().default(null),
     fetcherReservedConcurrency: z.int().min(1).nullable().default(null),
+    mcpCallsPerMemberPerMinute: ranged(1, 1000, 20),
+    mcpCallsPerMemberPerHour: ranged(1, 10_000, 100),
+    mcpCallsPerMemberPerDay: ranged(1, 100_000, 200),
+    mcpStatsCallsPerMemberPerDay: ranged(1, 100_000, 50),
+    mcpCallsPerDay: z.int().min(1).nullable().default(null),
+    mcpConnectionsPerMember: ranged(1, 10, 3),
+    mcpRegistrationsPerDay: ranged(1, 100_000, 100),
+    mcpAuthorizeRequestsPerDay: ranged(1, 1_000_000, 2000),
+    mcpTokenRequestsPerDay: ranged(1, 10_000_000, 20_000),
+    mcpTokenRequestsPerGrantPerHour: ranged(1, 1000, 30),
   })
   .superRefine((l, ctx) => {
     const fail = (path: string[], message: string) =>
@@ -109,6 +119,19 @@ export const limitsSchema = z
       )
     if (l.checkLockSeconds < l.appFunctionTimeoutSeconds)
       fail(['checkLockSeconds'], 'checkLockSeconds must be at least appFunctionTimeoutSeconds')
+    if (
+      l.mcpCallsPerMemberPerMinute > l.mcpCallsPerMemberPerHour ||
+      l.mcpCallsPerMemberPerHour > l.mcpCallsPerMemberPerDay
+    )
+      fail(
+        ['mcpCallsPerMemberPerHour'],
+        'mcpCallsPerMemberPerMinute <= mcpCallsPerMemberPerHour <= mcpCallsPerMemberPerDay',
+      )
+    if (l.mcpStatsCallsPerMemberPerDay > l.mcpCallsPerMemberPerDay)
+      fail(
+        ['mcpStatsCallsPerMemberPerDay'],
+        'mcpStatsCallsPerMemberPerDay must be at most mcpCallsPerMemberPerDay',
+      )
     // 900 assumes the default account limit of 1,000; a lower real limit fails at deploy, loudly.
     const reserved = [
       l.appReservedConcurrency,
@@ -122,6 +145,8 @@ export const limitsSchema = z
         'reserved concurrency (app + fetcher + redirect) must add up to at most 900 so AWS keeps 100 unreserved',
       )
   })
+
+export const MCP_PLAN_CALLS_PER_DAY = { free: 20_000, pro: 50_000 } as const
 
 export type Limits = z.infer<typeof limitsSchema>
 

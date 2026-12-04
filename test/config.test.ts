@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { configPath, loadConfig } from '../config/load.js'
-import { alertEmail, deployConfigSchema } from '../config/schema.js'
+import {
+  MCP_PLAN_CALLS_PER_DAY,
+  alertEmail,
+  deployConfigSchema,
+  limitsSchema,
+} from '../config/schema.js'
 import { keyPaths } from './helpers/schema-keys.js'
 
 const fixturePath = 'test/fixtures/deploy.json'
@@ -257,6 +262,16 @@ describe('loadConfig', () => {
       checkLockSeconds: 30,
       appReservedConcurrency: null,
       fetcherReservedConcurrency: null,
+      mcpCallsPerMemberPerMinute: 20,
+      mcpCallsPerMemberPerHour: 100,
+      mcpCallsPerMemberPerDay: 200,
+      mcpStatsCallsPerMemberPerDay: 50,
+      mcpCallsPerDay: null,
+      mcpConnectionsPerMember: 3,
+      mcpRegistrationsPerDay: 100,
+      mcpAuthorizeRequestsPerDay: 2000,
+      mcpTokenRequestsPerDay: 20000,
+      mcpTokenRequestsPerGrantPerHour: 30,
     })
   })
 
@@ -430,5 +445,39 @@ describe('configPath', () => {
 
   it('defaults to config/deploy.json', () => {
     expect(configPath({})).toMatch(/config\/deploy\.json$/)
+  })
+})
+
+describe('mcp limits', () => {
+  it('has the defaults', () => {
+    expect(limitsSchema.parse({})).toMatchObject({
+      mcpCallsPerMemberPerMinute: 20,
+      mcpCallsPerMemberPerHour: 100,
+      mcpCallsPerMemberPerDay: 200,
+      mcpStatsCallsPerMemberPerDay: 50,
+      mcpCallsPerDay: null,
+      mcpConnectionsPerMember: 3,
+      mcpRegistrationsPerDay: 100,
+      mcpAuthorizeRequestsPerDay: 2000,
+      mcpTokenRequestsPerDay: 20000,
+      mcpTokenRequestsPerGrantPerHour: 30,
+    })
+  })
+
+  it('keeps the windows in order', () => {
+    expect(limitsSchema.safeParse({ mcpCallsPerMemberPerMinute: 101 }).success).toBe(false)
+  })
+
+  it('keeps stats calls within the daily total', () => {
+    expect(limitsSchema.safeParse({ mcpStatsCallsPerMemberPerDay: 201 }).success).toBe(false)
+  })
+
+  it('rejects out of range values', () => {
+    expect(limitsSchema.safeParse({ mcpConnectionsPerMember: 11 }).success).toBe(false)
+    expect(limitsSchema.safeParse({ mcpCallsPerDay: 0 }).success).toBe(false)
+  })
+
+  it('names the plan defaults', () => {
+    expect(MCP_PLAN_CALLS_PER_DAY).toEqual({ free: 20000, pro: 50000 })
   })
 })

@@ -64,6 +64,16 @@
     "linkChecksPerMemberPerDay": 150,
     "checkLockSeconds": 30,
     "appReservedConcurrency": null,
-    "fetcherReservedConcurrency": null
+    "fetcherReservedConcurrency": null,
+    "mcpCallsPerMemberPerMinute": 20,
+    "mcpCallsPerMemberPerHour": 100,
+    "mcpCallsPerMemberPerDay": 200,
+    "mcpStatsCallsPerMemberPerDay": 50,
+    "mcpCallsPerDay": null,
+    "mcpConnectionsPerMember": 3,
+    "mcpRegistrationsPerDay": 100,
+    "mcpAuthorizeRequestsPerDay": 2000,
+    "mcpTokenRequestsPerDay": 20000,
+    "mcpTokenRequestsPerGrantPerHour": 30
   }
 }
