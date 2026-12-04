@@ -23,9 +23,9 @@ export function saveAppearance(
   }
 }
 
-export function themeFor(value: Appearance): 'nord' | 'halloween' | undefined {
-  if (value === 'light') return 'nord'
-  if (value === 'dark') return 'halloween'
+export function themeFor(value: Appearance): 'dxb-light' | 'dxb-dark' | undefined {
+  if (value === 'light') return 'dxb-light'
+  if (value === 'dark') return 'dxb-dark'
   return undefined
 }
 

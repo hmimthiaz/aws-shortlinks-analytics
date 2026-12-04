@@ -3,64 +3,101 @@
 @source "./index.html";
 
 @plugin "daisyui" {
-  themes:
-    nord --default,
-    halloween --prefersdark;
+  themes: false;
   exclude: svg, loading, tooltip;
   logs: false;
 }
 
+@plugin "daisyui/theme" {
+  name: 'dxb-light';
+  default: true;
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #fafafa;
+  --color-base-300: #e5e5e5;
+  --color-base-content: #0a0a0a;
+  --color-primary: #0a0a0a;
+  --color-primary-content: #ffffff;
+  --color-secondary: #525252;
+  --color-secondary-content: #ffffff;
+  --color-accent: #ec4899;
+  --color-accent-content: #ffffff;
+  --color-neutral: #262626;
+  --color-neutral-content: #fafafa;
+  --color-info: #2563eb;
+  --color-info-content: #ffffff;
+  --color-success: #15803d;
+  --color-success-content: #ffffff;
+  --color-warning: #b45309;
+  --color-warning-content: #ffffff;
+  --color-error: #e11d48;
+  --color-error-content: #ffffff;
+  --radius-selector: 999px;
+  --radius-field: 0.625rem;
+  --radius-box: 0.875rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: 'dxb-dark';
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: #111111;
+  --color-base-200: #0a0a0a;
+  --color-base-300: #262626;
+  --color-base-content: #fafafa;
+  --color-primary: #fafafa;
+  --color-primary-content: #0a0a0a;
+  --color-secondary: #a3a3a3;
+  --color-secondary-content: #0a0a0a;
+  --color-accent: #f472b6;
+  --color-accent-content: #0a0a0a;
+  --color-neutral: #262626;
+  --color-neutral-content: #fafafa;
+  --color-info: #60a5fa;
+  --color-info-content: #0a0a0a;
+  --color-success: #4ade80;
+  --color-success-content: #0a0a0a;
+  --color-warning: #fbbf24;
+  --color-warning-content: #0a0a0a;
+  --color-error: #fb7185;
+  --color-error-content: #0a0a0a;
+  --radius-selector: 999px;
+  --radius-field: 0.625rem;
+  --radius-box: 0.875rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
 /*! daisyUI | MIT License | https://daisyui.com */
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/inter-latin.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 :root {
   --fx-noise: none;
-}
-
-:root:not([data-theme]),
-[data-theme='nord'] {
-  --color-primary: oklch(50% 0.077 254.027);
-  --color-primary-content: oklch(100% 0 0);
-  --color-info: oklch(50% 0.08 254);
-  --color-info-content: oklch(100% 0 0);
-  --color-success: oklch(48% 0.1 140);
-  --color-success-content: oklch(100% 0 0);
-  --color-warning: oklch(52% 0.11 70);
-  --color-warning-content: oklch(100% 0 0);
-  --color-error: oklch(50% 0.15 20);
-  --color-error-content: oklch(100% 0 0);
-}
-
-[data-theme='nord'] {
-  --color-base-100: oklch(100% 0 0);
-}
-
-@media not (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --color-base-100: oklch(100% 0 0);
-  }
-}
-
-[data-theme='halloween'] {
-  --color-info: oklch(68% 0.15 262.88);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --color-primary: oklch(77.48% 0.204 60.62);
-    --color-primary-content: oklch(19.693% 0.004 196.779);
-    --color-info: oklch(68% 0.15 262.88);
-    --color-info-content: oklch(90.923% 0.043 262.88);
-    --color-success: oklch(62.705% 0.169 149.213);
-    --color-success-content: oklch(12.541% 0.033 149.213);
-    --color-warning: oklch(66.584% 0.157 58.318);
-    --color-warning-content: oklch(13.316% 0.031 58.318);
-    --color-error: oklch(65.72% 0.199 27.33);
-    --color-error-content: oklch(13.144% 0.039 27.33);
-  }
+  --sunset: linear-gradient(90deg, #f97316, #ec4899, #8b5cf6);
 }
 
 body {
   @apply bg-base-200 text-sm min-h-screen;
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: 'cv11', 'ss01';
 }
 
 .mono {

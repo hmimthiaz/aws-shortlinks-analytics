@@ -158,7 +158,7 @@ export class AppSiteStack extends cdk.Stack {
       cacheControl: [s3deploy.CacheControl.fromString('no-cache')],
       distribution: this.distribution,
       distributionPaths: ['/*'],
-      exclude: ['*.ico', '*.png'],
+      exclude: ['*.ico', '*.png', 'fonts/*'],
       logGroup,
     })
     acknowledgeBucketDeployment(pageFiles)
@@ -172,7 +172,19 @@ export class AppSiteStack extends cdk.Stack {
       distribution: this.distribution,
       distributionPaths: ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png'],
     })
-    for (const d of icons) pageFiles.node.findChild('CustomResource').node.addDependency(d)
+    const fonts = deployTypedFiles(this, 'AppFonts', {
+      bucket: this.pages.bucket,
+      files: appBinaryFiles(),
+      extensions: ['.woff2'],
+      dirs: ['fonts/'],
+      cacheControl: 'public, max-age=86400',
+      logGroup,
+      distribution: this.distribution,
+      distributionPaths: ['/fonts/*'],
+    })
+    for (const d of [...icons, ...fonts]) {
+      pageFiles.node.findChild('CustomResource').node.addDependency(d)
+    }
 
     const zone = route53.HostedZone.fromHostedZoneAttributes(this, 'Zone', {
       hostedZoneId: config.hostedZoneId,

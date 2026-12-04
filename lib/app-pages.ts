@@ -36,5 +36,9 @@ export function appBinaryFiles(): Map<string, Buffer> {
   return new Map([
     ['favicon.ico', brandFile('favicon.ico')],
     ['apple-touch-icon.png', brandFile('apple-touch-icon.png')],
+    [
+      'fonts/inter-latin.woff2',
+      readFileSync(new URL('../site/assets/fonts/inter-latin.woff2', import.meta.url)),
+    ],
   ])
 }

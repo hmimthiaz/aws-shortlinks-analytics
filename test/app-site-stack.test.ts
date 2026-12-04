@@ -142,10 +142,18 @@ describe('AppSiteStack', () => {
     })
   })
 
-  it('leaves icon files to the typed deployments', () => {
+  it('leaves icon and font files to the typed deployments', () => {
     template.hasResourceProperties('Custom::CDKBucketDeployment', {
       DistributionPaths: ['/*'],
-      Exclude: ['*.ico', '*.png'],
+      Exclude: ['*.ico', '*.png', 'fonts/*'],
+    })
+  })
+
+  it('deploys the Inter font with its content type', () => {
+    template.hasResourceProperties('Custom::CDKBucketDeployment', {
+      Include: ['fonts/*.woff2'],
+      SystemMetadata: Match.objectLike({ 'content-type': 'font/woff2' }),
+      DistributionPaths: ['/fonts/*'],
     })
   })
 
@@ -163,11 +171,11 @@ describe('AppSiteStack', () => {
     })
   })
 
-  it('prunes only the icon types, never favicon.svg', () => {
+  it('prunes only the icon and font types, never favicon.svg', () => {
     const includes = Object.values(template.findResources('Custom::CDKBucketDeployment'))
       .map((r) => (r.Properties as { Include?: string[] }).Include)
       .filter((i): i is string[] => i !== undefined)
-    expect(includes.sort()).toEqual([['*.ico'], ['*.png']])
+    expect(includes.sort()).toEqual([['*.ico'], ['*.png'], ['fonts/*.woff2']])
   })
 
   it('no longer outputs the legacy admin certificate', () => {
