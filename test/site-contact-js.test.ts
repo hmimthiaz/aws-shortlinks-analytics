@@ -80,12 +80,26 @@ describe('contact.js', () => {
     expect(source).toContain("'in_progress'")
   })
 
-  it('uses the server messages verbatim', () => {
+  it('reads the shared limits and messages from the form, not its own copies', () => {
+    for (const read of [
+      'form.dataset.nameMax',
+      'form.dataset.emailMax',
+      'form.dataset.messageMin',
+      'form.dataset.messageMax',
+      'form.dataset.errorTopic',
+      'form.dataset.errorName',
+      'form.dataset.errorEmail',
+      'form.dataset.errorMessage',
+    ]) {
+      expect(source).toContain(read)
+    }
+    for (const copy of ['Choose a topic.', 'Enter your name', '2,000', '254', '100']) {
+      expect(source).not.toContain(copy)
+    }
+  })
+
+  it('uses its own messages verbatim', () => {
     for (const message of [
-      'Choose a topic.',
-      'Enter your name (up to 100 characters).',
-      'Enter a valid email address.',
-      'Write at least 10 characters (up to 2,000).',
       "'Enter a short link on ' + domain + ', like ' + domain + '/k7f2qax.'",
       `"We couldn't send that. Please try again."`,
       'Messages are paused, try again later.',

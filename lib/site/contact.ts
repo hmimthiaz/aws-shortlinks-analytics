@@ -1,3 +1,10 @@
+import {
+  CONTACT_ERRORS,
+  CONTACT_LIMITS,
+  CONTACT_TOPIC_LABELS,
+  CONTACT_TOPICS,
+  type ContactTopic,
+} from '../../src/shared/contact.js'
 import { escapeHtml } from './html.js'
 import { lucideIcon } from './icons.js'
 import type { PageContext } from './sections.js'
@@ -5,31 +12,32 @@ import type { PageContext } from './sections.js'
 const PILL = 'inline-block rounded-full border border-base-300 px-3.5 py-1.5 text-sm'
 const LABEL = 'mb-1.5 block text-sm font-semibold'
 
-const TOPICS: readonly (readonly [value: string, label: string])[] = [
-  ['question', 'Question'],
-  ['harm', 'Harmful link'],
-  ['data', 'My data'],
-  ['invite', 'Joining'],
-  ['other', 'Something else'],
-]
-
 const error = (name: string): string =>
   `<p class="field-error mt-1 text-xs" id="${name}-error" data-error-for="${name}"></p>`
 
-function topic([value, label]: readonly [string, string]): string {
+function topic(value: ContactTopic): string {
   const checked = value === 'question' ? ' checked' : ''
-  return `<label class="topic cursor-pointer"><input type="radio" name="topic" value="${value}"${checked} /><span class="${PILL}">${label}</span></label>`
+  return `<label class="topic cursor-pointer"><input type="radio" name="topic" value="${value}"${checked} /><span class="${PILL}">${CONTACT_TOPIC_LABELS[value]}</span></label>`
 }
 
 function renderForm(ctx: PageContext, siteKey: string): string {
   const { domain, appHost, invitesEnabled } = ctx.values
-  const topics = TOPICS.filter(([value]) => value !== 'invite' || invitesEnabled)
+  const { nameMax, emailMax, messageMin, messageMax } = CONTACT_LIMITS
+  const topics = CONTACT_TOPICS.filter((value) => value !== 'invite' || invitesEnabled)
     .map(topic)
     .join('\n')
   const attrs = [
     `data-endpoint="${escapeHtml(`https://${appHost}/api/contact`)}"`,
     `data-site-key="${escapeHtml(siteKey)}"`,
     `data-domain="${escapeHtml(domain)}"`,
+    `data-name-max="${nameMax}"`,
+    `data-email-max="${emailMax}"`,
+    `data-message-min="${messageMin}"`,
+    `data-message-max="${messageMax}"`,
+    `data-error-topic="${escapeHtml(CONTACT_ERRORS.topic)}"`,
+    `data-error-name="${escapeHtml(CONTACT_ERRORS.name)}"`,
+    `data-error-email="${escapeHtml(CONTACT_ERRORS.email)}"`,
+    `data-error-message="${escapeHtml(CONTACT_ERRORS.message)}"`,
   ].join(' ')
   return `<div class="form-wrap card-flat p-6 sm:p-8">
 <form id="contact-form" class="space-y-5" method="post" novalidate ${attrs}>
@@ -47,18 +55,18 @@ ${error('shortLink')}
 <div class="grid gap-5 sm:grid-cols-2">
 <div>
 <label class="${LABEL}" for="name">Name</label>
-<input id="name" name="name" class="input w-full" maxlength="100" autocomplete="name" aria-describedby="name-error" />
+<input id="name" name="name" class="input w-full" maxlength="${nameMax}" autocomplete="name" aria-describedby="name-error" />
 ${error('name')}
 </div>
 <div>
 <label class="${LABEL}" for="email">Email</label>
-<input id="email" name="email" type="email" class="input w-full" maxlength="254" autocomplete="email" aria-describedby="email-error" />
+<input id="email" name="email" type="email" class="input w-full" maxlength="${emailMax}" autocomplete="email" aria-describedby="email-error" />
 ${error('email')}
 </div>
 </div>
 <div>
-<div class="mb-1.5 flex justify-between text-sm"><label class="font-semibold" for="message">Message</label><span class="text-base-content/50" data-counter>0 / 2,000</span></div>
-<textarea id="message" name="message" class="textarea h-36 w-full" maxlength="2000" placeholder="How can we help?" aria-describedby="message-error"></textarea>
+<div class="mb-1.5 flex justify-between text-sm"><label class="font-semibold" for="message">Message</label><span class="text-base-content/50" data-counter>0 / ${messageMax.toLocaleString('en-US')}</span></div>
+<textarea id="message" name="message" class="textarea h-36 w-full" maxlength="${messageMax}" placeholder="How can we help?" aria-describedby="message-error"></textarea>
 ${error('message')}
 </div>
 <div class="sr-only" aria-hidden="true"><input type="text" name="hp_note" tabindex="-1" autocomplete="off" aria-hidden="true" /></div>

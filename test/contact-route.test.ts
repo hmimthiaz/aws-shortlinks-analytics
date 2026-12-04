@@ -9,6 +9,7 @@ import {
 } from '../functions/app/contact-route.js'
 import { readJsonBody } from '../functions/app/http.js'
 import type { Assessment, Recaptcha } from '../src/check/recaptcha.js'
+import { CONTACT_ERRORS, CONTACT_LIMITS } from '../src/shared/contact.js'
 import type { MailMessage, Mailer } from '../src/shared/mailer.js'
 import { settingsFromConfig, type RuntimeSettings } from '../src/shared/settings.js'
 import { disabledMailer } from './helpers/mailer.js'
@@ -222,6 +223,22 @@ describe('contact route: request and field rules', () => {
     expect(result.statusCode).toBe(400)
     expect(bodyOf(result)).toEqual({ error: 'invalid_fields', fields: { [field]: message } })
     expect(calls).toEqual([])
+  })
+
+  it('checks the shared limits and reports the shared messages', async () => {
+    const atLimits = {
+      name: 'a'.repeat(CONTACT_LIMITS.nameMax),
+      message: 'a'.repeat(CONTACT_LIMITS.messageMin),
+    }
+    expect((await setup().route(event({ body: { ...valid, ...atLimits } }))).statusCode).toBe(200)
+    const over = {
+      topic: 'nope',
+      name: 'a'.repeat(CONTACT_LIMITS.nameMax + 1),
+      email: 'nope',
+      message: 'a'.repeat(CONTACT_LIMITS.messageMax + 1),
+    }
+    const result = await setup().route(event({ body: { ...valid, ...over } }))
+    expect(bodyOf(result)).toEqual({ error: 'invalid_fields', fields: CONTACT_ERRORS })
   })
 
   it('refuses invite when invites are off and accepts it when on', async () => {

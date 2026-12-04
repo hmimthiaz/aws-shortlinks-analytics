@@ -9,3 +9,17 @@ export const CONTACT_TOPIC_LABELS: Readonly<Record<ContactTopic, string>> = {
   invite: 'Joining',
   other: 'Something else',
 }
+
+export const CONTACT_LIMITS = {
+  nameMax: 100,
+  emailMax: 254,
+  messageMin: 10,
+  messageMax: 2000,
+} as const
+
+export const CONTACT_ERRORS = {
+  topic: 'Choose a topic.',
+  name: `Enter your name (up to ${CONTACT_LIMITS.nameMax} characters).`,
+  email: 'Enter a valid email address.',
+  message: `Write at least ${CONTACT_LIMITS.messageMin} characters (up to ${CONTACT_LIMITS.messageMax.toLocaleString('en-US')}).`,
+} as const

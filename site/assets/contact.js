@@ -14,11 +14,16 @@
     '^(https?://)?(www\\.)?' + domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/[A-Za-z0-9_-]+$',
     'i',
   )
+  var NAME_MAX = Number(form.dataset.nameMax)
+  var EMAIL_MAX = Number(form.dataset.emailMax)
+  var MESSAGE_MIN = Number(form.dataset.messageMin)
+  var MESSAGE_MAX = Number(form.dataset.messageMax)
+  var COUNTER_MAX = ' / ' + MESSAGE_MAX.toLocaleString('en-US')
   var MESSAGES = {
-    topic: 'Choose a topic.',
-    name: 'Enter your name (up to 100 characters).',
-    email: 'Enter a valid email address.',
-    message: 'Write at least 10 characters (up to 2,000).',
+    topic: form.dataset.errorTopic,
+    name: form.dataset.errorName,
+    email: form.dataset.errorEmail,
+    message: form.dataset.errorMessage,
     shortLink: 'Enter a short link on ' + domain + ', like ' + domain + '/k7f2qax.',
   }
   var FAILED = "We couldn't send that. Please try again."
@@ -69,11 +74,11 @@
   function validate(values) {
     var errors = {}
     if (!values.topic) errors.topic = MESSAGES.topic
-    if (values.name.length < 1 || values.name.length > 100) errors.name = MESSAGES.name
-    if (values.email.length > 254 || !EMAIL_PATTERN.test(values.email)) {
+    if (values.name.length < 1 || values.name.length > NAME_MAX) errors.name = MESSAGES.name
+    if (values.email.length > EMAIL_MAX || !EMAIL_PATTERN.test(values.email)) {
       errors.email = MESSAGES.email
     }
-    if (values.message.length < 10 || values.message.length > 2000) {
+    if (values.message.length < MESSAGE_MIN || values.message.length > MESSAGE_MAX) {
       errors.message = MESSAGES.message
     }
     if (values.topic === 'harm' && !SHORT_LINK_PATTERN.test(values.shortLink)) {
@@ -243,7 +248,7 @@
   }
 
   control('message').addEventListener('input', function (event) {
-    counter.textContent = event.target.value.length.toLocaleString('en-US') + ' / 2,000'
+    counter.textContent = event.target.value.length.toLocaleString('en-US') + COUNTER_MAX
   })
 
   form.addEventListener('submit', function (event) {

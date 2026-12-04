@@ -3,6 +3,8 @@ import { z } from 'zod'
 import type { Recaptcha } from '../../src/check/recaptcha.js'
 import { contactNotice } from '../../src/mail/templates.js'
 import {
+  CONTACT_ERRORS,
+  CONTACT_LIMITS,
   CONTACT_TOPIC_LABELS,
   CONTACT_TOPICS,
   type ContactTopic,
@@ -17,26 +19,27 @@ import { errorResult, json, readJsonBody, type Result } from './http.js'
 export const CONTACT_PATH = '/api/contact'
 export const CONTACT_MAX_BODY_BYTES = 16_384
 
-const TOPIC_ERROR = 'Choose a topic.'
-const NAME_ERROR = 'Enter your name (up to 100 characters).'
-const EMAIL_ERROR = 'Enter a valid email address.'
-const MESSAGE_ERROR = 'Write at least 10 characters (up to 2,000).'
-
 const envelopeSchema = z.object({
   submissionId: z.uuid(),
   token: z.string().min(1).max(4000),
   hp_note: z.string().max(200).optional(),
 })
 
+const { nameMax, emailMax, messageMin, messageMax } = CONTACT_LIMITS
+
 const fieldsSchema = z.object({
-  topic: z.enum(CONTACT_TOPICS, { error: TOPIC_ERROR }),
-  name: z.string({ error: NAME_ERROR }).trim().min(1, NAME_ERROR).max(100, NAME_ERROR),
-  email: z.email({ error: EMAIL_ERROR }).max(254, EMAIL_ERROR),
-  message: z
-    .string({ error: MESSAGE_ERROR })
+  topic: z.enum(CONTACT_TOPICS, { error: CONTACT_ERRORS.topic }),
+  name: z
+    .string({ error: CONTACT_ERRORS.name })
     .trim()
-    .min(10, MESSAGE_ERROR)
-    .max(2000, MESSAGE_ERROR),
+    .min(1, CONTACT_ERRORS.name)
+    .max(nameMax, CONTACT_ERRORS.name),
+  email: z.email({ error: CONTACT_ERRORS.email }).max(emailMax, CONTACT_ERRORS.email),
+  message: z
+    .string({ error: CONTACT_ERRORS.message })
+    .trim()
+    .min(messageMin, CONTACT_ERRORS.message)
+    .max(messageMax, CONTACT_ERRORS.message),
 })
 
 const LINK_PREFIX = /^(?:https?:\/\/)?(?:www\.)?/i
@@ -96,7 +99,7 @@ export function createContactRoute(
         fields[field] ??= issue.message
       }
     }
-    if (raw.topic === 'invite' && !settings.invitesEnabled) fields.topic = TOPIC_ERROR
+    if (raw.topic === 'invite' && !settings.invitesEnabled) fields.topic = CONTACT_ERRORS.topic
     let shortLink: string | undefined
     if (raw.topic === 'harm') {
       shortLink = normalizeShortLink(raw.shortLink, settings.domain) ?? undefined
