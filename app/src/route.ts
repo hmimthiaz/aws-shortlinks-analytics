@@ -12,6 +12,7 @@ export type Route =
   | { name: 'adminMembers'; status: 'active' | 'blocked' | 'deleted' }
   | { name: 'adminMember'; sub: string; tab: 'links' | 'invites' }
   | { name: 'adminBlocks' }
+  | { name: 'adminMessages' }
 
 const MEMBER_STATUSES = ['active', 'blocked', 'deleted'] as const
 
@@ -19,6 +20,7 @@ function parseAdminRoute(parts: string[]): Route {
   const [, area, second, third] = parts
   if (parts.length === 2 && area === 'links') return { name: 'adminLinks' }
   if (parts.length === 2 && area === 'blocks') return { name: 'adminBlocks' }
+  if (parts.length === 2 && area === 'messages') return { name: 'adminMessages' }
   if (area === 'requests') {
     if (parts.length === 2) return { name: 'adminRequests', state: 'pending' }
     if (parts.length === 3 && second === 'rejected')

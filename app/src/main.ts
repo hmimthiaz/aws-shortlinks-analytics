@@ -3,6 +3,7 @@ import { renderAdminBlocks } from './admin-blocks-view.js'
 import { renderAdminLinks } from './admin-links-view.js'
 import { renderAdminMember } from './admin-member-view.js'
 import { renderAdminMembers } from './admin-members-view.js'
+import { renderAdminMessages } from './admin-messages-view.js'
 import { renderAdminRequests } from './admin-requests-view.js'
 import { api } from './api.js'
 import { renderBlocklist } from './blocklist-view.js'
@@ -44,6 +45,7 @@ const VIEWS: Record<Route['name'], View> = {
   adminMembers: renderAdminMembers,
   adminMember: renderAdminMember,
   adminBlocks: renderAdminBlocks,
+  adminMessages: renderAdminMessages,
 }
 
 async function render(view: HTMLElement, root: HTMLElement, me: Me): Promise<void> {
