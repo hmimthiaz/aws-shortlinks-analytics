@@ -174,7 +174,7 @@ describe('privacy page extra blocks', () => {
       },
     }
     const html = page(linked)
-    const id = 'read-the-docs-https-e-com-more'
+    const id = 'read-the-docs-more'
     expect(html).toContain(`<h2 id="${id}" class="`)
     expect(html.split(`<li><a href="#${id}">Read the docs &amp; more</a></li>`)).toHaveLength(3)
     expect(html).not.toMatch(/<a [^>]*>[^<]*(?:<(?!\/a>)[^<]*)*<a /)

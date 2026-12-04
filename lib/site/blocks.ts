@@ -1,6 +1,6 @@
 import type { Block } from '../../config/site-schema.js'
 import type { SiteImage } from '../../config/site-load.js'
-import { escapeHtml } from './html.js'
+import { escapeHtml, stripTags, unescapeHtml } from './html.js'
 import { formatInline } from './inline.js'
 
 export interface BlockContext {
@@ -81,7 +81,7 @@ export function renderBlocks(blocks: readonly Block[], ctx: BlockContext): strin
   const used = new Map<string, number>()
   const headingId = (block: Block): string | undefined => {
     if (!ctx.headingIds || block.type !== 'heading') return undefined
-    const base = slug(block.text)
+    const base = slug(unescapeHtml(stripTags(formatInline(block.text))))
     const count = (used.get(base) ?? 0) + 1
     used.set(base, count)
     return count === 1 ? base : `${base}-${count}`
