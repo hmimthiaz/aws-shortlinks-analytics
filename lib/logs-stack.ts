@@ -27,7 +27,7 @@ interface AccessLogDelivery {
 export class LogsStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: LogsStackProps) {
     super(scope, id, { ...props, crossRegionReferences: true })
-    const names = siteNames(props.config.domain)
+    const names = siteNames(props.config.stackSlug)
 
     const redirect = this.deliverAccessLogs({
       ids: {

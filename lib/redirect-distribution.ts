@@ -45,7 +45,7 @@ export class RedirectDistribution extends Construct {
   constructor(scope: Construct, id: string, props: RedirectDistributionProps) {
     super(scope, id)
     const { config, functionUrl, siteBucket, certificate, webAclArn } = props
-    const names = siteNames(config.domain)
+    const names = siteNames(config.stackSlug)
     const values = siteValuesFromConfig(
       config,
       props.site ?? NEUTRAL_SITE,

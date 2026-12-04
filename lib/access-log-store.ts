@@ -20,7 +20,7 @@ export class AccessLogStore extends Construct {
 
   constructor(scope: Construct, id: string, props: AccessLogStoreProps) {
     super(scope, id)
-    const names = siteNames(props.config.domain)
+    const names = siteNames(props.config.stackSlug)
     const catalogId = cdk.Stack.of(this).account
 
     this.bucket = new s3.Bucket(this, 'Bucket', {

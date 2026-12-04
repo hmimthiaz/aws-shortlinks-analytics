@@ -1,7 +1,3 @@
-export function siteSlug(domain: string): string {
-  return domain.replace(/\./g, '-')
-}
-
 export interface SiteNames {
   prefix: string
   edgeStack: string
@@ -60,8 +56,12 @@ export interface SiteNames {
   mailComplaintAlarm: string
 }
 
-export function siteNames(domain: string): SiteNames {
-  const prefix = `shortlinks-${siteSlug(domain)}`
+// Delivery source and destination names allow 60 characters; the other checked names 64.
+const DELIVERY_NAME_MAX = 60
+const NAME_MAX = 64
+
+export function siteNames(slug: string): SiteNames {
+  const prefix = `shortlinks-${slug}`
   const names: Omit<
     SiteNames,
     | 'accessLogGroup'
@@ -92,7 +92,7 @@ export function siteNames(domain: string): SiteNames {
     accessLogSubscription: `${prefix}-to-firehose`,
     appAccessLogSource: `${prefix}-app-log-src`,
     appAccessLogDestination: `${prefix}-app-log-dst`,
-    glueDatabase: `shortlinks_${siteSlug(domain).replace(/-/g, '_')}`,
+    glueDatabase: `shortlinks_${slug.replace(/-/g, '_')}`,
     accessLogTable: 'redirect_access',
     statsTable: `${prefix}-stats`,
     statsWorkgroup: `${prefix}-stats`,
@@ -121,13 +121,26 @@ export function siteNames(domain: string): SiteNames {
     recaptchaSecret: `${prefix}/recaptcha`,
     mailConfigSet: `${prefix}-mail`,
   }
-  const tooLong = Object.values(names).filter((n) => n.length > 64)
+  const deliveryNames = [
+    names.accessLogSource,
+    names.accessLogDestination,
+    names.appAccessLogSource,
+    names.appAccessLogDestination,
+  ]
+  const tooLong = [
+    ...Object.values(names)
+      .filter((n) => n.length > NAME_MAX)
+      .map((n) => `${n} (max ${NAME_MAX})`),
+    ...deliveryNames
+      .filter((n) => n.length > DELIVERY_NAME_MAX)
+      .map((n) => `${n} (max ${DELIVERY_NAME_MAX})`),
+  ]
   if (tooLong.length > 0) {
     throw new Error(
-      `Domain ${domain} is too long for AWS resource names (max 64): ${tooLong.join(', ')}`,
+      `Stack slug ${slug} is too long for AWS resource names; set a shorter stackSlug: ${tooLong.join(', ')}`,
     )
   }
-  // Log group names allow 512 characters and alarm names 255, so these are exempt from the 64 check.
+  // Log group names allow 512 characters and alarm names 255, so these are exempt from the checks.
   return {
     ...names,
     accessLogGroup: `/aws/vendedlogs/${prefix}/redirect-access`,

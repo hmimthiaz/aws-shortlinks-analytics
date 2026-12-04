@@ -20,7 +20,7 @@ export class FetcherFunction extends Construct {
   constructor(scope: Construct, id: string, props: FetcherFunctionProps) {
     super(scope, id)
     const { config } = props
-    const functionName = siteNames(config.domain).fetcherFunction
+    const functionName = siteNames(config.stackSlug).fetcherFunction
 
     const logGroup = new logs.LogGroup(this, 'Logs', {
       logGroupName: `/aws/lambda/${functionName}`,

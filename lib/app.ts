@@ -20,7 +20,7 @@ export function buildApp(
   app: cdk.App = new cdk.App(),
   site: LoadedSite = NEUTRAL_SITE,
 ): ShortlinksApp {
-  const names = siteNames(config.domain)
+  const names = siteNames(config.stackSlug)
   const edge = new EdgeStack(app, 'Edge', {
     stackName: names.edgeStack,
     env: { account: config.expectedAccountId, region: 'us-east-1' },

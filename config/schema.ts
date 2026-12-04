@@ -125,68 +125,78 @@ export const limitsSchema = z
 
 export type Limits = z.infer<typeof limitsSchema>
 
-export const deployConfigSchema = z.strictObject({
-  awsProfile: z.string(),
-  expectedAccountId: z.string().regex(/^\d{12}$/, 'must be a 12-digit AWS account ID'),
-  region: z.string().regex(/^[a-z]{2}(-[a-z]+)+-\d+$/, 'must be an AWS region such as eu-west-1'),
-  domain: z
-    .string()
-    .regex(
-      /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
-      'must be a lowercase domain such as example.com',
-    )
-    .refine((d) => !d.startsWith('www.'), 'must be the bare domain, without www.'),
-  hostedZoneId: z
-    .string()
-    .regex(/^Z[A-Z0-9]{1,31}$/, 'must be a Route 53 hosted zone ID such as Z0123456789EXAMPLE'),
-  adminEmail: z.email(),
-  alertEmail: z
-    .email()
-    .nullable()
-    .optional()
-    .transform((v) => v ?? undefined),
-  contactEmail: z.email(),
-  operatorName: z.string().trim().min(1).max(100),
-  googleAnalyticsId: z
-    .string()
-    .regex(/^G-[A-Z0-9]{4,20}$/, 'must be a GA4 measurement ID such as G-ABC123XYZ')
-    .nullable()
-    .optional()
-    .transform((v) => v ?? undefined),
-  timeZone: z.string().refine(isTimeZone, 'must be an IANA time zone such as Asia/Dubai'),
-  adminGoogleSub: z
-    .string()
-    .regex(
-      /^\d{1,255}$/,
-      'must be your Google account ID (digits only, shown in the app after the first sign-in)',
-    ),
-  subdomains: z
-    .strictObject({ app: label.default('app'), auth: label.default('auth') })
-    .refine((s) => s.app !== s.auth, { message: 'app and auth must differ' })
-    .default({ app: 'app', auth: 'auth' }),
-  mailSubdomain: label.default('mail'),
-  invitesEnabled: z.boolean().default(false),
-  emailsEnabled: z.boolean().default(false),
-  redirectWww: z.boolean().default(true),
-  passUtmTags: z.boolean().default(true),
-  appPricingPlan: z.enum(['free', 'pro', 'payAsYouGo']).default('free'),
-  recaptcha: z
-    .strictObject({
-      projectId: z
-        .string()
-        .regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/, 'must be a Google Cloud project ID'),
-      siteKey: z
-        .string()
-        .regex(/^[A-Za-z0-9_-]{20,100}$/, 'must be a reCAPTCHA Enterprise site key'),
-      minScore: z.number().min(0.1).max(0.9).default(0.5),
-      publishForm: z.boolean().default(true),
-      wafRule: z.boolean().default(true),
-    })
-    .nullable()
-    .optional()
-    .transform((v) => v ?? undefined),
-  limits: limitsSchema,
-})
+export const deployConfigSchema = z
+  .strictObject({
+    awsProfile: z.string(),
+    expectedAccountId: z.string().regex(/^\d{12}$/, 'must be a 12-digit AWS account ID'),
+    region: z.string().regex(/^[a-z]{2}(-[a-z]+)+-\d+$/, 'must be an AWS region such as eu-west-1'),
+    domain: z
+      .string()
+      .regex(
+        /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
+        'must be a lowercase domain such as example.com',
+      )
+      .refine((d) => !d.startsWith('www.'), 'must be the bare domain, without www.'),
+    stackSlug: z
+      .string()
+      .regex(
+        /^[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$/,
+        'must be 1-15 lowercase letters, digits and dashes, starting and ending with a letter or digit',
+      )
+      .optional(),
+    hostedZoneId: z
+      .string()
+      .regex(/^Z[A-Z0-9]{1,31}$/, 'must be a Route 53 hosted zone ID such as Z0123456789EXAMPLE'),
+    adminEmail: z.email(),
+    alertEmail: z
+      .email()
+      .nullable()
+      .optional()
+      .transform((v) => v ?? undefined),
+    contactEmail: z.email(),
+    operatorName: z.string().trim().min(1).max(100),
+    googleAnalyticsId: z
+      .string()
+      .regex(/^G-[A-Z0-9]{4,20}$/, 'must be a GA4 measurement ID such as G-ABC123XYZ')
+      .nullable()
+      .optional()
+      .transform((v) => v ?? undefined),
+    timeZone: z.string().refine(isTimeZone, 'must be an IANA time zone such as Asia/Dubai'),
+    adminGoogleSub: z
+      .string()
+      .regex(
+        /^\d{1,255}$/,
+        'must be your Google account ID (digits only, shown in the app after the first sign-in)',
+      ),
+    subdomains: z
+      .strictObject({ app: label.default('app'), auth: label.default('auth') })
+      .refine((s) => s.app !== s.auth, { message: 'app and auth must differ' })
+      .default({ app: 'app', auth: 'auth' }),
+    mailSubdomain: label.default('mail'),
+    invitesEnabled: z.boolean().default(false),
+    emailsEnabled: z.boolean().default(false),
+    redirectWww: z.boolean().default(true),
+    passUtmTags: z.boolean().default(true),
+    appPricingPlan: z.enum(['free', 'pro', 'payAsYouGo']).default('free'),
+    recaptcha: z
+      .strictObject({
+        projectId: z
+          .string()
+          .regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/, 'must be a Google Cloud project ID'),
+        siteKey: z
+          .string()
+          .regex(/^[A-Za-z0-9_-]{20,100}$/, 'must be a reCAPTCHA Enterprise site key'),
+        minScore: z.number().min(0.1).max(0.9).default(0.5),
+        publishForm: z.boolean().default(true),
+        wafRule: z.boolean().default(true),
+      })
+      .nullable()
+      .optional()
+      .transform((v) => v ?? undefined),
+    limits: limitsSchema,
+  })
+  // Unset, the slug is the domain with dots as dashes, the name every deployment had before stackSlug.
+  .transform((c) => ({ ...c, stackSlug: c.stackSlug ?? c.domain.replaceAll('.', '-') }))
 
 export type DeployConfig = z.infer<typeof deployConfigSchema>
 

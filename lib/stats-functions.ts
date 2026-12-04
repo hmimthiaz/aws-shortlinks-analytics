@@ -39,7 +39,7 @@ export class StatsFunctions extends Construct {
   constructor(scope: Construct, id: string, props: StatsFunctionsProps) {
     super(scope, id)
     const { config, store, linkTable } = props
-    const names = siteNames(config.domain)
+    const names = siteNames(config.stackSlug)
 
     this.plan = this.createFunction({
       id: 'Plan',

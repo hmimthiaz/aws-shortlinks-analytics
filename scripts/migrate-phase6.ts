@@ -158,7 +158,7 @@ async function main(): Promise<void> {
       ...(config.awsProfile ? { profile: config.awsProfile } : {}),
     }),
   )
-  const names = siteNames(config.domain)
+  const names = siteNames(config.stackSlug)
   const counts = await runMigration({
     send: async (command) => await client.send(command as ScanCommand),
     dataTable: names.table,

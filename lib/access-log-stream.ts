@@ -45,7 +45,7 @@ export class AccessLogStream extends Construct {
     })
 
     this.stream = new firehose.DeliveryStream(this, 'Stream', {
-      deliveryStreamName: siteNames(config.domain).accessLogStream,
+      deliveryStreamName: siteNames(config.stackSlug).accessLogStream,
       destination,
       encryption: firehose.StreamEncryption.awsOwnedKey(),
     })

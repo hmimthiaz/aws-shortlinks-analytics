@@ -29,7 +29,7 @@ export class AppFunction extends Construct {
   constructor(scope: Construct, id: string, props: AppFunctionProps) {
     super(scope, id)
     const { config, linkTable, statsTable, userPoolId, userPoolClientId } = props
-    const names = siteNames(config.domain)
+    const names = siteNames(config.stackSlug)
     const functionName = names.appFunction
     const stack = cdk.Stack.of(this)
     const hosts = siteHosts(config.domain, config.subdomains)
@@ -77,7 +77,7 @@ export class AppFunction extends Construct {
         FETCHER_FUNCTION: names.fetcherFunction,
         JOBS_FUNCTION: names.jobsFunction,
         WEB_RISK_SECRET: names.webRiskSecret,
-        MAIL_CONFIG_SET: siteNames(config.domain).mailConfigSet,
+        MAIL_CONFIG_SET: siteNames(config.stackSlug).mailConfigSet,
         ALERT_EMAIL: alertEmail(config),
         ...(config.recaptcha ? { RECAPTCHA_SECRET: names.recaptchaSecret } : {}),
       },

@@ -1,17 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { siteHosts, siteNames, siteSlug } from '../lib/naming.js'
+import { siteHosts, siteNames } from '../lib/naming.js'
 
-describe('siteSlug', () => {
-  it('replaces dots with dashes', () => {
-    expect(siteSlug('example.com')).toBe('example-com')
-    expect(siteSlug('a.b.example.com')).toBe('a-b-example-com')
-  })
-})
+// The longest slug whose names all fit: the delivery names (60) bind first.
+const longest = 'a'.repeat(37)
 
 describe('siteNames', () => {
-  it('derives every resource name from the domain', () => {
-    expect(siteNames('example.com')).toEqual({
+  it('derives every resource name from the stack slug', () => {
+    expect(siteNames('example-com')).toEqual({
       prefix: 'shortlinks-example-com',
       edgeStack: 'shortlinks-example-com-edge',
       appStack: 'shortlinks-example-com-app',
@@ -70,24 +66,37 @@ describe('siteNames', () => {
     })
   })
 
-  it('throws when a name would exceed 64 characters', () => {
-    expect(() => siteNames('a'.repeat(36) + '.com')).toThrow('too long')
+  it('names everything from a chosen stack slug, with underscores for Glue', () => {
+    const names = siteNames('my-links')
+    expect(names.appStack).toBe('shortlinks-my-links-app')
+    expect(names.appSiteStack).toBe('shortlinks-my-links-admin')
+    expect(names.table).toBe('shortlinks-my-links-data')
+    expect(names.glueDatabase).toBe('shortlinks_my_links')
+    expect(names.googleOAuthSecret).toBe('shortlinks-my-links/google-oauth')
   })
 
-  it('accepts the longest domain that fits', () => {
-    expect(() => siteNames('a'.repeat(35) + '.com')).not.toThrow()
+  it('accepts the longest slug that fits', () => {
+    expect(() => siteNames(longest)).not.toThrow()
   })
 
-  it('does not length-check the re-check alarm', () => {
-    expect(siteNames('a'.repeat(35) + '.com').recheckFailedAlarm).toHaveLength(65)
+  it('throws when a delivery source or destination name would exceed 60 characters', () => {
+    expect(() => siteNames(longest + 'a')).toThrow(`shortlinks-${longest}a-app-log-dst (max 60)`)
   })
 
-  it('does not length-check the mail alarms', () => {
-    expect(siteNames('a'.repeat(35) + '.com').mailComplaintAlarm).toHaveLength(66)
+  it('keeps every delivery source and destination name within 60 characters', () => {
+    const names = siteNames(longest)
+    const deliveryNames = [
+      names.accessLogSource,
+      names.accessLogDestination,
+      names.appAccessLogSource,
+      names.appAccessLogDestination,
+    ]
+    for (const name of deliveryNames) expect(name.length).toBeLessThanOrEqual(60)
+    expect(names.appAccessLogDestination.length).toBe(60)
   })
 
-  it('keeps every stats name within 64 characters for the longest domain', () => {
-    const names = siteNames('a'.repeat(35) + '.com')
+  it('keeps every stats name within 64 characters for the longest slug', () => {
+    const names = siteNames(longest)
     const statsNames = [
       names.statsTable,
       names.statsWorkgroup,
@@ -102,26 +111,18 @@ describe('siteNames', () => {
     for (const name of statsNames) {
       expect(name.length).toBeLessThanOrEqual(64)
     }
-    expect(names.statsTable.length).toBe(56)
-    expect(names.statsFailedAlarm.length).toBe(63)
-    expect(names.statsStalledAlarm.length).toBe(64)
-  })
-
-  it('keeps delivery source and destination names within 60 characters', () => {
-    const names = siteNames('a'.repeat(35) + '.com')
-    expect(names.accessLogSource.length).toBeLessThanOrEqual(60)
-    expect(names.accessLogDestination.length).toBeLessThanOrEqual(60)
+    expect(names.statsTable.length).toBe(54)
+    expect(names.statsStalledAlarm.length).toBe(62)
   })
 
   it('does not length-check the access log group', () => {
-    const names = siteNames('a'.repeat(35) + '.com')
-    expect(names.accessLogGroup.length).toBeGreaterThan(64)
+    expect(siteNames(longest).accessLogGroup.length).toBeGreaterThan(64)
   })
 })
 
 describe('app site names', () => {
-  it('keeps every app site name within 64 characters for the longest domain', () => {
-    const names = siteNames('a'.repeat(35) + '.com')
+  it('keeps every app site name within 64 characters for the longest slug', () => {
+    const names = siteNames(longest)
     const appNames = [
       names.appSiteStack,
       names.appFunction,
@@ -134,9 +135,8 @@ describe('app site names', () => {
     for (const name of appNames) {
       expect(name.length).toBeLessThanOrEqual(64)
     }
-    expect(names.appSiteStack.length).toBe(56)
-    expect(names.googleOAuthSecret.length).toBe(63)
-    expect(names.addressKeySecret.length).toBe(62)
+    expect(names.appSiteStack.length).toBe(54)
+    expect(names.googleOAuthSecret.length).toBe(61)
   })
 })
 

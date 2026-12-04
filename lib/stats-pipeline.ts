@@ -31,7 +31,7 @@ export class StatsPipeline extends Construct {
   constructor(scope: Construct, id: string, props: StatsPipelineProps) {
     super(scope, id)
     const { config, store, functions, accessLogs, alerts } = props
-    const names = siteNames(config.domain)
+    const names = siteNames(config.stackSlug)
     const stack = cdk.Stack.of(this)
 
     const throttled = {

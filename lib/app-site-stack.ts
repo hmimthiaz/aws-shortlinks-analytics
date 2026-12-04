@@ -45,7 +45,7 @@ export class AppSiteStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: AppSiteStackProps) {
     super(scope, id, { ...props, crossRegionReferences: true })
     const { config, appCertificate, authCertificate, webAclArn } = props
-    const names = siteNames(config.domain)
+    const names = siteNames(config.stackSlug)
     const hosts = siteHosts(config.domain, config.subdomains)
 
     this.cognito = new AppCognito(this, 'Auth', { config, certificate: authCertificate })
