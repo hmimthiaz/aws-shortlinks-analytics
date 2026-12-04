@@ -47,6 +47,15 @@ describe('api', () => {
     expect(headers['content-type']).toBeUndefined()
   })
 
+  it('reads no body from a 204 labelled as JSON', async () => {
+    const fetchFn: FetchLike = () =>
+      Promise.resolve(
+        new Response(null, { status: 204, headers: { 'content-type': 'application/json' } }),
+      )
+    const res = await api('/api/admin/messages/x', { method: 'DELETE' }, fetchFn)
+    expect(res).toEqual({ status: 204, body: undefined })
+  })
+
   it('refreshes once on 401 and retries', async () => {
     const { calls, fetchFn } = fake([401, 204, 200])
     const res = await api('/api/links', {}, fetchFn)
