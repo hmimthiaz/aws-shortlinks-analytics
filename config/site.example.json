@@ -37,14 +37,17 @@
       },
       { "type": "callout", "title": "Sample callout", "text": "Sample callout text." },
       { "type": "button", "label": "Sample button", "href": "https://example.com/start" }
-    ]
+    ],
+    "signature": "Sample signature",
+    "disclaimer": "Sample disclaimer about the example deployment."
   },
   "legal": {
     "terms": {
-      "independenceExtra": "Sample statement about independence from third parties."
+      "independenceExtra": "Sample statement about independence from third parties.",
+      "extraBlocks": [{ "type": "paragraph", "text": "Sample extra terms paragraph." }]
     },
     "privacy": {
-      "extraBlocks": []
+      "extraBlocks": [{ "type": "paragraph", "text": "Sample extra privacy paragraph." }]
     }
   }
 }
