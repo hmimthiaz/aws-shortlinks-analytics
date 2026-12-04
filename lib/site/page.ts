@@ -45,8 +45,14 @@ function withJsonLd(html: string, ctx: PageContext): string {
   return html.replace('</head>', () => `${jsonLd(ctx)}</head>`)
 }
 
+function assertFilled(html: string, file: string): string {
+  const leftover = /\{\{[^{}]*\}\}|\{\{/.exec(html)
+  if (leftover) throw new Error(`Unfilled placeholder ${leftover[0]} in ${file}`)
+  return html
+}
+
 export function renderPage(template: string, ctx: PageContext, analyticsPolicy: string): string {
   const body = fillToc(placeHeadingIds(fillTokens(template, ctx, analyticsPolicy)), ctx.file)
-  const html = decorateExternalLinks(body, ctx.link)
+  const html = assertFilled(decorateExternalLinks(body, ctx.link), ctx.file)
   return ctx.indexed ? withJsonLd(html, ctx) : html
 }

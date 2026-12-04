@@ -331,12 +331,13 @@ describe('render pipeline', () => {
     )
   })
 
-  it('does not expand token text inside a value', () => {
-    const page = renderSite(
-      pageDir('<p>{{OPERATOR_NAME}} {{SECTION:operator-name}}</p>'),
-      values('example.com', { operatorName: '{{YEAR}}' }),
-    ).get('page.html')
-    expect(page).toBe('<p>{{YEAR}} {{YEAR}}</p>')
+  it('fails on a placeholder left in a section, never expanding it', () => {
+    expect(() =>
+      renderSite(
+        pageDir('<p>{{SECTION:operator-name}}</p>'),
+        values('example.com', { operatorName: '{{YEAR}}' }),
+      ),
+    ).toThrow('Unfilled placeholder {{YEAR}} in page.html')
   })
 
   it('lists a heading whose id is not its first attribute', () => {
