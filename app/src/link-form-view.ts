@@ -597,11 +597,22 @@ export async function renderEditLink(root: HTMLElement, ctx: ViewContext): Promi
           : []),
       ])
     if (kind === 'admin')
-      return noticeBox('alert alert-warning alert-soft mb-6', 'lock', 'Disabled by the admin', [
-        'You can’t edit or re-enable this link. Contact ',
-        h('a', { class: 'link', href: `mailto:${me.contactEmail}` }, me.contactEmail),
-        ' if you think this is a mistake.',
-      ])
+      return noticeBox(
+        'alert alert-warning alert-soft mb-6',
+        'lock',
+        'Disabled by the admin',
+        me.contactForm
+          ? [
+              'You can’t edit or re-enable this link. If you think this is a mistake, use ',
+              h('a', { class: 'link', href: `https://${me.domain}/contact` }, 'the contact form'),
+              '.',
+            ]
+          : [
+              'You can’t edit or re-enable this link. Contact ',
+              h('a', { class: 'link', href: `mailto:${me.contactEmail}` }, me.contactEmail),
+              ' if you think this is a mistake.',
+            ],
+      )
     if (kind === 'removed')
       return noticeBox('alert alert-soft mb-6', 'ban', 'Removed', [
         'This link was removed and can’t be edited. Its stats are still available.',

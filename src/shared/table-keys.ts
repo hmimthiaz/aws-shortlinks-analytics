@@ -101,6 +101,24 @@ export function siteChecksKey(date: string): ItemKey {
   return { pk: `COUNT#${date}`, sk: 'CHECKS' }
 }
 
+export const MESSAGES_INDEX_PK = 'MESSAGES'
+
+export function messageKey(id: string): ItemKey {
+  return { pk: `MESSAGE#${id}`, sk: 'MESSAGE' }
+}
+
+export function messageIndexKey(receivedAt: string, id: string): IndexKey {
+  return { gsi1pk: MESSAGES_INDEX_PK, gsi1sk: `${receivedAt}#${id}` }
+}
+
+export function contactCountKey(date: string): ItemKey {
+  return { pk: `COUNT#${date}`, sk: 'CONTACT' }
+}
+
+export function submissionKey(id: string): ItemKey {
+  return { pk: `SUBMISSION#${id}`, sk: 'SUBMISSION' }
+}
+
 export function inviteEmailsKey(date: string): ItemKey {
   return { pk: `COUNT#${date}`, sk: 'INVITE-EMAILS' }
 }

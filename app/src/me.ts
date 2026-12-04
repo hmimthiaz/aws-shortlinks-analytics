@@ -29,10 +29,12 @@ export interface Me {
   invites?: { pending: number; available: number }
   invitesOpen?: boolean
   requestsOpen: boolean
+  contactForm: boolean
   // Sent to members only.
   settings?: MeSettings
   linksToday?: number
   pendingRequests?: number
+  unreadMessages?: number
   adminSetup?: true
 }
 
@@ -98,12 +100,14 @@ export function parseMe(body: unknown): Me | undefined {
     typeof b.contactEmail !== 'string' ||
     typeof b.requestReasonMaxChars !== 'number' ||
     typeof b.requestsOpen !== 'boolean' ||
+    (b.contactForm !== undefined && typeof b.contactForm !== 'boolean') ||
     !validSettings(b.settings, b.state === 'member') ||
     !optionalNumber(b.linksToday) ||
     !optionalNumber(b.pendingRequests) ||
+    !optionalNumber(b.unreadMessages) ||
     !optionalText(b.name) ||
     !optionalText(b.picture)
   )
     return undefined
-  return b as unknown as Me
+  return { ...b, contactForm: b.contactForm === true } as unknown as Me
 }

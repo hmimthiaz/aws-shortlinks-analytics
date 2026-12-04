@@ -1,4 +1,4 @@
-import { Template } from 'aws-cdk-lib/assertions'
+import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { DeployConfig } from '../config/schema.js'
@@ -54,9 +54,33 @@ describe('RedirectFunction', () => {
           TABLE_NAME: { Ref: Object.keys(template.findResources('AWS::DynamoDB::Table'))[0] },
           SITE_BUCKET: { Ref: Object.keys(template.findResources('AWS::S3::Bucket'))[0] },
           SITE_DOMAIN: 'example.com',
+          SITE_LASTMOD: Match.anyValue(),
         },
       },
     })
+  })
+
+  it('passes SITE_LASTMOD as a JSON object string', () => {
+    const env = redirectFunction(synth()).Environment as { Variables: Record<string, string> }
+    const parsed: unknown = JSON.parse(env.Variables.SITE_LASTMOD ?? '')
+    expect(typeof parsed).toBe('object')
+    expect(parsed).not.toBeNull()
+  })
+
+  it('makes the site files deployment depend on the redirect function', () => {
+    const template = synth()
+    const fnId = Object.keys(
+      template.findResources('AWS::Lambda::Function', {
+        Properties: { FunctionName: FUNCTION_NAME },
+      }),
+    )[0]
+    const deployments = Object.values(
+      template.findResources('Custom::CDKBucketDeployment') as Record<
+        string,
+        { DependsOn?: string[] }
+      >,
+    )
+    expect(deployments.some((d) => d.DependsOn?.includes(fnId ?? ''))).toBe(true)
   })
 
   it('omits reserved concurrency when null and sets it when numeric', () => {

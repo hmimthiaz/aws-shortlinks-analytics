@@ -30,6 +30,10 @@ describe('parseRoute', () => {
     expect(parseRoute('#/links/abc?x=1')).toEqual({ name: 'edit', code: 'abc' })
   })
 
+  it('parses the admin messages route', () => {
+    expect(parseRoute('#/admin/messages')).toEqual({ name: 'adminMessages' })
+  })
+
   it('falls back to the list', () => {
     expect(parseRoute('#/blocklist/x')).toEqual({ name: 'list' })
     expect(parseRoute('#/blocklist/other')).toEqual({ name: 'list' })

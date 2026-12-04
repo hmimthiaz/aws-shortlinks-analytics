@@ -55,6 +55,7 @@ const stranger = {
   contactEmail: 'c@example.com',
   requestReasonMaxChars: 500,
   requestsOpen: true,
+  contactForm: false,
   settings: {
     timeZone: 'Asia/Dubai',
     linksPerUserPerDay: 20,
@@ -120,6 +121,16 @@ describe('parseMe', () => {
     expect(parseMe({ ...stranger, requestReasonMaxChars: '500' })).toBeUndefined()
     expect(parseMe(noOpen)).toBeUndefined()
   })
+
+  it('reads contactForm as false when missing and rejects a non-boolean', () => {
+    const noForm: Record<string, unknown> = { ...stranger }
+    delete noForm.contactForm
+    expect(parseMe(noForm)?.contactForm).toBe(false)
+    expect(parseMe({ ...stranger, contactForm: true })?.contactForm).toBe(true)
+    expect(parseMe({ ...stranger, contactForm: 'yes' })).toBeUndefined()
+    expect(parseMe({ ...stranger, unreadMessages: 3 })?.unreadMessages).toBe(3)
+    expect(parseMe({ ...stranger, unreadMessages: '3' })).toBeUndefined()
+  })
 })
 
 describe('renderState', () => {
@@ -133,6 +144,20 @@ describe('renderState', () => {
     const view = screen({ requestsOpen: false })
     expect(view.find('textarea')).toBeUndefined()
     expect(view.textContent).toContain('Requests are not open yet.')
+  })
+
+  it('links a blocked account to the contact form when it is on', () => {
+    const view = screen({ state: 'blocked', contactForm: true })
+    expect(view.textContent).toContain('Contact us through the contact form.')
+    expect(view.textContent).not.toContain('c@example.com')
+    expect(view.textContent).not.toContain('mailto:')
+    expect(view.find('a')?.attrs.href).toBe('https://example.com/contact')
+  })
+
+  it('shows the contact email for a blocked account when the form is off', () => {
+    const view = screen({ state: 'blocked', contactForm: false })
+    expect(view.textContent).toContain('Contact c@example.com')
+    expect(view.find('a')?.attrs.href).toBe('mailto:c@example.com')
   })
 
   it('shows the admin setup sentence only with adminSetup', () => {

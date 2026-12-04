@@ -20,6 +20,7 @@
   "emailsEnabled": false,
   "redirectWww": true,
   "passUtmTags": true,
+  "recaptcha": null,
   "limits": {
     "linksPerUserPerDay": 20,
     "redirectReservedConcurrency": null,
@@ -52,6 +53,10 @@
     "blocklistCacheSeconds": 60,
     "requestDigestHourLocal": 9,
     "cleanupHourLocal": 3,
+    "contactMessageDays": 90,
+    "contactMessagesPerDay": 50,
+    "contactAssessmentsPerDay": 200,
+    "contactRateLimitPer5Min": 10,
     "linkChecksPerDay": 3000,
     "recheckChecksPerDay": 1000,
     "linkChecksPerMemberPerDay": 150,

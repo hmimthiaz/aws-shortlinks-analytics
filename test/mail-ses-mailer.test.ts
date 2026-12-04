@@ -68,6 +68,28 @@ describe('sesMailer', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
+  it('sends ReplyToAddresses only when replyTo is set', async () => {
+    const send = vi.fn().mockResolvedValue({})
+    const mailer = sesMailer(options, send)
+    await mailer.send({ to: 'a@example.org', subject: 'Hi', text: 'b', replyTo: 'a@b.co' })
+    await mailer.send({ to: 'a@example.org', subject: 'Hi', text: 'b' })
+    expect((send.mock.calls[0]![0] as SendEmailCommand).input.ReplyToAddresses).toEqual(['a@b.co'])
+    expect(send.mock.calls[1]![0] as SendEmailCommand).not.toHaveProperty('input.ReplyToAddresses')
+  })
+
+  it.each([
+    ['CRLF injection', 'a@b.co\r\nBcc: x@y.z'],
+    ['two addresses', 'a@b.co, c@d.e'],
+    ['display name', 'Name <a@b.co>'],
+    ['not an email', 'not-an-email'],
+  ])('rejects replyTo with %s', async (_name, replyTo) => {
+    const send = vi.fn()
+    await expect(
+      sesMailer(options, send).send({ to: 'a@example.org', subject: 'Hi', text: 'b', replyTo }),
+    ).rejects.toThrow('Invalid mail message')
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it('propagates SDK errors', async () => {
     const send = vi.fn().mockRejectedValue(new Error('boom'))
     await expect(

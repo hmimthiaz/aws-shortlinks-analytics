@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    {{SECTION:head}}
+  </head>
+  <body class="has-page-top min-h-screen bg-base-100 text-base-content antialiased">
+    <div class="page-top" aria-hidden="true">
+      <div class="hero-glow"></div>
+      <div class="grid-bg"></div>
+    </div>
+    {{SECTION:header}}
+    <main>
+      <section class="mx-auto grid max-w-6xl gap-12 px-4 pt-16 pb-20 md:grid-cols-[1fr_1.35fr]">
+        <div>
+          <p class="text-sm font-semibold tracking-widest text-base-content/50 uppercase">
+            Contact
+          </p>
+          <h1 class="mt-2 text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
+            Get in touch.
+          </h1>
+          <p class="mt-4 text-lg text-base-content/70">
+            Questions about joining, a link that looks wrong, or a request about your data. A real
+            person reads every message.
+          </p>
+          <ul class="mt-8 space-y-4 text-sm">
+            <li class="flex gap-3">
+              <span class="icon-tile !size-9 shrink-0">{{ICON:shield-alert|size-4}}</span>
+              <div>
+                <div class="font-semibold">Harmful link</div>
+                <div class="text-base-content/60">
+                  Reported links are reviewed and switched off if needed.
+                </div>
+              </div>
+            </li>
+            <li class="flex gap-3">
+              <span class="icon-tile !size-9 shrink-0">{{ICON:file-lock-2|size-4}}</span>
+              <div>
+                <div class="font-semibold">Your data</div>
+                <div class="text-base-content/60">Ask what we hold about you, or to delete it.</div>
+              </div>
+            </li>
+            <li class="flex gap-3">
+              <span class="icon-tile !size-9 shrink-0">{{ICON:clock|size-4}}</span>
+              <div>
+                <div class="font-semibold">Replies</div>
+                <div class="text-base-content/60">Usually within a few days, by email.</div>
+              </div>
+            </li>
+          </ul>
+        </div>
+        <div>{{SECTION:contact-form}}</div>
+      </section>
+    </main>
+    {{SECTION:footer}}
+  </body>
+</html>

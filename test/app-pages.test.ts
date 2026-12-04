@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildAppPages } from '../lib/app-pages.js'
+import { readFileSync } from 'node:fs'
+import { appBinaryFiles, buildAppPages } from '../lib/app-pages.js'
 
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://*.googleusercontent.com; connect-src 'self'; form-action 'self'; base-uri 'none'"
@@ -7,8 +8,8 @@ const CSP =
 describe('buildAppPages', () => {
   const site = buildAppPages('example.com')
 
-  it('has the three files', () => {
-    expect([...site.keys()].sort()).toEqual(['app.css', 'app.js', 'index.html'])
+  it('has the page files and the svg icon', () => {
+    expect([...site.keys()].sort()).toEqual(['app.css', 'app.js', 'favicon.svg', 'index.html'])
   })
 
   it('renders a strict index.html', () => {
@@ -18,6 +19,24 @@ describe('buildAppPages', () => {
     expect(html).toContain('<title>example.com</title>')
     expect(html).not.toContain('{{')
     expect(html).not.toMatch(/<script(?![^>]*\ssrc=)/)
+  })
+
+  it('links the three icons in the head', () => {
+    const html = site.get('index.html')!
+    expect(html).toContain('<link rel="icon" href="/favicon.ico" sizes="32x32" />')
+    expect(html).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml" />')
+    expect(html).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" />')
+  })
+
+  it('serves the site favicon.svg byte for byte', () => {
+    const source = readFileSync('site/assets/brand/favicon.svg', 'utf8')
+    expect(site.get('favicon.svg')).toBe(source)
+  })
+
+  it('provides the binary icons', () => {
+    const files = appBinaryFiles()
+    expect([...files.keys()].sort()).toEqual(['apple-touch-icon.png', 'favicon.ico'])
+    for (const body of files.values()) expect(body.length).toBeGreaterThan(0)
   })
 
   it('bundles a script without innerHTML', () => {

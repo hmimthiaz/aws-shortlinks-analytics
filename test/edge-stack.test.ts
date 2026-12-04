@@ -90,6 +90,77 @@ describe('EdgeStack', () => {
     })
   })
 
+  describe('contact rate rule', () => {
+    const recaptcha = {
+      projectId: 'example-project',
+      siteKey: 'abcdefghijklmnopqrstuvwxyz',
+      minScore: 0.5,
+      publishForm: true,
+      wafRule: true,
+    }
+    const appAclRules = (c: typeof config): unknown[] => {
+      const edge = new EdgeStack(testApp(), 'ContactEdge', {
+        config: c,
+        env: { account: '111111111111', region: 'us-east-1' },
+      })
+      const acls = Template.fromStack(edge).findResources('AWS::WAFv2::WebACL') as Record<
+        string,
+        { Properties: { Rules: unknown[] } }
+      >
+      return acls.AdminAcl?.Properties.Rules ?? []
+    }
+    const limits = { ...config.limits, contactRateLimitPer5Min: 12 }
+
+    it('adds a POST-only rate rule on /api/contact when wafRule is on', () => {
+      const rules = appAclRules({ ...config, recaptcha, limits })
+      expect(rules).toHaveLength(2)
+      expect(rules[1]).toMatchObject({
+        Name: 'contact-rate-limit-per-ip',
+        Priority: 1,
+        Action: { Block: {} },
+        Statement: {
+          RateBasedStatement: {
+            Limit: 12,
+            AggregateKeyType: 'IP',
+            EvaluationWindowSec: 300,
+            ScopeDownStatement: {
+              AndStatement: {
+                Statements: [
+                  {
+                    ByteMatchStatement: {
+                      FieldToMatch: { UriPath: {} },
+                      PositionalConstraint: 'EXACTLY',
+                      SearchString: '/api/contact',
+                      TextTransformations: [{ Priority: 0, Type: 'NONE' }],
+                    },
+                  },
+                  {
+                    ByteMatchStatement: {
+                      FieldToMatch: { Method: {} },
+                      PositionalConstraint: 'EXACTLY',
+                      SearchString: 'POST',
+                      TextTransformations: [{ Priority: 0, Type: 'NONE' }],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      })
+    })
+
+    it('adds no rule when wafRule is off', () => {
+      expect(
+        appAclRules({ ...config, recaptcha: { ...recaptcha, wafRule: false }, limits }),
+      ).toHaveLength(1)
+    })
+
+    it('adds no rule without recaptcha', () => {
+      expect(appAclRules(config)).toHaveLength(1)
+    })
+  })
+
   it('uses no WAF rule groups', () => {
     const groups = template.findResources('AWS::WAFv2::RuleGroup') as Record<string, unknown>
     expect(Object.keys(groups)).toHaveLength(0)

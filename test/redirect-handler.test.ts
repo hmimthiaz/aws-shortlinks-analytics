@@ -77,7 +77,7 @@ describe('redirect handler', () => {
     const res = await handle(event('GET', '/robots.txt'))
     expect(res.statusCode).toBe(200)
     expect(res.body).toBe(
-      'User-agent: *\nAllow: /$\nAllow: /site/\nAllow: /terms$\nAllow: /privacy$\nAllow: /sitemap.xml$\nDisallow: /\n\nSitemap: https://example.com/sitemap.xml\n',
+      'User-agent: *\nAllow: /$\nAllow: /about$\nAllow: /contact$\nAllow: /terms$\nAllow: /privacy$\nAllow: /sitemap.xml$\nAllow: /favicon.ico$\nAllow: /site/\nDisallow: /site/*.html\nDisallow: /\n\nSitemap: https://example.com/sitemap.xml\n',
     )
     expect(res.headers?.['content-type']).toBe('text/plain; charset=utf-8')
     expect(res.headers?.['cache-control']).toBe('public, max-age=3600, s-maxage=3600')
@@ -92,13 +92,28 @@ describe('redirect handler', () => {
     expect(res.body?.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n')).toBe(true)
     expect([...(res.body ?? '').matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1])).toEqual([
       'https://example.com/',
+      'https://example.com/about',
+      'https://example.com/contact',
       'https://example.com/terms',
       'https://example.com/privacy',
     ])
     expect(getLink).not.toHaveBeenCalled()
   })
 
+  it('redirects /favicon.ico to the brand asset for GET and HEAD', async () => {
+    const { getLink, handle } = setup(undefined)
+    for (const method of ['GET', 'HEAD']) {
+      const res = await handle(event(method, '/favicon.ico'))
+      expect(res.statusCode).toBe(301)
+      expect(res.headers?.location).toBe('/site/assets/brand/favicon.ico')
+      expect(res.headers?.['cache-control']).toBe('public, max-age=86400')
+    }
+    expect(getLink).not.toHaveBeenCalled()
+  })
+
   it.each([
+    ['/about', 'about.html'],
+    ['/contact', 'contact.html'],
     ['/terms', 'terms.html'],
     ['/privacy', 'privacy.html'],
   ] as const)('serves %s from the site without a link lookup', async (path, page) => {

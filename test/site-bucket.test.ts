@@ -1,10 +1,20 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as cdk from 'aws-cdk-lib'
 import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
-import { SITE_DIR, SiteBucket, renderSite, type SiteValues } from '../lib/site-bucket.js'
+import { loadConfig } from '../config/load.js'
+import { NEUTRAL_SITE, type LoadedSite } from '../config/site-load.js'
+import {
+  DEFAULT_SOURCE_URL,
+  SITE_DIR,
+  SiteBucket,
+  renderSite,
+  siteBinaryFiles,
+  siteValuesFromConfig,
+  type SiteValues,
+} from '../lib/site-bucket.js'
 import { testApp } from './helpers/app.js'
 
 const values = (domain: string, more: Partial<SiteValues> = {}): SiteValues => ({
@@ -20,9 +30,36 @@ const values = (domain: string, more: Partial<SiteValues> = {}): SiteValues => (
     strangerCleanupDays: 7,
     deletedLinkRecoveryDays: 7,
     deletedAccountRecoveryDays: 1,
+    editCooldownHours: 24,
+    recheckIntervalDays: 7,
+    contactMessageDays: 90,
   },
+  appHost: 'app.example.com',
+  invitesEnabled: false,
+  emailsEnabled: false,
+  passUtmTags: true,
+  site: NEUTRAL_SITE,
+  year: 2026,
   ...more,
 })
+
+const repositoryUrl = (
+  JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+    repository: { url: string }
+  }
+).repository.url
+const expectedSourceUrl = repositoryUrl.replace(/^git\+/, '').replace(/\.git$/, '')
+
+const imageSite: LoadedSite = {
+  content: {},
+  images: new Map([['me.png', { name: 'me.png', bytes: Buffer.from('png'), width: 1, height: 1 }]]),
+}
+
+function pageDir(body: string): string {
+  const dir = mkdtempSync(join(tmpdir(), 'site-'))
+  writeFileSync(join(dir, 'page.html'), body)
+  return dir
+}
 
 describe('renderSite', () => {
   const site = renderSite(SITE_DIR, values('example.com'))
@@ -41,15 +78,23 @@ describe('renderSite', () => {
   it('has exactly the site files, without partials', () => {
     expect([...site.keys()].sort()).toEqual([
       '404.html',
+      'about.html',
       'assets/consent.js',
-      'assets/favicon.svg',
+      'assets/contact.js',
+      'assets/menu.js',
       'assets/site.css',
+      'contact.html',
       'index.html',
       'link-disabled.html',
       'link-removed.html',
       'privacy.html',
       'terms.html',
     ])
+  })
+
+  it('compiles the CSS source and does not publish it', () => {
+    expect(site.has('site.css')).toBe(false)
+    expect(site.get('assets/site.css')).toMatch(/^\/\*! tailwindcss/)
   })
 
   const flat = (html: string | undefined) => (html ?? '').replace(/\s+/g, ' ')
@@ -75,10 +120,11 @@ describe('renderSite', () => {
     expect(site.get('privacy.html')).not.toContain('Google Analytics')
   })
 
-  it('tags every page and describes analytics with a GA id', () => {
+  it('tags indexed pages, not error pages, and describes analytics with a GA id', () => {
     for (const [key, body] of pages(withGa)) {
-      expect(body, key).toContain('data-ga-id="G-TEST1234"')
-      expect(body, key).toContain('data-cookie-settings')
+      const indexed = !['404.html', 'link-disabled.html', 'link-removed.html'].includes(key)
+      if (indexed) expect(body, key).toContain('data-ga-id="G-TEST1234"')
+      else expect(body, key).not.toContain('consent.js')
     }
     const privacy = flat(withGa.get('privacy.html'))
     expect(privacy).toContain('Google Analytics')
@@ -157,10 +203,14 @@ describe('renderSite', () => {
     expect(privacy).not.toContain('Not approved yet')
     expect(privacy).not.toContain('Deleting an account removes')
     expect(privacy).toContain('href="mailto:c@example.com"')
+    const withForm = renderSite(
+      SITE_DIR,
+      values('example.com', { contactForm: { siteKey: 'key' } }),
+    ).get('privacy.html')
+    expect(withForm).not.toContain('mailto:')
     const terms = flat(site.get('terms.html'))
     expect(terms).toContain('phishing')
     expect(terms).toContain('as is')
-    expect(terms).toContain('href="mailto:c@example.com"')
   })
 
   it('substitutes the site name and rewrites links', () => {
@@ -174,10 +224,10 @@ describe('renderSite', () => {
 
   it('splits the wordmark into label and TLD', () => {
     const index = site.get('index.html') ?? ''
-    expect(index).toContain('example<span>.com</span>')
+    expect(index).toContain('example<span class="text-base-content/50">.com</span>')
     expect(index).not.toContain('{{')
     const nested = renderSite(SITE_DIR, values('a.b.example.com')).get('index.html') ?? ''
-    expect(nested).toContain('a.b.example<span>.com</span>')
+    expect(nested).toContain('a.b.example<span class="text-base-content/50">.com</span>')
   })
 
   it('throws on a non-text file', () => {
@@ -186,13 +236,35 @@ describe('renderSite', () => {
     expect(() => renderSite(dir, values('example.com'))).toThrow('Unsupported site file type')
   })
 
+  it('leaves binary asset directories to the typed deployments', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'site-'))
+    mkdirSync(join(dir, 'assets/brand'), { recursive: true })
+    writeFileSync(join(dir, 'assets/brand/a.png'), 'png')
+    expect(renderSite(dir, values('example.com')).has('assets/brand/a.png')).toBe(false)
+    const binary = siteBinaryFiles(dir, values('example.com'))
+    expect([...binary.keys()]).toEqual(['assets/brand/a.png', 'assets/brand/site.webmanifest'])
+    expect(Buffer.isBuffer(binary.get('assets/brand/a.png'))).toBe(true)
+  })
+
+  it('skips dotfiles in binary asset directories', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'site-'))
+    for (const sub of ['fonts', 'brand', 'custom']) {
+      mkdirSync(join(dir, 'assets', sub), { recursive: true })
+      writeFileSync(join(dir, 'assets', sub, '.DS_Store'), 'junk')
+      writeFileSync(join(dir, 'assets', sub, '.gitkeep'), '')
+    }
+    writeFileSync(join(dir, 'assets/brand/a.png'), 'png')
+    const keys = [...siteBinaryFiles(dir, values('example.com')).keys()]
+    expect(keys).toEqual(['assets/brand/a.png', 'assets/brand/site.webmanifest'])
+  })
+
   describe('config placeholders', () => {
     const dir = mkdtempSync(join(tmpdir(), 'site-'))
     mkdirSync(join(dir, 'partials'))
     writeFileSync(
       join(dir, 'page.html'),
       '{{SITE_NAME}} {{SITE_LABEL}} {{SITE_TLD}} {{CONTACT_EMAIL}} {{OPERATOR_NAME}} ' +
-        '{{ANALYTICS}} {{COOKIE_SETTINGS}} {{ANALYTICS_POLICY}} {{MAIL_DOMAIN}} {{INVITE_EXPIRY_DAYS}}',
+        '{{ANALYTICS_POLICY}} {{MAIL_DOMAIN}} {{INVITE_EXPIRY_DAYS}}',
     )
     writeFileSync(join(dir, 'partials', 'analytics-policy.html'), '{{OPERATOR_NAME}} uses GA')
     writeFileSync(join(dir, 'app.js'), 'console.log(1)')
@@ -204,11 +276,14 @@ describe('renderSite', () => {
       expect(page).toContain('A &amp; B &lt;x&gt;')
       expect(page).toContain('c@example.com')
       expect(page).not.toContain('{{')
-      expect(page).not.toContain('consent.js')
-      expect(page).not.toContain('data-cookie-settings')
       expect(page).not.toContain('uses GA')
       expect(out.get('app.js')).toBe('console.log(1)')
       expect([...out.keys()].some((k) => k.startsWith('partials'))).toBe(false)
+    })
+
+    it('keeps dollar patterns in values literal', () => {
+      const out = renderSite(dir, values('example.com', { operatorName: 'A$$B' }))
+      expect(out.get('page.html')).toContain('A$$B')
     })
 
     it('escapes the mail domain and renders limits as days', () => {
@@ -216,16 +291,12 @@ describe('renderSite', () => {
       expect(out.get('page.html')).toContain('m&lt;x&gt;.example.com 3 days')
     })
 
-    it('adds the tag, the settings button and the policy when an id is set', () => {
+    it('adds the policy when an id is set', () => {
       const out = renderSite(
         dir,
         values('example.com', { operatorName, googleAnalyticsId: 'G-TEST1234' }),
       )
       const page = out.get('page.html') ?? ''
-      expect(page).toContain(
-        '<script src="/site/assets/consent.js" data-ga-id="G-TEST1234" defer></script>',
-      )
-      expect(page).toContain('data-cookie-settings')
       expect(page).toContain('A &amp; B &lt;x&gt; uses GA')
       expect([...out.keys()].some((k) => k.startsWith('partials'))).toBe(false)
     })
@@ -237,6 +308,106 @@ describe('renderSite', () => {
       expect(() =>
         renderSite(bare, values('example.com', { googleAnalyticsId: 'G-TEST1234' })),
       ).toThrow('Missing partial')
+    })
+  })
+})
+
+describe('render pipeline', () => {
+  it('throws on an unknown section', () => {
+    expect(() => renderSite(pageDir('{{SECTION:nope}}'), values('example.com'))).toThrow(
+      'Unknown section nope',
+    )
+  })
+
+  it('throws on a leftover placeholder', () => {
+    expect(() => renderSite(pageDir('<p>{{NOPE}}</p>'), values('example.com'))).toThrow(
+      'Unfilled placeholder {{NOPE}}',
+    )
+  })
+
+  it('opens external links in a new tab and fills icons', () => {
+    const page =
+      renderSite(
+        pageDir('<a href="https://github.com/x">GitHub</a> {{ICON:check}}'),
+        values('example.com'),
+      ).get('page.html') ?? ''
+    expect(page).toContain('target="_blank"')
+    expect(page).toContain('<svg')
+    expect(page).not.toContain('{{')
+  })
+
+  it('defaults the source URL to the upstream repository and takes the content file value', () => {
+    expect(DEFAULT_SOURCE_URL).toBe(expectedSourceUrl)
+    const dir = pageDir('{{SOURCE_URL}}|{{README_URL}}|{{APP_URL}}|{{YEAR}}')
+    expect(renderSite(dir, values('example.com')).get('page.html')).toBe(
+      `${expectedSourceUrl}|${expectedSourceUrl}/blob/main/README.md|https://app.example.com/|2026`,
+    )
+    const site: LoadedSite = { ...NEUTRAL_SITE, content: { sourceUrl: 'https://example.org/src' } }
+    expect(renderSite(dir, values('example.com', { site })).get('page.html')).toContain(
+      'https://example.org/src|https://example.org/src/blob/main/README.md',
+    )
+  })
+
+  it('renders the contact message days', () => {
+    const out = renderSite(pageDir('{{CONTACT_MESSAGE_DAYS}}'), values('example.com'))
+    expect(out.get('page.html')).toBe('90 days')
+  })
+})
+
+describe('siteBinaryFiles', () => {
+  const files = siteBinaryFiles(SITE_DIR, values('example.com', { site: imageSite }))
+
+  it('adds content file images under assets/custom', () => {
+    expect(files.get('assets/custom/me.png')?.toString()).toBe('png')
+  })
+
+  it('adds a web manifest with the three icons', () => {
+    const manifest = JSON.parse(files.get('assets/brand/site.webmanifest')?.toString() ?? '') as {
+      name: string
+      short_name: string
+      display: string
+      icons: { src: string; sizes: string; purpose?: string }[]
+    }
+    expect(manifest.name).toBe('example.com')
+    expect(manifest.short_name).toBe('example')
+    expect(manifest.display).toBe('browser')
+    expect(manifest.icons).toHaveLength(3)
+    expect(manifest.icons.map((i) => i.src)).toEqual([
+      '/site/assets/brand/icon-192.png',
+      '/site/assets/brand/icon-512.png',
+      '/site/assets/brand/icon-maskable-512.png',
+    ])
+    expect(manifest.icons[2]?.purpose).toBe('maskable')
+  })
+})
+
+describe('siteValuesFromConfig', () => {
+  const config = loadConfig('test/fixtures/deploy.json')
+  const recaptcha = {
+    projectId: 'example-project',
+    siteKey: 'abcdefghijklmnopqrstuvwxyz',
+    minScore: 0.5,
+    wafRule: true,
+  }
+
+  it('derives hosts and the mail domain from config', () => {
+    const v = siteValuesFromConfig(config, NEUTRAL_SITE, 2026)
+    expect(v.appHost).toBe(`app.${config.domain}`)
+    expect(v.mailDomain).toBe(`${config.mailSubdomain}.${config.domain}`)
+    expect(v.year).toBe(2026)
+  })
+
+  it('omits the contact form without recaptcha or when the form is not published', () => {
+    const bare = { ...config, recaptcha: undefined }
+    expect(siteValuesFromConfig(bare, NEUTRAL_SITE, 2026).contactForm).toBeUndefined()
+    const staged = { ...config, recaptcha: { ...recaptcha, publishForm: false } }
+    expect(siteValuesFromConfig(staged, NEUTRAL_SITE, 2026).contactForm).toBeUndefined()
+  })
+
+  it('sets the contact form site key when the form is published', () => {
+    const live = { ...config, recaptcha: { ...recaptcha, publishForm: true } }
+    expect(siteValuesFromConfig(live, NEUTRAL_SITE, 2026).contactForm).toEqual({
+      siteKey: recaptcha.siteKey,
     })
   })
 })

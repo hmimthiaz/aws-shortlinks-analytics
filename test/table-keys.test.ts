@@ -53,4 +53,14 @@ describe('table keys', () => {
     expect(k.memberPartition('9')).toBe(k.memberKey('9').pk)
     expect(k.linkKey('abc')).toEqual({ pk: 'LINK#abc', sk: 'LINK' })
   })
+
+  it('builds contact message keys', () => {
+    expect(k.messageKey('m1')).toEqual({ pk: 'MESSAGE#m1', sk: 'MESSAGE' })
+    expect(k.messageIndexKey('2026-12-04T10:00:00.000Z', 'm1')).toEqual({
+      gsi1pk: k.MESSAGES_INDEX_PK,
+      gsi1sk: '2026-12-04T10:00:00.000Z#m1',
+    })
+    expect(k.MESSAGES_INDEX_PK).toBe('MESSAGES')
+    expect(k.contactCountKey('2026-12-04')).toEqual({ pk: 'COUNT#2026-12-04', sk: 'CONTACT' })
+  })
 })

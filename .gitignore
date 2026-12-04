@@ -125,6 +125,8 @@ cdk.context.json
 # Deployment config: profile, account ID, domain, email (example files are committed)
 config/*.json
 !config/*.example.json
+config/site-assets/*
+!config/site-assets/.gitkeep
 
 # Secrets and local env
 .env

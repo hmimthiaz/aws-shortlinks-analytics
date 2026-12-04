@@ -8,6 +8,7 @@ import * as logs from 'aws-cdk-lib/aws-logs'
 import type * as s3 from 'aws-cdk-lib/aws-s3'
 import { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
+import { type LoadedSite, NEUTRAL_SITE } from '../config/site-load.js'
 import { siteNames } from './naming.js'
 import {
   acknowledge,
@@ -16,11 +17,13 @@ import {
   GSI_GRANT,
   NODE_LTS_RUNTIME,
 } from './nag.js'
+import { pageLastmod } from './site/lastmod.js'
 
 export interface RedirectFunctionProps {
   config: DeployConfig
   table: dynamodb.ITable
   siteBucket: s3.IBucket
+  site?: LoadedSite
 }
 
 export class RedirectFunction extends Construct {
@@ -53,6 +56,7 @@ export class RedirectFunction extends Construct {
         TABLE_NAME: table.tableName,
         SITE_BUCKET: siteBucket.bucketName,
         SITE_DOMAIN: config.domain,
+        SITE_LASTMOD: JSON.stringify(pageLastmod(props.site ?? NEUTRAL_SITE)),
       },
       bundling: {
         format: lambdaNode.OutputFormat.ESM,

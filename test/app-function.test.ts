@@ -32,6 +32,14 @@ const SES_RESOURCES = [
 ]
 const template = synth(config)
 
+const RECAPTCHA = {
+  projectId: 'example-project',
+  siteKey: '6LcExampleSiteKey000000000000000',
+  minScore: 0.5,
+  publishForm: true,
+  wafRule: true,
+}
+
 interface Statement {
   Action: string | string[]
   Resource: unknown
@@ -66,10 +74,10 @@ interface Pair {
   resource: unknown
 }
 
-function rolePairs(): Pair[] {
+function rolePairs(t: Template = template): Pair[] {
   const pairs: Pair[] = []
   for (const policy of Object.values(
-    template.findResources('AWS::IAM::Policy') as Record<string, Resource>,
+    t.findResources('AWS::IAM::Policy') as Record<string, Resource>,
   )) {
     for (const st of policy.Properties.PolicyDocument.Statement) {
       const actions = Array.isArray(st.Action) ? st.Action : [st.Action]
@@ -229,5 +237,27 @@ describe('AppFunction', () => {
     expect(ses).toHaveLength(1)
     expect(ses[0]!.Action).toBe('ses:SendEmail')
     expect(ses[0]!.Resource).toEqual(SES_RESOURCES)
+  })
+
+  it('reads the reCAPTCHA secret only when recaptcha is configured', () => {
+    expect(appFunction(template).Properties.Environment.Variables).not.toHaveProperty(
+      'RECAPTCHA_SECRET',
+    )
+    expect(JSON.stringify(rolePairs())).not.toContain('recaptcha')
+
+    const withRecaptcha = synth({ ...config, recaptcha: RECAPTCHA })
+    expect(appFunction(withRecaptcha).Properties.Environment.Variables.RECAPTCHA_SECRET).toBe(
+      'shortlinks-example-com/recaptcha',
+    )
+    const secrets = rolePairs(withRecaptcha)
+      .filter((p) => p.action === 'secretsmanager:GetSecretValue')
+      .map((p) => p.resource)
+    expect(secrets).toHaveLength(2)
+    expect(secrets).toEqual(
+      expect.arrayContaining([
+        'arn:aws:secretsmanager:eu-west-1:111111111111:secret:shortlinks-example-com/web-risk-??????',
+        'arn:aws:secretsmanager:eu-west-1:111111111111:secret:shortlinks-example-com/recaptcha-??????',
+      ]),
+    )
   })
 })

@@ -1,58 +1,91 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Terms · {{SITE_NAME}}</title>
-    <link rel="canonical" href="{{CANONICAL_URL}}" />
-    <meta name="description" content="Terms of use for {{SITE_NAME}}." />
-    <link rel="icon" href="/site/assets/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/site/assets/site.css" />
-    {{ANALYTICS}}
+    {{SECTION:head}}
   </head>
-  <body>
-    <header>
-      <a class="mark" href="/">{{SITE_LABEL}}<span>{{SITE_TLD}}</span></a>
-    </header>
-    <main class="prose">
-      <h1>Terms of use</h1>
-      <p class="updated">Last updated 2 December 2026</p>
+  <body class="has-page-top min-h-screen bg-base-100 text-base-content antialiased">
+    <div class="page-top" aria-hidden="true">
+      <div class="hero-glow"></div>
+      <div class="grid-bg"></div>
+    </div>
+    {{SECTION:header}}
+    <main
+      class="mx-auto mb-20 grid max-w-6xl gap-10 px-4 pt-16 md:grid-cols-[13rem_minmax(0,48rem)]"
+    >
+      <aside class="hidden md:block">
+        <div class="sticky top-24 -ml-3">
+          <div
+            class="mb-2 px-3 text-xs font-semibold tracking-widest text-base-content/50 uppercase"
+          >
+            On this page
+          </div>
+          <ul class="menu w-full p-0 text-sm">
+            <li><a href="#independence">Independence</a></li>
+            <li><a href="#acceptable-use">Acceptable use</a></li>
+            <li><a href="#removal">Removal</a></li>
+            <li><a href="#no-warranty">No warranty</a></li>
+            <li><a href="#changes">Changes</a></li>
+            <li><a href="#contact">Contact</a></li>
+          </ul>
+        </div>
+      </aside>
+      <article class="min-w-0">
+        <p class="text-sm font-semibold tracking-widest text-base-content/50 uppercase">Legal</p>
+        <h1 class="mt-2 text-4xl font-extrabold tracking-tight">Terms of use</h1>
+        <p class="mt-2 text-sm text-base-content/60">Last updated 4 December 2026</p>
 
-      <p>
-        {{SITE_NAME}} is a private link shortener run by {{OPERATOR_NAME}}. Short links are created
-        only by invited members. By creating or using a short link you agree to these terms.
-      </p>
+        <div class="legal mt-8">
+          <p>
+            {{SITE_NAME}} is a private link shortener run by {{SECTION:operator-name}}. Short links
+            are created only by invited members. By creating or using a short link you agree to
+            these terms.
+          </p>
 
-      <h2>Acceptable use</h2>
-      <p>Do not create links that point to, or are used for:</p>
-      <ul>
-        <li>phishing, scams or impersonation;</li>
-        <li>malware or anything that harms devices or data;</li>
-        <li>spam or unsolicited bulk messages;</li>
-        <li>content or activity that is illegal.</li>
-      </ul>
+          <h2 id="independence">Independence</h2>
+          <p>
+            {{SITE_NAME}} is an independent service run by {{SECTION:operator-name}}. It is not
+            affiliated with, endorsed by or sponsored by any government, government entity, company
+            or brand. Short links point to other people's websites; a link to a site does not mean
+            its owner is connected to {{SITE_NAME}}, or {{SITE_NAME}} to them. Names and trademarks
+            of others belong to their owners.
+          </p>
+          {{SECTION:terms-independence-extra}}
 
-      <h2>Removal</h2>
-      <p>
-        We can disable or remove any link, and suspend or remove any account, at any time and
-        without notice.
-      </p>
+          <h2 id="acceptable-use">Acceptable use</h2>
+          <p>Do not create links that point to, or are used for:</p>
+          <ul>
+            <li>phishing, scams or impersonation;</li>
+            <li>
+              impersonating any government, government entity, company or brand, or pretending to be
+              official;
+            </li>
+            <li>malware or anything that harms devices or data;</li>
+            <li>spam or unsolicited bulk messages;</li>
+            <li>content or activity that is illegal.</li>
+          </ul>
 
-      <h2>No warranty</h2>
-      <p>
-        The service is provided "as is", without any warranty, and may change or stop at any time.
-        We are not responsible for the sites that short links point to or for their content.
-      </p>
+          <h2 id="removal">Removal</h2>
+          <p>
+            We can disable or remove any link, and suspend or remove any account, at any time and
+            without notice.
+          </p>
 
-      <h2>Changes</h2>
-      <p>These terms may change. The date at the top shows the latest version.</p>
+          <h2 id="no-warranty">No warranty</h2>
+          <p>
+            The service is provided "as is", without any warranty, and may change or stop at any
+            time. We are not responsible for the sites that short links point to or for their
+            content.
+          </p>
 
-      <h2>Contact</h2>
-      <p>Questions or reports: <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>.</p>
+          <h2 id="changes">Changes</h2>
+          <p>These terms may change. The date at the top shows the latest version.</p>
+
+          <h2 id="contact">Contact</h2>
+          <p>Questions or reports: {{SECTION:contact-ref}}.</p>
+          {{SECTION:terms-extra}}
+        </div>
+      </article>
     </main>
-    <footer>
-      <span>{{SITE_NAME}}</span>
-      <nav><a href="/terms">Terms</a> <a href="/privacy">Privacy</a> {{COOKIE_SETTINGS}}</nav>
-    </footer>
+    {{SECTION:footer}}
   </body>
 </html>

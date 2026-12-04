@@ -108,6 +108,49 @@ export class EdgeStack extends cdk.Stack {
             sampledRequestsEnabled: false,
           },
         },
+        ...(config.recaptcha?.wafRule
+          ? [
+              {
+                name: 'contact-rate-limit-per-ip',
+                priority: 1,
+                action: { block: {} },
+                statement: {
+                  rateBasedStatement: {
+                    limit: config.limits.contactRateLimitPer5Min,
+                    aggregateKeyType: 'IP',
+                    evaluationWindowSec: 300,
+                    scopeDownStatement: {
+                      andStatement: {
+                        statements: [
+                          {
+                            byteMatchStatement: {
+                              fieldToMatch: { uriPath: {} },
+                              positionalConstraint: 'EXACTLY',
+                              searchString: '/api/contact',
+                              textTransformations: [{ priority: 0, type: 'NONE' }],
+                            },
+                          },
+                          {
+                            byteMatchStatement: {
+                              fieldToMatch: { method: {} },
+                              positionalConstraint: 'EXACTLY',
+                              searchString: 'POST',
+                              textTransformations: [{ priority: 0, type: 'NONE' }],
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  },
+                },
+                visibilityConfig: {
+                  cloudWatchMetricsEnabled: true,
+                  metricName: 'contact-rate-limit-per-ip',
+                  sampledRequestsEnabled: false,
+                },
+              },
+            ]
+          : []),
       ],
     })
     this.appWebAclArn = appAcl.attrArn

@@ -13,7 +13,7 @@ import {
 } from './ui/theme.js'
 import { toast } from './ui/toast.js'
 
-const SECTIONS = ['#/admin/members', '#/blocklist', '#/admin/requests']
+const SECTIONS = ['#/admin/members', '#/blocklist', '#/admin/requests', '#/admin/messages']
 
 export function navActive(hash: string, href: string): boolean {
   const path = hash.split('?')[0] ?? ''
@@ -57,6 +57,20 @@ function navItem(href: string, name: IconName, label: string, extra?: Node): HTM
   return h('li', {}, link)
 }
 
+let messagesBadge: HTMLElement | undefined
+
+function showUnread(count: number): void {
+  if (!messagesBadge) return
+  messagesBadge.hidden = count <= 0
+  messagesBadge.replaceChildren(count <= 0 ? '' : count > 99 ? '99+' : String(count))
+}
+
+export async function refreshMessagesBadge(): Promise<void> {
+  const res = await api('/api/me')
+  const unread = (res.body as { unreadMessages?: unknown } | null)?.unreadMessages
+  if (res.status === 200 && typeof unread === 'number') showUnread(unread)
+}
+
 function navMenu(me: Me): HTMLElement {
   const nav = h(
     'nav',
@@ -74,6 +88,8 @@ function navMenu(me: Me): HTMLElement {
       pending > 0
         ? h('span', { class: 'badge badge-sm badge-primary ml-auto' }, String(pending))
         : undefined
+    messagesBadge = h('span', { class: 'badge badge-sm badge-primary ml-auto' })
+    showUnread(me.unreadMessages ?? 0)
     nav.append(
       h(
         'ul',
@@ -81,6 +97,7 @@ function navMenu(me: Me): HTMLElement {
         h('li', { class: 'menu-title text-xs uppercase tracking-wider' }, 'Admin'),
         navItem('#/admin/links', 'globe', 'All links'),
         navItem('#/admin/requests', 'inbox', 'Requests', badge),
+        navItem('#/admin/messages', 'mail', 'Messages', messagesBadge),
         navItem('#/admin/members', 'users', 'Members'),
         navItem('#/admin/blocks', 'user-x', 'Blocked people'),
         navItem('#/blocklist', 'shield-ban', 'Blocklist'),

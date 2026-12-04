@@ -113,12 +113,20 @@ export function renderState(view: HTMLElement, me: Me, reboot: () => void): void
     case 'blocked':
       nodes.push(
         h('h1', { class: TITLE }, 'Your account is blocked'),
-        h(
-          'p',
-          {},
-          'Contact ',
-          h('a', { href: `mailto:${me.contactEmail}`, class: 'link' }, me.contactEmail),
-        ),
+        me.contactForm
+          ? h(
+              'p',
+              {},
+              'Contact us through ',
+              h('a', { href: `https://${me.domain}/contact`, class: 'link' }, 'the contact form'),
+              '.',
+            )
+          : h(
+              'p',
+              {},
+              'Contact ',
+              h('a', { href: `mailto:${me.contactEmail}`, class: 'link' }, me.contactEmail),
+            ),
       )
       break
     case 'deleted':

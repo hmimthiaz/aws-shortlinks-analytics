@@ -89,6 +89,7 @@ function setup(over: { invitesEnabled?: boolean } = {}) {
     blocklist: {} as never,
     startJob: vi.fn(),
     requests,
+    contacts: {} as never,
     members: {} as never,
     tableName: 'data',
     send: vi.fn(),

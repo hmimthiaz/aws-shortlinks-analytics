@@ -53,6 +53,10 @@ export const limitsSchema = z
     blocklistCacheSeconds: ranged(0, 300, 60),
     requestDigestHourLocal: ranged(0, 23, 9),
     cleanupHourLocal: ranged(0, 23, 3),
+    contactMessageDays: ranged(7, 365, 90),
+    contactMessagesPerDay: ranged(1, 1000, 50),
+    contactAssessmentsPerDay: ranged(1, 10000, 200),
+    contactRateLimitPer5Min: z.int().min(10).max(2_000_000_000).default(10),
     linkChecksPerDay: z.int().min(1).default(3000),
     recheckChecksPerDay: z.int().min(0).default(1000),
     linkChecksPerMemberPerDay: z.int().min(1).default(150),
@@ -97,6 +101,11 @@ export const limitsSchema = z
       fail(
         ['linkChecksPerMemberPerDay'],
         'linkChecksPerMemberPerDay must be at least maxRedirectHops + 1',
+      )
+    if (l.contactAssessmentsPerDay < l.contactMessagesPerDay)
+      fail(
+        ['contactAssessmentsPerDay'],
+        'contactAssessmentsPerDay must be at least contactMessagesPerDay',
       )
     if (l.checkLockSeconds < l.appFunctionTimeoutSeconds)
       fail(['checkLockSeconds'], 'checkLockSeconds must be at least appFunctionTimeoutSeconds')
@@ -160,6 +169,21 @@ export const deployConfigSchema = z.strictObject({
   emailsEnabled: z.boolean().default(false),
   redirectWww: z.boolean().default(true),
   passUtmTags: z.boolean().default(true),
+  recaptcha: z
+    .strictObject({
+      projectId: z
+        .string()
+        .regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/, 'must be a Google Cloud project ID'),
+      siteKey: z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{20,100}$/, 'must be a reCAPTCHA Enterprise site key'),
+      minScore: z.number().min(0.1).max(0.9).default(0.5),
+      publishForm: z.boolean().default(true),
+      wafRule: z.boolean().default(true),
+    })
+    .nullable()
+    .optional()
+    .transform((v) => v ?? undefined),
   limits: limitsSchema,
 })
 

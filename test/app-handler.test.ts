@@ -167,6 +167,58 @@ describe('no actor', () => {
   })
 })
 
+describe('contact route', () => {
+  function withContact() {
+    const { deps } = setup()
+    const contact = vi.fn<(e: APIGatewayProxyEventV2) => Promise<Result>>(() =>
+      Promise.resolve(json(200, { route: 'contact' })),
+    )
+    const full = { ...deps, contact } satisfies AppDeps
+    return { deps: full, handle: createHandler(full) }
+  }
+
+  it('OPTIONS /api/contact reaches the contact route before the CSRF check', async () => {
+    const { deps, handle } = withContact()
+    const e = event('OPTIONS', '/api/contact')
+    const result = await handle(e)
+    expect(body(result)).toEqual({ route: 'contact' })
+    expect(deps.contact).toHaveBeenCalledWith(e)
+    expect(deps.verifyIdToken).not.toHaveBeenCalled()
+  })
+
+  it('POST /api/contact without the CSRF header reaches the contact route unverified', async () => {
+    const { deps, handle } = withContact()
+    const e = event('POST', '/api/contact', { cookie: GOOD, body: '{}' })
+    const result = await handle(e)
+    expect(body(result)).toEqual({ route: 'contact' })
+    expect(deps.contact).toHaveBeenCalledWith(e)
+    expect(deps.verifyIdToken).not.toHaveBeenCalled()
+    expect(deps.resolveActor).not.toHaveBeenCalled()
+    expect(deps.api).not.toHaveBeenCalled()
+  })
+
+  it('without a contact route /api/contact is 404', async () => {
+    const { deps, handle } = setup()
+    for (const method of ['OPTIONS', 'POST']) {
+      const result = await handle(event(method, '/api/contact'))
+      expect(result.statusCode).toBe(404)
+      expect(body(result)).toEqual({ error: 'not_found' })
+    }
+    expect(deps.verifyIdToken).not.toHaveBeenCalled()
+  })
+
+  it('other routes keep their CSRF and cookie checks', async () => {
+    const { deps, handle } = withContact()
+    const post = await handle(event('POST', '/api/links', { body: '{}' }))
+    expect(post.statusCode).toBe(403)
+    expect(body(post)).toEqual({ error: 'csrf_header_missing' })
+    const me = await handle(event('GET', '/api/me'))
+    expect(me.statusCode).toBe(401)
+    expect(body(me)).toEqual({ error: 'unauthenticated' })
+    expect(deps.contact).not.toHaveBeenCalled()
+  })
+})
+
 describe('writes', () => {
   it('POST with CSRF header passes the parsed body to the API', async () => {
     const { deps, handle } = setup()

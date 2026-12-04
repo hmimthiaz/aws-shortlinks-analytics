@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import {
+  contactNotice,
   digestAlert,
   inviteMessage,
   invitesOffAlert,
@@ -55,6 +56,26 @@ describe('welcomeMessage', () => {
       'Your request to join example.com was approved.\n\nSign in at https://app.example.com/ with the Google account b@gmail.com.',
     )
     expect(message.tags).toEqual({ kind: 'welcome' })
+  })
+})
+
+describe('contactNotice', () => {
+  const m = { topicLabel: 'Harmful link', name: 'Sam', email: 'sam@example.org', message: 'Hello' }
+
+  it('builds the notice', () => {
+    const s = { ...settings(3), contactEmail: 'owner@example.com' }
+    const message = contactNotice({ ...m, shortLink: 'https://example.com/abc' }, s)
+    expect(message.to).toBe('owner@example.com')
+    expect(message.subject).toBe('New message: Harmful link')
+    expect(message.replyTo).toBe('sam@example.org')
+    expect(message.tags).toEqual({ kind: 'contact' })
+    expect(message.text).toBe(
+      'From: Sam <sam@example.org>\nTopic: Harmful link\nShort link: https://example.com/abc\n\nHello\n\nReply to this email to answer. Read it in the inbox: https://app.example.com/#/admin/messages',
+    )
+  })
+
+  it('omits the short link line when not given', () => {
+    expect(contactNotice(m, settings(3)).text).not.toContain('Short link')
   })
 })
 

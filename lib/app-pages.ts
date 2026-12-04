@@ -1,9 +1,7 @@
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildSync } from 'esbuild'
+import { compileTailwindCss } from './tailwind.js'
 
 export function buildAppPages(domain: string): Map<string, string> {
   const result = buildSync({
@@ -20,25 +18,21 @@ export function buildAppPages(domain: string): Map<string, string> {
   })
   const js = result.outputFiles[0]?.text ?? ''
   const html = readFileSync(fileURLToPath(new URL('../app/index.html', import.meta.url)), 'utf8')
-  const css = compileAppCss(fileURLToPath(new URL('../app/app.css', import.meta.url)))
+  const css = compileTailwindCss(fileURLToPath(new URL('../app/app.css', import.meta.url)))
+  const favicon = readFileSync(new URL('../site/assets/brand/favicon.svg', import.meta.url), 'utf8')
   return new Map([
     ['index.html', html.replaceAll('{{SITE_NAME}}', domain)],
     ['app.css', css],
     ['app.js', js],
+    ['favicon.svg', favicon],
   ])
 }
 
-function compileAppCss(inputPath: string): string {
-  const require = createRequire(import.meta.url)
-  const manifestPath = require.resolve('@tailwindcss/cli/package.json')
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
-    bin: string | Record<string, string>
-  }
-  const binEntry = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin.tailwindcss
-  if (!binEntry) throw new Error('@tailwindcss/cli has no tailwindcss bin')
-  const bin = path.join(path.dirname(manifestPath), binEntry)
-  return execFileSync(process.execPath, [bin, '--input', inputPath, '--minify'], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
+export function appBinaryFiles(): Map<string, Buffer> {
+  const brand = (name: string): Buffer =>
+    readFileSync(new URL(`../site/assets/brand/${name}`, import.meta.url))
+  return new Map([
+    ['favicon.ico', brand('favicon.ico')],
+    ['apple-touch-icon.png', brand('apple-touch-icon.png')],
+  ])
 }

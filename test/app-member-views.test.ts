@@ -46,6 +46,7 @@ function me(isAdmin = false): Me {
     contactEmail: 'help@example.com',
     requestReasonMaxChars: 500,
     requestsOpen: true,
+    contactForm: false,
     settings: SETTINGS,
   }
 }

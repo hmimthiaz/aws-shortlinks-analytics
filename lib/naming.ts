@@ -48,6 +48,7 @@ export interface SiteNames {
   googleOAuthSecret: string
   addressKeySecret: string
   webRiskSecret: string
+  recaptchaSecret: string
   mailConfigSet: string
   accessLogGroup: string
   statsLogGroup: string
@@ -111,6 +112,7 @@ export function siteNames(domain: string): SiteNames {
     googleOAuthSecret: `${prefix}/google-oauth`,
     addressKeySecret: `${prefix}/address-key`,
     webRiskSecret: `${prefix}/web-risk`,
+    recaptchaSecret: `${prefix}/recaptcha`,
     mailConfigSet: `${prefix}-mail`,
   }
   const tooLong = Object.values(names).filter((n) => n.length > 64)

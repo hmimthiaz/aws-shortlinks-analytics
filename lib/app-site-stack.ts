@@ -14,10 +14,11 @@ import type { Construct } from 'constructs'
 import type { DeployConfig } from '../config/schema.js'
 import { AppCognito } from './app-cognito.js'
 import { AppFunction } from './app-function.js'
-import { buildAppPages } from './app-pages.js'
+import { appBinaryFiles, buildAppPages } from './app-pages.js'
 import { JobsFunction } from './jobs-function.js'
 import { siteHosts, siteNames } from './naming.js'
 import { SiteBucket } from './site-bucket.js'
+import { deployTypedFiles } from './typed-files.js'
 import {
   acknowledge,
   acknowledgeBucketDeployment,
@@ -138,6 +139,10 @@ export class AppSiteStack extends cdk.Stack {
         'On the CloudFront Free flat-rate plan, which does not support standard access logs; app API requests are logged by the app Lambda and the web ACL.',
     })
 
+    const logGroup = new logs.LogGroup(this, 'PageFilesLogs', {
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    })
     const pageFiles = new s3deploy.BucketDeployment(this, 'PageFiles', {
       destinationBucket: this.pages.bucket,
       sources: [...buildAppPages(config.domain)].map(([key, body]) =>
@@ -146,12 +151,21 @@ export class AppSiteStack extends cdk.Stack {
       cacheControl: [s3deploy.CacheControl.fromString('no-cache')],
       distribution: this.distribution,
       distributionPaths: ['/*'],
-      logGroup: new logs.LogGroup(this, 'PageFilesLogs', {
-        retention: logs.RetentionDays.ONE_MONTH,
-        removalPolicy: cdk.RemovalPolicy.DESTROY,
-      }),
+      exclude: ['*.ico', '*.png'],
+      logGroup,
     })
     acknowledgeBucketDeployment(pageFiles)
+    const icons = deployTypedFiles(this, 'AppIcons', {
+      bucket: this.pages.bucket,
+      files: appBinaryFiles(),
+      extensions: ['.ico', '.png'],
+      dirs: [''],
+      cacheControl: 'public, max-age=86400',
+      logGroup,
+      distribution: this.distribution,
+      distributionPaths: ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png'],
+    })
+    for (const d of icons) pageFiles.node.findChild('CustomResource').node.addDependency(d)
 
     const zone = route53.HostedZone.fromHostedZoneAttributes(this, 'Zone', {
       hostedZoneId: config.hostedZoneId,

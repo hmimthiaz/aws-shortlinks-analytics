@@ -4,7 +4,9 @@ import { runInNewContext } from 'node:vm'
 import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
+import { NEUTRAL_SITE, type LoadedSite } from '../config/site-load.js'
 import { buildApp } from '../lib/app.js'
+import { invalidationPaths } from '../src/shared/site-pages.js'
 import { testApp } from './helpers/app.js'
 
 const CACHING_OPTIMIZED = '658327ea-f89d-4fab-a63d-7e88639e58f6'
@@ -169,11 +171,48 @@ describe('RedirectDistribution', () => {
     ])
   })
 
-  it('uploads the site under site/ and invalidates the site paths', () => {
+  it('uploads the text site under site/ and invalidates every public path', () => {
     template.hasResourceProperties('Custom::CDKBucketDeployment', {
       DestinationBucketKeyPrefix: 'site/',
-      DistributionPaths: ['/site/*', '/'],
+      Exclude: ['assets/fonts/*', 'assets/brand/*', 'assets/custom/*'],
+      DistributionPaths: invalidationPaths(),
       SystemMetadata: { 'cache-control': 'public, max-age=300' },
+    })
+  })
+
+  it('uploads binary assets per content type and invalidates them', () => {
+    template.hasResourceProperties('Custom::CDKBucketDeployment', {
+      DestinationBucketKeyPrefix: 'site/',
+      Include: ['assets/fonts/*.png', 'assets/brand/*.png', 'assets/custom/*.png'],
+      DistributionPaths: ['/site/assets/*'],
+      SystemMetadata: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' },
+    })
+  })
+
+  it('uploads png, ico and svg brand files with their own content types', () => {
+    for (const [ext, contentType] of [
+      ['png', 'image/png'],
+      ['ico', 'image/x-icon'],
+      ['svg', 'image/svg+xml'],
+    ] as const) {
+      template.hasResourceProperties('Custom::CDKBucketDeployment', {
+        DestinationBucketKeyPrefix: 'site/',
+        Include: [`assets/fonts/*.${ext}`, `assets/brand/*.${ext}`, `assets/custom/*.${ext}`],
+        SystemMetadata: { 'content-type': contentType },
+      })
+    }
+  })
+
+  it('uploads the Inter woff2 and the OFL licence with their own content types', () => {
+    template.hasResourceProperties('Custom::CDKBucketDeployment', {
+      DestinationBucketKeyPrefix: 'site/',
+      Include: ['assets/fonts/*.woff2', 'assets/brand/*.woff2', 'assets/custom/*.woff2'],
+      SystemMetadata: { 'content-type': 'font/woff2' },
+    })
+    template.hasResourceProperties('Custom::CDKBucketDeployment', {
+      DestinationBucketKeyPrefix: 'site/',
+      Include: ['assets/fonts/*.txt', 'assets/brand/*.txt', 'assets/custom/*.txt'],
+      SystemMetadata: { 'content-type': 'text/plain; charset=utf-8' },
     })
   })
 
@@ -212,6 +251,40 @@ describe('RedirectDistribution', () => {
     expect(Object.keys(cache)).toHaveLength(0)
     expect(Object.keys(origin)).toHaveLength(0)
     expect(Object.keys(headers)).toHaveLength(0)
+  })
+})
+
+describe('site images', () => {
+  const withImage: LoadedSite = {
+    content: {},
+    images: new Map([
+      [
+        'me.png',
+        {
+          name: 'me.png',
+          bytes: Buffer.from('png'),
+          width: 1,
+          height: 1,
+          contentType: 'image/png',
+        },
+      ],
+    ]),
+  }
+  const pngDeployment = (site: LoadedSite) => {
+    const { main: stack } = buildApp(loadConfig('test/fixtures/deploy.json'), testApp(), site)
+    const found = Template.fromStack(stack).findResources('Custom::CDKBucketDeployment') as Record<
+      string,
+      { Properties: { Prune?: boolean } }
+    >
+    return Object.entries(found).filter(([id]) => id.includes('SiteBinaryPng'))
+  }
+
+  it('keeps the same png deployment, never pruning, when the last image is removed', () => {
+    const before = pngDeployment(withImage)
+    const after = pngDeployment(NEUTRAL_SITE)
+    expect(before).toHaveLength(1)
+    expect(after.map(([id]) => id)).toEqual(before.map(([id]) => id))
+    for (const [, resource] of [...before, ...after]) expect(resource.Properties.Prune).toBe(false)
   })
 })
 

@@ -79,6 +79,7 @@ export class AppFunction extends Construct {
         WEB_RISK_SECRET: names.webRiskSecret,
         MAIL_CONFIG_SET: siteNames(config.domain).mailConfigSet,
         ALERT_EMAIL: alertEmail(config),
+        ...(config.recaptcha ? { RECAPTCHA_SECRET: names.recaptchaSecret } : {}),
       },
       bundling: {
         format: lambdaNode.OutputFormat.ESM,
@@ -154,6 +155,16 @@ export class AppFunction extends Construct {
             resourceName: `${names.webRiskSecret}-??????`,
             arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME,
           }),
+          ...(config.recaptcha
+            ? [
+                stack.formatArn({
+                  service: 'secretsmanager',
+                  resource: 'secret',
+                  resourceName: `${names.recaptchaSecret}-??????`,
+                  arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME,
+                }),
+              ]
+            : []),
         ],
       }),
     )

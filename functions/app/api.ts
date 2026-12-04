@@ -40,6 +40,8 @@ import { linksToday } from './member-activity.js'
 import type { MemberStore } from './member-store.js'
 import { ACCEPT_PATH, createInviteRoutes, inviteSlots, invitesOpen } from './invite-routes.js'
 import type { InviteStore } from './invite-store.js'
+import type { ContactStore } from './contact-store.js'
+import { createMessageRoutes } from './message-routes.js'
 import { createRequestRoutes } from './request-routes.js'
 import type { RequestStore } from './request-store.js'
 import { parseRange, summarize, type ReadDays } from './stats-reader.js'
@@ -52,6 +54,7 @@ export interface ApiDeps {
   blocklist: BlocklistStore
   startJob: StartJob
   requests: RequestStore
+  contacts: ContactStore
   invites: InviteStore
   members: MemberStore
   // Table and client for the member transactions (block, unblock).
@@ -429,6 +432,9 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
     const pending = actor.isAdmin
       ? { pendingRequests: await deps.requests.countByState('pending', deps.now()) }
       : {}
+    const unread = actor.isAdmin
+      ? { unreadMessages: await deps.contacts.countUnread(deps.now()) }
+      : {}
     const { limits } = settings
     const adminSetup =
       adminEmailMatches(claims, deps.admin.email) && claims.googleSub !== deps.admin.googleSub
@@ -443,6 +449,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       contactEmail: settings.contactEmail,
       requestReasonMaxChars: settings.limits.requestReasonMaxChars,
       requestsOpen: settings.invitesEnabled,
+      contactForm: settings.contactForm?.publishForm === true,
       ...(actor.state === 'member'
         ? {
             settings: {
@@ -463,6 +470,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       ...counts,
       ...activity,
       ...pending,
+      ...unread,
       ...(actor.state === 'member' ? { invitesOpen: invitesOpen(settings, actor) } : {}),
       ...(actor.retryAfter === undefined ? {} : { retryAfter: iso(actor.retryAfter) }),
       ...(actor.restoreUntil === undefined ? {} : { restoreUntil: iso(actor.restoreUntil) }),
@@ -496,6 +504,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
   const requestRoutes = createRequestRoutes(deps)
   const inviteRoutes = createInviteRoutes(deps)
   const accountRoutes = createAccountRoutes(deps)
+  const messageRoutes = createMessageRoutes(deps)
 
   const adminRoutes: Routes = async (req) => {
     if (req.path === ADMIN_LINKS_PATH) {
@@ -503,6 +512,9 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
     }
     if (req.path === '/api/admin/requests' || req.path.startsWith('/api/admin/requests/')) {
       return requestRoutes(req)
+    }
+    if (req.path === '/api/admin/messages' || req.path.startsWith('/api/admin/messages/')) {
+      return messageRoutes(req)
     }
     if (req.path === '/api/admin/blocklist' || req.path.startsWith('/api/admin/blocklist/')) {
       return blocklistRoutes(deps, req)

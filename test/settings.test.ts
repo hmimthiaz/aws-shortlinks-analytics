@@ -17,6 +17,29 @@ describe('settingsFromConfig', () => {
       emailsEnabled: false,
       limits: config.limits,
     })
+    expect(s).not.toHaveProperty('contactForm')
+  })
+
+  it('maps recaptcha config to contactForm', () => {
+    const withRecaptcha = settingsFromConfig(
+      {
+        ...config,
+        recaptcha: {
+          projectId: 'example-project',
+          siteKey: 'abcdefghijklmnopqrstu',
+          minScore: 0.6,
+          publishForm: false,
+          wafRule: true,
+        },
+      },
+      { app: 'app.example.com' },
+    )
+    expect(withRecaptcha.contactForm).toEqual({
+      projectId: 'example-project',
+      siteKey: 'abcdefghijklmnopqrstu',
+      minScore: 0.6,
+      publishForm: false,
+    })
   })
 })
 
@@ -47,5 +70,33 @@ describe('parseSettings', () => {
 
   it('fills limit defaults', () => {
     expect(parseSettings(JSON.stringify({ ...s, limits: {} })).limits.maxRedirectHops).toBe(5)
+  })
+
+  it('round-trips contactForm', () => {
+    const withForm = {
+      ...s,
+      contactForm: {
+        projectId: 'example-project',
+        siteKey: 'abcdefghijklmnopqrstu',
+        minScore: 0.5,
+        publishForm: true,
+      },
+    }
+    expect(parseSettings(JSON.stringify(withForm))).toEqual(withForm)
+  })
+
+  it('rejects a contactForm minScore outside 0.1-0.9', () => {
+    const bad = {
+      ...s,
+      contactForm: {
+        projectId: 'example-project',
+        siteKey: 'abcdefghijklmnopqrstu',
+        minScore: 1,
+        publishForm: true,
+      },
+    }
+    expect(() => parseSettings(JSON.stringify(bad))).toThrow(
+      'Invalid SETTINGS: contactForm.minScore',
+    )
   })
 })
