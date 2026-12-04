@@ -118,4 +118,12 @@ describe('faq', () => {
     for (const item of items) expect(item.text).not.toMatch(/<[a-z/]/i)
     expect(items[4]?.text).toContain('works & is free.')
   })
+
+  it('keeps the screen-reader note out of the plain text answer', () => {
+    const items = faqItems(
+      context({ home: { extraFaq: [{ q: 'Docs?', a: 'See [docs](https://other.org/docs).' }] } }),
+    )
+    expect(items[4]?.html).toContain('(opens in a new tab)')
+    expect(items[4]?.text).toBe('See docs.')
+  })
 })

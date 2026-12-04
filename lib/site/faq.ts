@@ -9,9 +9,11 @@ export interface FaqItem {
 }
 
 const TAG = /<[^>]*>/g
+const SCREEN_READER_NOTE = /<span class="sr-only">[^<]*<\/span>/g
 
 export function plainText(html: string): string {
   return html
+    .replace(SCREEN_READER_NOTE, '')
     .replace(TAG, '')
     .replaceAll('&lt;', '<')
     .replaceAll('&gt;', '>')
