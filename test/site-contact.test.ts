@@ -51,7 +51,7 @@ describe('contact page with the form on', () => {
   })
 
   it('has the honeypot, one h1 and no address', () => {
-    expect(html).toContain('name="website" tabindex="-1" autocomplete="off" aria-hidden="true"')
+    expect(html).toContain('name="hp_note" tabindex="-1" autocomplete="off" aria-hidden="true"')
     expect(html.match(/<h1[ >]/g)).toHaveLength(1)
     expect(html).not.toContain('c@example.com')
     expect(html).toContain('Messages are kept for')

@@ -1,6 +1,7 @@
 import {
   ConditionalCheckFailedException,
   TransactionCanceledException,
+  TransactionConflictException,
 } from '@aws-sdk/client-dynamodb'
 import {
   DeleteCommand,
@@ -29,6 +30,10 @@ const MESSAGE: NewMessage = {
 
 function ccf() {
   return new ConditionalCheckFailedException({ message: 'x', $metadata: {} })
+}
+
+function conflict() {
+  return new TransactionConflictException({ message: 'x', $metadata: {} })
 }
 
 function cancelled(codes: string[]) {
@@ -179,6 +184,19 @@ describe('contact store against an in-memory table', () => {
     expect(items.get('SUBMISSION#m3|SUBMISSION')?.state).toBe('pending')
   })
 
+  it('marks a claim done after its message was already stored, so a replay answers done', async () => {
+    const { store, items } = fakeTable()
+    await store.claim(MESSAGE.id, NOW)
+    expect(await store.store(MESSAGE, NOW)).toBe('stored')
+    items.delete('SUBMISSION#sub1|SUBMISSION')
+    expect(await store.claim(MESSAGE.id, NOW + 1000)).toBe('new')
+    expect(await store.store(MESSAGE, NOW + 1000)).toBe('duplicate')
+    await store.complete(MESSAGE.id, NOW + 1000)
+    expect(await store.claim(MESSAGE.id, NOW + 2000)).toBe('done')
+    await store.complete(MESSAGE.id, NOW + 2000)
+    expect(items.get('SUBMISSION#sub1|SUBMISSION')?.state).toBe('done')
+  })
+
   it('refuses assessments past the daily budget', async () => {
     const { store } = fakeTable()
     expect(await store.reserveAssessment(NOW)).toBe(true)
@@ -253,11 +271,37 @@ describe('store', () => {
     expect(await store.store(MESSAGE, NOW)).toBe(outcome)
   })
 
+  it('retries a transaction conflict with the same command, up to three attempts', async () => {
+    const { send, store } = setup()
+    const busy = cancelled(['None', 'TransactionConflict', 'None'])
+    send.mockRejectedValueOnce(busy).mockRejectedValueOnce(busy).mockResolvedValueOnce({})
+    expect(await store.store(MESSAGE, NOW)).toBe('stored')
+    expect(send).toHaveBeenCalledTimes(3)
+    expect(send.mock.calls[1]?.[0]).toBe(send.mock.calls[0]?.[0])
+    expect(send.mock.calls[2]?.[0]).toBe(send.mock.calls[0]?.[0])
+  })
+
+  it('rethrows a conflict that outlasts three attempts', async () => {
+    const { send, store } = setup()
+    const busy = cancelled(['None', 'TransactionConflict', 'None'])
+    send.mockRejectedValue(busy)
+    await expect(store.store(MESSAGE, NOW)).rejects.toBe(busy)
+    expect(send).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not retry a failed condition next to a conflict', async () => {
+    const { send, store } = setup()
+    send.mockRejectedValueOnce(cancelled(['None', 'ConditionalCheckFailed', 'TransactionConflict']))
+    expect(await store.store(MESSAGE, NOW)).toBe('cap')
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
   it('rethrows other cancellations and other errors', async () => {
     const { send, store } = setup()
-    const conflict = cancelled(['None', 'TransactionConflict', 'None'])
-    send.mockRejectedValueOnce(conflict)
-    await expect(store.store(MESSAGE, NOW)).rejects.toBe(conflict)
+    const other = cancelled(['None', 'ThrottlingError', 'None'])
+    send.mockRejectedValueOnce(other)
+    await expect(store.store(MESSAGE, NOW)).rejects.toBe(other)
+    expect(send).toHaveBeenCalledTimes(1)
     const boom = new Error('boom')
     send.mockRejectedValueOnce(boom)
     await expect(store.store(MESSAGE, NOW)).rejects.toBe(boom)
@@ -337,10 +381,31 @@ describe('reserveAssessment', () => {
     })
   })
 
+  it('retries a transaction conflict and still answers false on a failed condition', async () => {
+    const { send, store } = setup()
+    send.mockRejectedValueOnce(conflict()).mockResolvedValueOnce({})
+    expect(await store.reserveAssessment(NOW)).toBe(true)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1]?.[0]).toBe(send.mock.calls[0]?.[0])
+    send.mockReset()
+    send.mockRejectedValueOnce(conflict()).mockRejectedValueOnce(ccf())
+    expect(await store.reserveAssessment(NOW)).toBe(false)
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+
+  it('rethrows a conflict that outlasts three attempts', async () => {
+    const { send, store } = setup()
+    const busy = conflict()
+    send.mockRejectedValue(busy)
+    await expect(store.reserveAssessment(NOW)).rejects.toBe(busy)
+    expect(send).toHaveBeenCalledTimes(3)
+  })
+
   it('returns false on a failed condition and rethrows anything else', async () => {
     const { send, store } = setup()
     send.mockRejectedValueOnce(ccf())
     expect(await store.reserveAssessment(NOW)).toBe(false)
+    expect(send).toHaveBeenCalledTimes(1)
     const boom = new Error('boom')
     send.mockRejectedValueOnce(boom)
     await expect(store.reserveAssessment(NOW)).rejects.toBe(boom)

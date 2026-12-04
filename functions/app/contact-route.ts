@@ -25,7 +25,7 @@ const MESSAGE_ERROR = 'Write at least 10 characters (up to 2,000).'
 const envelopeSchema = z.object({
   submissionId: z.uuid(),
   token: z.string().min(1).max(4000),
-  website: z.string().max(200).optional(),
+  hp_note: z.string().max(200).optional(),
 })
 
 const fieldsSchema = z.object({
@@ -116,12 +116,8 @@ export function createContactRoute(
     )
     try {
       await mailer.send(notice)
-    } catch {
-      try {
-        await mailer.send(notice)
-      } catch (error) {
-        console.error('Contact notice failed', { error: errorName(error) })
-      }
+    } catch (error) {
+      console.error('Contact notice failed', { error: errorName(error) })
     }
   }
 
@@ -135,7 +131,7 @@ export function createContactRoute(
     if (!envelope.success) return errorResult(400, 'invalid_request')
     const checked = validate(raw)
     if (!checked.ok) return json(400, { error: 'invalid_fields', fields: checked.fields })
-    if (envelope.data.website) return json(200, { ok: true })
+    if (envelope.data.hp_note) return json(200, { ok: true })
 
     const { submissionId, token } = envelope.data
     const claim = await store.claim(submissionId, now())
@@ -155,6 +151,7 @@ export function createContactRoute(
       )
       if (outcome === 'cap') return paused()
       stored = true
+      if (outcome === 'duplicate') await store.complete(submissionId, now())
       if (outcome === 'stored' && settings.emailsEnabled) await sendNotice(checked.value)
       return json(200, { ok: true })
     } finally {

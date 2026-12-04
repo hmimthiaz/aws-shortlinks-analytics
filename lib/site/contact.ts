@@ -61,7 +61,7 @@ ${error('email')}
 <textarea id="message" name="message" class="textarea h-36 w-full" maxlength="2000" placeholder="How can we help?" aria-describedby="message-error"></textarea>
 ${error('message')}
 </div>
-<div class="sr-only" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" /></div>
+<div class="sr-only" aria-hidden="true"><input type="text" name="hp_note" tabindex="-1" autocomplete="off" aria-hidden="true" /></div>
 <div class="space-y-4">
 <p class="text-sm text-base-content/60">This site is protected by reCAPTCHA and the Google <a class="link" href="https://policies.google.com/privacy">Privacy Policy</a> and <a class="link" href="https://policies.google.com/terms">Terms of Service</a> apply.</p>
 <p class="text-sm text-base-content/60">Messages are kept for {{CONTACT_MESSAGE_DAYS}} in our inbox.</p>

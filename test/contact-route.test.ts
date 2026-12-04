@@ -39,6 +39,10 @@ function fakeStore(opts: { claim?: Claim; budget?: boolean; outcome?: StoreOutco
       calls.push(`release:${id}`)
       return Promise.resolve()
     },
+    complete: (id) => {
+      calls.push(`complete:${id}`)
+      return Promise.resolve()
+    },
     reserveAssessment: () => {
       calls.push('reserve')
       return Promise.resolve(opts.budget ?? true)
@@ -287,7 +291,7 @@ describe('contact route: body cap', () => {
   })
 
   it('refuses 16,385 bytes with 400 invalid_request', async () => {
-    const prefix = JSON.stringify({ ...valid, website: '' }).slice(0, -1) + ',"pad":"'
+    const prefix = JSON.stringify({ ...valid, hp_note: '' }).slice(0, -1) + ',"pad":"'
     const raw = prefix + 'a'.repeat(CONTACT_MAX_BODY_BYTES + 1 - prefix.length - 2) + '"}'
     expect(Buffer.byteLength(raw)).toBe(16_385)
     const { route } = setup()
@@ -305,7 +309,7 @@ describe('contact route: body cap', () => {
 describe('contact route: honeypot and claims', () => {
   it('answers 200 to a filled honeypot without storing or assessing', async () => {
     const { route, calls, tokens, sent } = setup()
-    const result = await route(event({ body: { ...valid, website: 'spam' } }))
+    const result = await route(event({ body: { ...valid, hp_note: 'spam' } }))
     expect(result.statusCode).toBe(200)
     expect(bodyOf(result)).toEqual({ ok: true })
     expect(calls).toEqual([])
@@ -395,11 +399,11 @@ describe('contact route: assessment, storage and release', () => {
     })
   })
 
-  it('answers 200 to a duplicate without email or release', async () => {
+  it('answers 200 to a duplicate, marking the claim done without email or release', async () => {
     const { route, calls, sent } = setup({ outcome: 'duplicate' })
     const result = await route(event({ body: valid }))
     expect(result.statusCode).toBe(200)
-    expect(calls).toEqual([`claim:${ID}`, 'reserve', 'store'])
+    expect(calls).toEqual([`claim:${ID}`, 'reserve', 'store', `complete:${ID}`])
     expect(sent).toEqual([])
   })
 })
@@ -411,10 +415,13 @@ describe('contact route: email', () => {
     expect(sent).toEqual([])
   })
 
-  it('retries a failed send once', async () => {
-    const { route, sent } = setup({ mailFailures: 1 })
+  it('sends the notice once and answers 200 when that send fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { route, calls, sent } = setup({ mailFailures: 1 })
     expect((await route(event({ body: valid }))).statusCode).toBe(200)
-    expect(sent).toHaveLength(2)
+    expect(sent).toHaveLength(1)
+    expect(calls).toEqual([`claim:${ID}`, 'reserve', 'store'])
+    expect(log).toHaveBeenCalledWith('Contact notice failed', { error: 'Error' })
   })
 
   it('still answers 200 when the mailer keeps failing, logging only the error name', async () => {

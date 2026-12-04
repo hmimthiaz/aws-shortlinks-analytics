@@ -62,7 +62,7 @@
       email: control('email').value.trim(),
       message: control('message').value.trim(),
       shortLink: control('shortLink').value.trim(),
-      website: control('website').value,
+      hp_note: control('hp_note').value,
     }
   }
 
@@ -165,7 +165,7 @@
       name: values.name,
       email: values.email,
       message: values.message,
-      website: values.website,
+      hp_note: values.hp_note,
     }
     if (values.topic === 'harm') payload.shortLink = values.shortLink
     var body = JSON.stringify(payload)
