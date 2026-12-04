@@ -78,6 +78,15 @@ describe('buildAppPages', () => {
       expect(css).toContain('/fonts/inter-latin.woff2')
     })
 
+    it('gives buttons the site pill shape', () => {
+      expect(css).toMatch(/\.btn\{[^}]*border-radius:\s*999px/)
+    })
+
+    it('carries the shared site classes', () => {
+      for (const name of ['.brand-mark', '.bar-humans', '.bar-bots', '.page-title', '.tabs-box'])
+        expect(css).toContain(name)
+    })
+
     it('follows a dark OS theme', () => {
       expect(css).toMatch(/prefers-color-scheme\s*:\s*dark/)
     })

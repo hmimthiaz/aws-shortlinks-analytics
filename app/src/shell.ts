@@ -46,7 +46,7 @@ function brand(domain: string): HTMLElement {
   return h(
     'a',
     { href: '#/', class: 'flex items-center gap-2 font-semibold text-base tracking-tight' },
-    h('span', { class: 'bg-primary text-primary-content rounded-md p-1.5' }, icon('link-2')),
+    h('span', { class: 'brand-mark rounded-md p-1.5' }, icon('link-2')),
     domain,
   )
 }

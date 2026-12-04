@@ -168,7 +168,7 @@ function tabBar(base: string, tab: 'links' | 'invites', a: Activity): HTMLElemen
   ]
   return h(
     'div',
-    { role: 'tablist', class: 'tabs tabs-border mb-4' },
+    { role: 'tablist', class: 'tabs tabs-box mb-4' },
     ...tabs.map(([href, label, count, active]) =>
       h(
         'a',
@@ -357,7 +357,7 @@ export async function renderAdminMember(root: HTMLElement, ctx: ViewContext): Pr
             h(
               'div',
               { class: 'flex flex-wrap items-center gap-x-2 gap-y-1' },
-              h('h1', { class: 'text-2xl font-semibold tracking-tight break-all' }, personLabel(m)),
+              h('h1', { class: 'page-title break-all' }, personLabel(m)),
               statusBadge(m.status),
             ),
             ...emailLine(m),

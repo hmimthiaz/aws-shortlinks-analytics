@@ -49,6 +49,16 @@ describe('navActive', () => {
   })
 })
 
+describe('brand', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('shows the logo mark in the sunset gradient', () => {
+    nav({})
+    const classes = installedPage().all().map((n) => n.attrs.class ?? '')
+    expect(classes.some((c) => c.split(' ').includes('brand-mark'))).toBe(true)
+  })
+})
+
 describe('Messages nav item', () => {
   afterEach(() => vi.unstubAllGlobals())
 

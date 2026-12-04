@@ -404,6 +404,10 @@ describe('renderStats', () => {
     expect(text(root)).toContain('Human clicks14')
     expect(text(root)).toContain('Best day9')
     expect(text(root)).toContain('Clicks per day')
+    const classes = root.all().map((n) => n.attrs.class ?? '')
+    expect(classes.filter((c) => c.includes('bar-humans')).length).toBeGreaterThan(0)
+    expect(classes.filter((c) => c.includes('bar-bots')).length).toBeGreaterThan(0)
+    expect(classes.some((c) => c.includes('bg-primary'))).toBe(false)
     const details = root.all().find((n) => n.tag === 'details') as FakeNode
     const howLink = byTag(root, 'a').find((a) => a.textContent === 'How it’s counted')
     expect(howLink?.fire('click').defaultPrevented).toBe(true)

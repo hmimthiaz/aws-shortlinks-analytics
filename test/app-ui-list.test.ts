@@ -202,6 +202,7 @@ describe('pageHeader', () => {
     expect(back?.attrs.href).toBe('#/links')
     expect(back?.textContent).toBe('My links')
     expect(byTag(header, 'h1')[0]?.textContent).toBe('Link')
+    expect(byTag(header, 'h1')[0]?.attrs.class).toContain('page-title')
     expect(header.textContent).toContain('Details')
     expect(header.all()).toContain(action)
   })
@@ -304,6 +305,7 @@ describe('mountList', () => {
       filter: { param: 'status', label: 'Status', options: [['paused', 'Paused']] },
     })
     await flush()
+    expect(byTag(root, 'nav')[0]?.attrs.class).toContain('tabs-box')
     const badge = byTag(root, 'a')[0]?.children.find((n) => n.tag === 'span')
     expect([badge?.textContent, badge?.hidden]).toEqual(['3', false])
     const select = byTag(root, 'select')[0]!

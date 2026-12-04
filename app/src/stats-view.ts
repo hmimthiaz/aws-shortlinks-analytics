@@ -226,9 +226,9 @@ function chartCard(days: Day[]): HTMLElement {
       column.append(empty)
     } else {
       const heights = barHeights(day, max)
-      const bots = h('div', { class: 'bg-base-300 rounded-t-sm' })
+      const bots = h('div', { class: 'bar-bots rounded-t-sm' })
       bots.style.height = `${heights.bots}%`
-      const humans = h('div', { class: 'bg-primary rounded-b-sm' })
+      const humans = h('div', { class: 'bar-humans rounded-b-sm' })
       humans.style.height = `${heights.humans}%`
       column.append(bots, humans)
     }
@@ -251,8 +251,8 @@ function chartCard(days: Day[]): HTMLElement {
         h(
           'div',
           { class: 'flex gap-3 text-xs text-base-content/60' },
-          legend('w-2.5 h-2.5 rounded-sm bg-primary inline-block', 'Humans'),
-          legend('w-2.5 h-2.5 rounded-sm bg-base-300 inline-block', 'Bots'),
+          legend('w-2.5 h-2.5 rounded-sm bar-humans inline-block', 'Humans'),
+          legend('w-2.5 h-2.5 rounded-sm bar-bots inline-block', 'Bots'),
         ),
       ),
       bars,
