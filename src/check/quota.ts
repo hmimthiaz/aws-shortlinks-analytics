@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import { DeleteCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import type { DocSend } from '../../functions/app/dynamo.js'
+import { checkLimitAlert } from '../mail/templates.js'
 import { localDate } from '../shared/time.js'
 import type { Notify } from '../shared/notify.js'
 import { checkLeaseKey, memberDayKey, siteChecksKey, type ItemKey } from '../shared/table-keys.js'
@@ -123,10 +124,8 @@ export function dynamoQuota(deps: QuotaDeps): CheckQuota {
       throw error
     }
     try {
-      await notify(
-        'Link checks: daily limit reached',
-        `The ${which} limit (${limit} Web Risk calls) was reached on ${date}. Link checks are refused until tomorrow.`,
-      )
+      const message = checkLimitAlert({ which, limit, date, timeZone })
+      await notify(message.subject, message.text)
     } catch {
       console.error('Notify failed')
     }

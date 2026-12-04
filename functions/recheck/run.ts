@@ -6,6 +6,7 @@ import {
   type LinkChecker,
   type Refusal,
 } from '../../src/check/check-link.js'
+import { linkDisabledAlert } from '../../src/mail/templates.js'
 import { linkKey } from '../../src/shared/link-item.js'
 import type { Notify } from '../../src/shared/notify.js'
 import type { RuntimeSettings } from '../../src/shared/settings.js'
@@ -204,7 +205,8 @@ async function disableLink(
     return
   }
   counts.disabled += 1
-  await deps.notify('Link disabled by the re-check', `${code}: ${hold.notice}`)
+  const alert = linkDisabledAlert({ code, notice: hold.notice }, deps.settings)
+  await deps.notify(alert.subject, alert.text)
 }
 
 async function applyResult(

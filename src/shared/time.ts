@@ -42,3 +42,24 @@ export function addDays(date: string, days: number): string {
   const [year, month, day] = parseDate(date)
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
 }
+
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+
+export function longDay(date: string): string {
+  assertCalendarDate(date)
+  const [year, month, day] = parseDate(date)
+  return `${day} ${MONTHS[month - 1]} ${year}`
+}

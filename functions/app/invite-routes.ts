@@ -197,10 +197,13 @@ export function createInviteRoutes(deps: InviteDeps): Routes {
       {
         to: sentTo,
         inviterEmail: actor.claims.email,
+        ...(actor.claims.name === undefined ? {} : { inviterName: actor.claims.name }),
+        byAdmin: actor.isAdmin,
         inviterSub: actor.isAdmin ? undefined : actor.googleSub,
         link: `${settings.appOrigin}/#/invite/${token}`,
       },
       settings,
+      now,
     )
     try {
       await deps.mailer.send(message)

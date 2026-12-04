@@ -1,11 +1,4 @@
-export function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;')
-}
+export { escapeHtml } from '../../src/shared/escape-html.js'
 
 const TAG = /<[^>]*>/g
 

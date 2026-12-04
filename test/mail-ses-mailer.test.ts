@@ -5,6 +5,7 @@ import { MailDisabledError } from '../src/shared/mailer.js'
 
 const options = {
   mailFrom: 'no-reply@mail.example.com',
+  fromName: 'example.com',
   configurationSetName: 'shortlinks-example-com-mail',
   emailsEnabled: true,
 }
@@ -22,7 +23,7 @@ describe('sesMailer', () => {
     const command = send.mock.calls[0]![0] as SendEmailCommand
     expect(command).toBeInstanceOf(SendEmailCommand)
     expect(command.input).toEqual({
-      FromEmailAddress: 'no-reply@mail.example.com',
+      FromEmailAddress: '"example.com" <no-reply@mail.example.com>',
       Destination: { ToAddresses: ['a@example.org'] },
       Content: {
         Simple: {
@@ -37,6 +38,99 @@ describe('sesMailer', () => {
       ],
     })
   })
+
+  const icon = {
+    contentId: 'brand-icon',
+    fileName: 'icon.png',
+    contentType: 'image/png',
+    bytes: Uint8Array.of(1, 2, 3),
+  }
+
+  it('sends html without images as a simple message', async () => {
+    const send = vi.fn().mockResolvedValue({})
+    await sesMailer(options, send).send({
+      to: 'a@example.org',
+      subject: 'Hi',
+      text: 'Body',
+      html: '<p>Hi</p>',
+    })
+    const content = (send.mock.calls[0]![0] as SendEmailCommand).input.Content
+    expect(content?.Simple?.Body).toEqual({
+      Text: { Data: 'Body', Charset: 'UTF-8' },
+      Html: { Data: '<p>Hi</p>', Charset: 'UTF-8' },
+    })
+    expect(content?.Raw).toBeUndefined()
+  })
+
+  it('sends html with inline images as a raw message that keeps the image with the html', async () => {
+    const send = vi.fn().mockResolvedValue({})
+    await sesMailer(options, send).send({
+      to: 'a@example.org',
+      subject: 'Hi',
+      text: 'Body',
+      html: '<p>Hi</p>',
+      images: [icon],
+      tags: { kind: 'invite' },
+    })
+    const input = (send.mock.calls[0]![0] as SendEmailCommand).input
+    expect(input.Content?.Simple).toBeUndefined()
+    const raw = Buffer.from(input.Content!.Raw!.Data!).toString()
+    expect(raw).toContain('From: =?UTF-8?B?ZXhhbXBsZS5jb20=?= <no-reply@mail.example.com>')
+    expect(raw).toContain('To: a@example.org')
+    expect(raw).toContain('Content-Type: multipart/alternative;')
+    expect(raw).toContain('Content-Type: multipart/related;')
+    expect(raw).toContain('Content-ID: <brand-icon>')
+    expect(raw).not.toContain('multipart/mixed')
+    expect(input.Destination).toEqual({ ToAddresses: ['a@example.org'] })
+    expect(input.ConfigurationSetName).toBe(options.configurationSetName)
+    expect(input.EmailTags).toEqual([{ Name: 'kind', Value: 'invite' }])
+  })
+
+  it.each([
+    ['a content id with a line break', { ...icon, contentId: 'a\r\nX: y' }],
+    ['a file name with a quote', { ...icon, fileName: 'a".png' }],
+    ['a content type that is not an image', { ...icon, contentType: 'text/html' }],
+  ])('rejects an image with %s', async (_name, image) => {
+    const send = vi.fn()
+    await expect(
+      sesMailer(options, send).send({
+        to: 'a@example.org',
+        subject: 'Hi',
+        text: 'b',
+        html: '<p>b</p>',
+        images: [image],
+      }),
+    ).rejects.toThrow('Invalid mail message')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('rejects images without html', async () => {
+    const send = vi.fn()
+    await expect(
+      sesMailer(options, send).send({
+        to: 'a@example.org',
+        subject: 'Hi',
+        text: 'b',
+        images: [icon],
+      }),
+    ).rejects.toThrow('Invalid mail message')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it.each([['a"b'], ['a\nb']])(
+    'rejects a sender name with a quote or line break',
+    async (fromName) => {
+      const send = vi.fn()
+      await expect(
+        sesMailer({ ...options, fromName }, send).send({
+          to: 'a@example.org',
+          subject: 'Hi',
+          text: 'b',
+        }),
+      ).rejects.toThrow('Invalid mail message')
+      expect(send).not.toHaveBeenCalled()
+    },
+  )
 
   it('sends empty EmailTags without tags', async () => {
     const send = vi.fn().mockResolvedValue({})
