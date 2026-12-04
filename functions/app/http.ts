@@ -74,12 +74,13 @@ export function hasCsrfHeader(event: APIGatewayProxyEventV2): boolean {
 
 export function readJsonBody(
   event: APIGatewayProxyEventV2,
+  maxBytes = MAX_BODY_BYTES,
 ): { ok: true; value: unknown } | { ok: false } {
   if (!event.body) return { ok: true, value: undefined }
   const text = event.isBase64Encoded
     ? Buffer.from(event.body, 'base64').toString('utf8')
     : event.body
-  if (Buffer.byteLength(text, 'utf8') > MAX_BODY_BYTES) return { ok: false }
+  if (Buffer.byteLength(text, 'utf8') > maxBytes) return { ok: false }
   try {
     return { ok: true, value: JSON.parse(text) }
   } catch {
