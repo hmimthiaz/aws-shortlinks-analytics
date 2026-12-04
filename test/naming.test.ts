@@ -63,6 +63,21 @@ describe('siteNames', () => {
       mailConfigSet: 'shortlinks-example-com-mail',
       mailBounceAlarm: 'shortlinks-example-com-mail-bounces',
       mailComplaintAlarm: 'shortlinks-example-com-mail-complaints',
+      mcpEdgeStack: 'shortlinks-example-com-mcp-edge',
+      mcpStack: 'shortlinks-example-com-mcp',
+      mcpTable: 'shortlinks-example-com-mcp',
+      mcpFunction: 'shortlinks-example-com-mcp',
+      mcpAcl: 'shortlinks-example-com-mcp-acl',
+      mcpTokenFunction: 'shortlinks-example-com-mcp-token',
+      mcpKeyStore: 'shortlinks-example-com-mcp-keys',
+      mcpOriginSecret: 'shortlinks-example-com/mcp-origin',
+      mcpTokenSecret: 'shortlinks-example-com/mcp-token',
+      appRoutesFunction: 'shortlinks-example-com-app-routes',
+      mcpAccessLogSource: 'shortlinks-example-com-mcp-log-src',
+      mcpAccessLogDestination: 'shortlinks-example-com-mcp-log-dst',
+      mcpAccessLogGroup: '/aws/vendedlogs/shortlinks-example-com/mcp-access',
+      mcpInvocationsAlarm: 'shortlinks-example-com-mcp-invocations',
+      mcpEdgeParameters: '/shortlinks-example-com/mcp-edge',
     })
   })
 
@@ -140,24 +155,45 @@ describe('app site names', () => {
   })
 })
 
+describe('mcp names', () => {
+  it('names the MCP stacks and resources', () => {
+    const names = siteNames('example-com')
+    expect(names).toMatchObject({
+      mcpStack: 'shortlinks-example-com-mcp',
+      mcpEdgeStack: 'shortlinks-example-com-mcp-edge',
+      mcpOriginSecret: 'shortlinks-example-com/mcp-origin',
+      mcpTokenSecret: 'shortlinks-example-com/mcp-token',
+      mcpAccessLogGroup: '/aws/vendedlogs/shortlinks-example-com/mcp-access',
+      appRoutesFunction: 'shortlinks-example-com-app-routes',
+      mcpEdgeParameters: '/shortlinks-example-com/mcp-edge',
+    })
+  })
+
+  it('rejects a slug whose mcp delivery name is too long', () => {
+    expect(() => siteNames('a'.repeat(38))).toThrow('is too long for AWS resource names')
+  })
+})
+
 describe('siteHosts', () => {
   it('prefixes the domain with the subdomains', () => {
-    expect(siteHosts('example.com', { app: 'app', auth: 'auth' })).toEqual({
+    expect(siteHosts('example.com', { app: 'app', auth: 'auth', mcp: 'mcp' })).toEqual({
       app: 'app.example.com',
       auth: 'auth.example.com',
+      mcp: 'mcp.example.com',
     })
-    expect(siteHosts('example.com', { app: 'manage', auth: 'login' })).toEqual({
+    expect(siteHosts('example.com', { app: 'manage', auth: 'login', mcp: 'ai' })).toEqual({
       app: 'manage.example.com',
       auth: 'login.example.com',
+      mcp: 'ai.example.com',
     })
   })
 
   it('accepts hostnames of 64 characters and rejects 65', () => {
     const domain = 'a'.repeat(55) + '.com'
-    const hosts = siteHosts(domain, { app: 'app', auth: 'auth' })
+    const hosts = siteHosts(domain, { app: 'app', auth: 'auth', mcp: 'mcp' })
     expect(hosts.auth.length).toBe(64)
-    expect(() => siteHosts('a'.repeat(56) + '.com', { app: 'app', auth: 'auth' })).toThrow(
-      `Domain ${'a'.repeat(56)}.com is too long for the app hostnames (max 64): auth.`,
-    )
+    expect(() =>
+      siteHosts('a'.repeat(56) + '.com', { app: 'app', auth: 'auth', mcp: 'mcp' }),
+    ).toThrow(`Domain ${'a'.repeat(56)}.com is too long for the app hostnames (max 64): auth.`)
   })
 })
