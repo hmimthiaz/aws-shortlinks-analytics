@@ -1,0 +1,136 @@
+import type { APIGatewayProxyEventV2 } from 'aws-lambda'
+import { describe, expect, it, vi } from 'vitest'
+import type { McpSite } from '../functions/mcp/context.js'
+import type { CapResult } from '../functions/mcp/limits.js'
+import { revoke } from '../functions/mcp/revoke.js'
+import type { TokenDeps } from '../functions/mcp/token.js'
+import { formatRefreshToken, signAccessToken } from '../functions/mcp/tokens.js'
+import { hashSecret, mcpResource, type GrantItem } from '../src/shared/mcp-oauth.js'
+
+const NOW = Date.UTC(2026, 11, 5, 10, 0, 0)
+const KEY = 'k'.repeat(32)
+const GRANT_ID = 'G'.repeat(22)
+const CLIENT_C = `dcr_${'a'.repeat(22)}`
+const CLIENT_D = `dcr_${'b'.repeat(22)}`
+const SECRET = 's'.repeat(43)
+const OLD_SECRET = 'o'.repeat(43)
+
+const site = { mcpHost: 'mcp.example.com', appOrigin: 'https://app.example.com' } as McpSite
+
+const grantItem = (): GrantItem =>
+  ({
+    grantId: GRANT_ID,
+    googleSub: '42',
+    clientId: CLIENT_C,
+    refreshHash: hashSecret(SECRET),
+    pastRefreshHashes: [hashSecret(OLD_SECRET)],
+    expiresAt: NOW + 60_000,
+  }) as GrantItem
+
+function setup(options: { siteCap?: CapResult; warm?: CapResult } = {}) {
+  const capSite = vi.fn((): Promise<CapResult> => Promise.resolve(options.siteCap ?? { ok: true }))
+  const grantHour = vi.fn((): Promise<CapResult> => Promise.resolve({ ok: true }))
+  const get = vi.fn(() => Promise.resolve(grantItem()))
+  const revokeGrant = vi.fn(() => Promise.resolve())
+  const value = {
+    site,
+    tableName: 'data',
+    send: vi.fn(),
+    caps: { site: capSite, grantHour, warm: () => options.warm },
+    grants: { get, revoke: revokeGrant },
+    members: { get: vi.fn() },
+    loadTokenKey: () => Promise.resolve(KEY),
+    now: () => NOW,
+  } as unknown as TokenDeps
+  return { value, capSite, grantHour, get, revokeGrant }
+}
+
+const event = (fields: Record<string, string>) =>
+  ({
+    body: new URLSearchParams(fields).toString(),
+    isBase64Encoded: false,
+  }) as unknown as APIGatewayProxyEventV2
+
+const body = (result: { body?: string }) =>
+  JSON.parse(result.body ?? '{}') as Record<string, unknown>
+const refreshToken = (secret = SECRET) => formatRefreshToken(GRANT_ID, secret)
+const accessToken = () =>
+  signAccessToken(
+    {
+      g: GRANT_ID,
+      s: '42',
+      aud: mcpResource(site.mcpHost),
+      exp: Math.floor(NOW / 1000) + 600,
+    },
+    KEY,
+  )
+
+describe('revoke', () => {
+  it('revokes the grant for a valid refresh token of the right client', async () => {
+    const t = setup()
+    const r = await revoke(event({ token: refreshToken(), client_id: CLIENT_C }), t.value)
+    expect(r.statusCode).toBe(200)
+    expect(body(r)).toEqual({})
+    expect(t.revokeGrant).toHaveBeenCalledTimes(1)
+    expect(t.revokeGrant).toHaveBeenCalledWith(GRANT_ID, '42')
+  })
+
+  it('does nothing when the client differs', async () => {
+    const t = setup()
+    const r = await revoke(event({ token: refreshToken(), client_id: CLIENT_D }), t.value)
+    expect(r.statusCode).toBe(200)
+    expect(body(r)).toEqual({})
+    expect(t.revokeGrant).not.toHaveBeenCalled()
+  })
+
+  it('revokes for a valid access token', async () => {
+    const t = setup()
+    const r = await revoke(event({ token: accessToken(), client_id: CLIENT_C }), t.value)
+    expect(r.statusCode).toBe(200)
+    expect(t.revokeGrant).toHaveBeenCalledTimes(1)
+    expect(t.revokeGrant).toHaveBeenCalledWith(GRANT_ID, '42')
+  })
+
+  it('answers 200 and touches no cap or grant for garbage', async () => {
+    const t = setup()
+    const r = await revoke(event({ token: 'garbage', client_id: CLIENT_C }), t.value)
+    expect(r.statusCode).toBe(200)
+    expect(body(r)).toEqual({})
+    expect(t.capSite).not.toHaveBeenCalled()
+    expect(t.grantHour).not.toHaveBeenCalled()
+    expect(t.get).not.toHaveBeenCalled()
+  })
+
+  it('revokes for a superseded refresh secret with the right client', async () => {
+    const t = setup()
+    await revoke(event({ token: refreshToken(OLD_SECRET), client_id: CLIENT_C }), t.value)
+    expect(t.revokeGrant).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a missing token', async () => {
+    const t = setup()
+    const r = await revoke(event({ client_id: CLIENT_C }), t.value)
+    expect(r.statusCode).toBe(400)
+    expect(body(r).error).toBe('invalid_request')
+  })
+
+  it('answers 429 when the TOKEN cap is refused for a well-formed token', async () => {
+    const t = setup({ siteCap: { ok: false, message: 'Over the cap.' } as CapResult })
+    const r = await revoke(event({ token: refreshToken(), client_id: CLIENT_C }), t.value)
+    expect(r.statusCode).toBe(429)
+    expect(t.revokeGrant).not.toHaveBeenCalled()
+    const g = await revoke(event({ token: 'garbage' }), t.value)
+    expect(g.statusCode).toBe(200)
+    expect(t.capSite).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers 429 on a warm refusal before any cap write or grant read', async () => {
+    const t = setup({ warm: { ok: false, message: 'Warm refusal.' } as CapResult })
+    const r = await revoke(event({ token: refreshToken(), client_id: CLIENT_C }), t.value)
+    expect(r.statusCode).toBe(429)
+    expect(body(r).error_description).toBe('Warm refusal.')
+    expect(t.capSite).not.toHaveBeenCalled()
+    expect(t.grantHour).not.toHaveBeenCalled()
+    expect(t.get).not.toHaveBeenCalled()
+  })
+})
