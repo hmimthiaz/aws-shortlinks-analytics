@@ -57,6 +57,30 @@ export function slotKey(googleSub: string, slot: number): ItemKey {
   return { pk: memberPartition(googleSub), sk: `SLOT#${String(slot).padStart(2, '0')}` }
 }
 
+export const GRANT_SLOT_PREFIX = 'MCPSLOT#'
+
+export function grantKey(grantId: string): ItemKey {
+  return { pk: `MCPGRANT#${grantId}`, sk: 'GRANT' }
+}
+
+export function grantIndexKey(googleSub: string, createdAt: string, grantId: string): IndexKey {
+  return { gsi1pk: `MCPGRANTS#${googleSub}`, gsi1sk: `${createdAt}#${grantId}` }
+}
+
+export function grantSlotKey(googleSub: string, slot: number): ItemKey {
+  if (!Number.isInteger(slot) || slot < 0 || slot > 9) {
+    throw new RangeError('slot must be an integer from 0 to 9')
+  }
+  return {
+    pk: memberPartition(googleSub),
+    sk: `${GRANT_SLOT_PREFIX}${String(slot).padStart(2, '0')}`,
+  }
+}
+
+export function authCodeKey(codeHash: string): ItemKey {
+  return { pk: `MCPCODE#${codeHash}`, sk: 'CODE' }
+}
+
 export function inviteKey(inviteId: string): ItemKey {
   return { pk: `INVITE#${inviteId}`, sk: 'INVITE' }
 }
