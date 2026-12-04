@@ -37,6 +37,43 @@ export function localDate(ms: number, timeZone: string): string {
   return `${part('year')}-${part('month')}-${part('day')}`
 }
 
+function clockParts(ms: number, timeZone: string): Record<string, string> {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hourCycle: 'h23',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(ms)
+  return Object.fromEntries(parts.map((p) => [p.type, p.value]))
+}
+
+export function localHour(ms: number, timeZone: string): string {
+  return clockParts(ms, timeZone).hour ?? ''
+}
+
+export function nextLocalHourStart(ms: number, timeZone: string): number {
+  const { minute, second } = clockParts(ms, timeZone)
+  const sinceHourStart =
+    (Number(minute) * 60 + Number(second)) * 1000 + (((ms % 1000) + 1000) % 1000)
+  return ms - sinceHourStart + HOUR_MS
+}
+
+export function nextLocalDayStart(ms: number, timeZone: string): number {
+  const today = localDate(ms, timeZone)
+  let low = ms
+  let high = ms + 26 * HOUR_MS
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2)
+    if (localDate(mid, timeZone) === today) {
+      low = mid
+    } else {
+      high = mid
+    }
+  }
+  return high
+}
+
 export function addDays(date: string, days: number): string {
   assertCalendarDate(date)
   const [year, month, day] = parseDate(date)
