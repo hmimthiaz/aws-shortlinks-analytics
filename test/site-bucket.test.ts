@@ -85,6 +85,7 @@ describe('renderSite', () => {
       '404.html',
       'about.html',
       'assets/consent.js',
+      'assets/contact.js',
       'assets/site.css',
       'contact.html',
       'index.html',
