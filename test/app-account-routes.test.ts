@@ -1,6 +1,6 @@
 import { TransactionCanceledException } from '@aws-sdk/client-dynamodb'
-import type { TransactWriteCommand } from '@aws-sdk/lib-dynamodb'
-import { describe, expect, it, vi } from 'vitest'
+import { DeleteCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb'
+import { describe, expect, it, vi, type Mock } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { Actor } from '../functions/app/actor.js'
 import { memberBlocker } from '../functions/app/account-routes.js'
@@ -157,8 +157,20 @@ function setup() {
     return api({ method, path, query: {}, body: undefined, claims: actor.claims, ...extra, actor })
   }
   const transactItems = (n = 0) =>
-    (send.mock.calls[n]?.[0] as TransactWriteCommand).input.TransactItems ?? []
+    (send.mock.calls.map(([command]) => command).filter(isTransact)[n] as TransactWriteCommand)
+      .input.TransactItems ?? []
   return { members, invites, links, send, call, transactItems }
+}
+
+type Send = Mock<(command: DocCommand) => Promise<object>>
+
+const isTransact = (command: DocCommand) => command instanceof TransactWriteCommand
+
+// Rejects only the transactions, so the grant cleanup Queries still answer.
+function rejectTransactions(send: Send, error: Error) {
+  send.mockImplementation((command: DocCommand) =>
+    isTransact(command) ? Promise.reject(error) : Promise.resolve({}),
+  )
 }
 
 const parse = (result: { body?: string }) =>
@@ -307,7 +319,7 @@ describe('admin block and unblock', () => {
     expect(subDelete?.Delete?.Key).toEqual({ pk: 'BLOCK#SUB#111', sk: 'BLOCK' })
     expect(emailDelete?.Delete?.Key).toEqual({ pk: 'BLOCK#EMAIL#ab@gmail.com', sk: 'BLOCK' })
 
-    send.mockRejectedValue(cancelled('ConditionalCheckFailed', 'None', 'None'))
+    rejectTransactions(send, cancelled('ConditionalCheckFailed', 'None', 'None'))
     const again = await call('POST', '/api/admin/members/111/unblock')
     expect(outcome(again)).toEqual([409, 'not_blocked'])
   })
@@ -348,13 +360,13 @@ describe('admin block and unblock', () => {
       ['sub', '111'],
       ['email', 'ab@gmail.com'],
     ])
-    expect(send).not.toHaveBeenCalled()
+    expect(send.mock.calls.some(([command]) => isTransact(command))).toBe(false)
     expect(members.setStatus).not.toHaveBeenCalled()
 
     const bySub = await call('DELETE', '/api/admin/blocks/sub/111')
     expect([bySub.statusCode, parse(bySub)]).toEqual([200, { ok: true }])
     expect(members.deleteBlock).toHaveBeenCalledTimes(4)
-    expect(send).not.toHaveBeenCalled()
+    expect(send.mock.calls.some(([command]) => isTransact(command))).toBe(false)
 
     members.deleteBlock.mockResolvedValue(false)
     const again = await call('POST', '/api/admin/members/111/unblock')
@@ -866,5 +878,162 @@ describe("admin member's links and invites", () => {
     expect(outcome(wrong)).toEqual([400, 'invalid_request'])
     expect(links.ownerLinks).not.toHaveBeenCalled()
     expect(invites.listByInviter).not.toHaveBeenCalled()
+  })
+})
+
+describe('ending connections', () => {
+  const GRANT = { pk: 'MCPGRANT#g1', sk: 'GRANT', grantId: 'g1', googleSub: '42', slot: 0 }
+  const GRANT_KEY = { pk: 'MCPGRANT#g1', sk: 'GRANT' }
+
+  const queryPk = (command: DocCommand) =>
+    command instanceof QueryCommand
+      ? (command.input.ExpressionAttributeValues?.[':pk'] as unknown)
+      : undefined
+
+  function grantSend(send: Send, fail = false) {
+    send.mockImplementation((command: DocCommand) => {
+      if (command instanceof QueryCommand) {
+        if (fail) return Promise.reject(new Error('boom'))
+        return Promise.resolve({ Items: queryPk(command) === 'MCPGRANTS#42' ? [GRANT] : [] })
+      }
+      if (command instanceof DeleteCommand && command.input.Key?.pk === GRANT.pk) {
+        return Promise.resolve({ Attributes: GRANT })
+      }
+      return Promise.resolve({})
+    })
+  }
+
+  function expectGrantRevoked(send: Send) {
+    const commands = send.mock.calls.map(([command]) => command)
+    const slotQuery = commands.find((c) => queryPk(c) === 'MEMBER#42') as QueryCommand
+    expect(slotQuery.input.ConsistentRead).toBe(true)
+    expect(commands.some((c) => queryPk(c) === 'MCPGRANTS#42')).toBe(true)
+    const deleted = commands.filter((c) => c instanceof DeleteCommand)
+    expect(deleted.map((c) => c.input.Key)).toContainEqual(GRANT_KEY)
+  }
+
+  const grantDeleteOrder = (send: Send) =>
+    send.mock.invocationCallOrder[
+      send.mock.calls.findIndex(
+        ([command]) => command instanceof DeleteCommand && command.input.Key?.pk === GRANT.pk,
+      )
+    ] ?? Infinity
+
+  const blocked42 = () => member({ googleSub: '42', status: 'blocked', blockedAt: NOW_ISO })
+
+  it('revokes the grants of a member the admin blocks', async () => {
+    const { members, send, call } = setup()
+    members.get.mockResolvedValue(member({ googleSub: '42' }))
+    grantSend(send)
+    expect((await call('POST', '/api/admin/members/42/block')).statusCode).toBe(200)
+    expectGrantRevoked(send)
+  })
+
+  it('revokes the grants of a member the admin deletes', async () => {
+    const { members, send, call } = setup()
+    members.setStatus.mockResolvedValue(member({ googleSub: '42', status: 'deleted' }))
+    grantSend(send)
+    expect((await call('DELETE', '/api/admin/members/42')).statusCode).toBe(200)
+    expectGrantRevoked(send)
+  })
+
+  it('revokes the grants of a member who deletes their account', async () => {
+    const { members, send, call } = setup()
+    members.setStatus.mockResolvedValue(member({ googleSub: '42', status: 'deleted' }))
+    grantSend(send)
+    const res = await call('DELETE', '/api/account', { actor: memberActor({ googleSub: '42' }) })
+    expect(res.statusCode).toBe(200)
+    expectGrantRevoked(send)
+  })
+
+  it('revokes the grants of a member blocked by email at sign-in', async () => {
+    const send = vi.fn<(command: DocCommand) => Promise<object>>()
+    grantSend(send)
+    const { blockAtSignIn } = memberBlocker({
+      members: { get: vi.fn() } as never,
+      invites: { listByInviter: vi.fn().mockResolvedValue({ invites: [] }) } as never,
+      tableName: 'data',
+      send,
+      now: () => NOW,
+    })
+    const found = { kind: 'email' as const, value: 'ab@gmail.com' }
+    expect(await blockAtSignIn(member({ googleSub: '42' }), [found])).toBe(true)
+    expectGrantRevoked(send)
+  })
+
+  it('still blocks when the cleanup fails, and logs it', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { members, send, call } = setup()
+    members.get.mockResolvedValue(member({ googleSub: '42' }))
+    grantSend(send, true)
+    expect((await call('POST', '/api/admin/members/42/block')).statusCode).toBe(200)
+    expect(error).toHaveBeenCalledWith('Connections not closed', { error: 'Error' })
+    error.mockRestore()
+  })
+
+  it('unblocks only once the old grants are gone', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { members, send, call } = setup()
+    members.get.mockResolvedValue(member({ googleSub: '42' }))
+    grantSend(send, true)
+    expect((await call('POST', '/api/admin/members/42/block')).statusCode).toBe(200)
+
+    send.mockClear()
+    members.get.mockResolvedValue(blocked42())
+    const busy = await call('POST', '/api/admin/members/42/unblock')
+    expect(outcome(busy)).toEqual([503, 'busy'])
+    expect(send.mock.calls.some(([command]) => isTransact(command))).toBe(false)
+
+    send.mockClear()
+    grantSend(send)
+    const ok = await call('POST', '/api/admin/members/42/unblock')
+    expect(ok.statusCode).toBe(200)
+    const transactAt = send.mock.calls.findIndex(([command]) => isTransact(command))
+    expect(grantDeleteOrder(send)).toBeLessThan(send.mock.invocationCallOrder[transactAt] ?? 0)
+    error.mockRestore()
+  })
+
+  it("leaves an active member's grants alone when asked to unblock them", async () => {
+    const { members, send, call } = setup()
+    members.get.mockResolvedValue(member({ googleSub: '42' }))
+    grantSend(send)
+    const res = await call('POST', '/api/admin/members/42/unblock')
+    expect(outcome(res)).toEqual([409, 'not_blocked'])
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('removes a sub block only once the old grants are gone', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { members, send, call } = setup()
+    members.get.mockResolvedValue(blocked42())
+    grantSend(send, true)
+    expect(outcome(await call('DELETE', '/api/admin/blocks/sub/42'))).toEqual([503, 'busy'])
+    expect(send.mock.calls.some(([command]) => isTransact(command))).toBe(false)
+    error.mockRestore()
+  })
+
+  it('restores a self-deleted account only once the old grants are gone', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { members, send, call } = setup()
+    const deletedAt = new Date(NOW - DAY).toISOString()
+    const actor = memberActor({
+      googleSub: '42',
+      state: 'deleted',
+      restoreUntil: NOW + 6 * DAY,
+      member: member({ googleSub: '42', status: 'deleted', deletedAt, deletedBy: 'self' }),
+    })
+    members.restoreSelfDeleted.mockResolvedValue(member({ googleSub: '42' }))
+    grantSend(send, true)
+    const busy = await call('POST', '/api/account/restore', { actor })
+    expect(outcome(busy)).toEqual([503, 'busy'])
+    expect(members.restoreSelfDeleted).not.toHaveBeenCalled()
+
+    grantSend(send)
+    const ok = await call('POST', '/api/account/restore', { actor })
+    expect(ok.statusCode).toBe(200)
+    expect(grantDeleteOrder(send)).toBeLessThan(
+      members.restoreSelfDeleted.mock.invocationCallOrder[0] ?? 0,
+    )
+    error.mockRestore()
   })
 })

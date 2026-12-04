@@ -14,6 +14,7 @@ import {
 } from '../../src/shared/table-keys.js'
 import type { ApiDeps, ApiRequest, Routes } from './api.js'
 import type { DocSend } from './dynamo.js'
+import { dynamoGrantStore } from './grant-store.js'
 import { errorResult, json, type Result } from './http.js'
 import { decodeIndexCursor, encodeIndexCursor, type IndexPageKey } from './index-cursor.js'
 import { inviteView, withAcceptedProfiles } from './invite-routes.js'
@@ -83,6 +84,20 @@ function cancelledAtFirst(error: unknown): boolean {
   return error.CancellationReasons?.[0]?.Code === 'ConditionalCheckFailed'
 }
 
+// False, and logged, when a connection could not be closed.
+async function connectionsEnded(
+  endConnections: (googleSub: string) => Promise<void>,
+  sub: string,
+): Promise<boolean> {
+  try {
+    await endConnections(sub)
+    return true
+  } catch (error) {
+    console.error('Connections not closed', { error: errorName(error) })
+    return false
+  }
+}
+
 function normalised(email: string): string | undefined {
   try {
     return normaliseEmail(email)
@@ -104,12 +119,19 @@ export interface MemberBlocker {
   // False when the triggering block was removed meanwhile, so the member is not blocked.
   blockAtSignIn: (member: MemberItem, found: [FoundBlock, ...FoundBlock[]]) => Promise<boolean>
   closeOpenInvites: (googleSub: string) => Promise<void>
+  endConnections: (googleSub: string) => Promise<void>
 }
 
 export function memberBlocker(
   deps: Pick<AccountDeps, 'members' | 'invites' | 'tableName' | 'send' | 'now'>,
 ): MemberBlocker {
   const { members, invites, tableName } = deps
+  const grants = dynamoGrantStore(tableName, deps.send)
+
+  // Throws when a connection could not be closed.
+  async function endConnections(sub: string): Promise<void> {
+    await grants.revokeForMember(sub)
+  }
 
   // System action: members cannot cancel invites, so blocking or deleting closes them.
   async function closeOpenInvites(sub: string): Promise<void> {
@@ -171,6 +193,8 @@ export function memberBlocker(
       throw error
     }
     await closeInvitesAfterBlock(googleSub)
+    // The fence the block wrote already ends old grants; unblock and the purge retry this.
+    await connectionsEnded(endConnections, googleSub)
     return deleted ? member : { ...member, status: 'blocked', blockedAt: now }
   }
 
@@ -238,10 +262,12 @@ export function memberBlocker(
       throw error
     }
     await closeInvitesAfterBlock(googleSub)
+    // The fence the block wrote already ends old grants; unblock and the purge retry this.
+    await connectionsEnded(endConnections, googleSub)
     return true
   }
 
-  return { block, blockAtSignIn, closeOpenInvites }
+  return { block, blockAtSignIn, closeOpenInvites, endConnections }
 }
 
 export function createAccountRoutes(deps: AccountDeps): Routes {
@@ -267,7 +293,13 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
     await deps.send(new TransactWriteCommand({ TransactItems: items }))
   }
 
-  const { block, closeOpenInvites } = memberBlocker(deps)
+  const { block, closeOpenInvites, endConnections } = memberBlocker(deps)
+
+  // Old grants must be gone before a member becomes active again.
+  async function cleanupOrBusy(sub: string): Promise<Result | undefined> {
+    if (await connectionsEnded(endConnections, sub)) return undefined
+    return errorResult(503, 'busy', "Could not disconnect this member's apps. Try again.")
+  }
 
   async function blockMember(member: MemberItem, reason: string | undefined): Promise<Result> {
     const blocked = await block(member, reason)
@@ -316,6 +348,7 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
     )
     if (!member) return errorResult(409, 'conflict')
     await closeOpenInvites(actor.googleSub)
+    await connectionsEnded(endConnections, actor.googleSub)
     const restoreUntil = now + settings.limits.deletedAccountRecoveryDays * DAY_MS
     return json(200, { state: 'deleted', restoreUntil: new Date(restoreUntil).toISOString() })
   }
@@ -329,6 +362,8 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
       return errorResult(409, 'restore_expired', 'This account can no longer be restored.')
     }
     if (deletedAt === undefined) return cannotRestore()
+    const busy = await cleanupOrBusy(actor.googleSub)
+    if (busy) return busy
     const cutoff = now - settings.limits.deletedAccountRecoveryDays * DAY_MS
     const member = await members.restoreSelfDeleted(
       actor.googleSub,
@@ -474,6 +509,10 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
   async function unblockById(sub: string): Promise<Result> {
     const member = await members.get(sub)
     if (!member) return notFound()
+    // An active member's grants are live, not old.
+    if (member.status === 'active') return errorResult(409, 'not_blocked')
+    const busy = await cleanupOrBusy(sub)
+    if (busy) return busy
     const unblocked = await unblockMember(member)
     return unblocked ? json(200, { member: unblocked }) : errorResult(409, 'not_blocked')
   }
@@ -482,6 +521,7 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
     const member = await members.setStatus(sub, ['active', 'blocked'], 'deleted', nowIso(), 'admin')
     if (!member) return errorResult(409, 'already_deleted')
     await closeOpenInvites(sub)
+    await connectionsEnded(endConnections, sub)
     return json(200, { member })
   }
 
@@ -588,6 +628,8 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
     if (kind === 'sub') {
       const member = await members.get(value)
       if (member?.status === 'blocked' || member?.status === 'deleted') {
+        const busy = await cleanupOrBusy(value)
+        if (busy) return busy
         const unblocked = await unblockMember(member)
         return unblocked ? json(200, { ok: true }) : errorResult(409, 'not_blocked')
       }
