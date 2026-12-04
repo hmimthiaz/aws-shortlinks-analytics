@@ -15,6 +15,7 @@ export const RESERVED_CODES: ReadonlySet<string> = new Set([
   'help',
   'login',
   'logout',
+  'mcp',
   'privacy',
   'report',
   'robots',

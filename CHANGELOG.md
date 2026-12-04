@@ -10,6 +10,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 - Settings for the optional MCP connector, off by default: `mcpEnabled`, `mcpPublished` (publishes the page and discovery files only after the owner verifies the edge), `mcpPricingPlan` (`free` or `pro`), `mcpPaused`, `subdomains.mcp`, `limits.mcp*` and sizing settings; and `allowAiTraining` for robots.txt.
 
+### Changed
+
+- `mcp` is a reserved short code. An existing `mcp` link keeps working while MCP is off; turning MCP on is refused until it is deleted and purged.
+
 ## [1.1.0] - 2026-12-04
 
 ### Added
