@@ -1,20 +1,13 @@
 # aws-shortlinks-analytics
 
 <p align="center">
-  <a href="https://claude.com/claude-code"><img alt="Built with Claude Code" src="https://img.shields.io/badge/Built%20with-Claude%20Code-D97757?style=for-the-badge&logo=claude&logoColor=white"></a>
-</p>
-
-<p align="center">
   <a href="https://github.com/hmimthiaz/aws-shortlinks-analytics/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/hmimthiaz/aws-shortlinks-analytics/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/hmimthiaz/aws-shortlinks-analytics/actions/workflows/gitleaks.yml"><img alt="Gitleaks" src="https://github.com/hmimthiaz/aws-shortlinks-analytics/actions/workflows/gitleaks.yml/badge.svg?branch=main"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/hmimthiaz/aws-shortlinks-analytics"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/hmimthiaz/aws-shortlinks-analytics/badge"></a>
   <a href="https://www.bestpractices.dev/projects/17436"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/17436/badge"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  <a href="https://claude.com/claude-code"><img alt="Built with Claude Code" src="https://img.shields.io/badge/Built%20with-Claude%20Code-D97757?logo=claude&logoColor=white"></a>
 </p>
-
-> **Architected by [Imthiaz Rafiq](https://github.com/hmimthiaz), coded by Claude Code.**
-> Imthiaz designed the system, made every product and architecture call, and reviewed and ran each
-> deploy. Claude Code wrote the code, tests and docs from those specs.
 
 An invite-only URL shortener with click analytics, deployed to your own AWS account with your own
 domain. [dxb.io](https://dxb.io) runs on it.
@@ -34,8 +27,6 @@ domain. [dxb.io](https://dxb.io) runs on it.
 - Email through Amazon SES: invites and "You're in" in HTML with a plain-text twin, a daily digest of pending requests and admin alerts.
 - A contact form protected by reCAPTCHA Enterprise; messages land in the app's admin Messages page and, with email on, in your inbox.
 
-## Planned
-
 ## Cost
 
 The CloudFront flat-rate plan caps CloudFront and WAF costs. Lambda and DynamoDB still bill per
@@ -53,7 +44,7 @@ No visitor IP addresses are stored. Only the referrer's domain is kept, never th
 
 Link destinations are sent to Google Web Risk when a link is created or edited and when it is re-checked; stored redirect chains keep host and path only.
 
-## Deploy your own (work in progress)
+## Deploy your own
 
 ### Prerequisites
 
@@ -280,7 +271,7 @@ The hostnames below use the default subdomains; with `subdomains` set, use yours
 
 ### Members, requests and invites
 
-The admin is the one Google account matching `adminEmail` and `adminGoogleSub`. Everyone else who signs in is a stranger until they join by an invite or an approved request. Screens a person can see before the app, in the site's look (Inter, a two-tone headline, the sunset glow; a calm grey glow for bad news): sign-in ("Hello there. Good to see you.", with a Google-styled "Sign in with Google" button, and "Welcome aboard." after an invite link); "Almost there. Tell us about you." with a request form ("Why do you want to join?", up to `requestReasonMaxChars` (500) characters), or "Members only, for now." when requests are closed; "Request sent. Sit tight." with three steps; "Not this time." with the date they may ask again; "Your account is blocked." with a "Contact us" button (the contact form, or `contactEmail` when the form is off); "Changed your mind? It's not too late." with "Restore my account", or "This account is closed." once it can't be restored; and "Be right back." when the server is down. A signed-in person sees their email and "Sign out" at the top. Inside the app, a footer shows "© year domain · Contact · Privacy · Terms".
+The admin is the one Google account matching `adminEmail` and `adminGoogleSub`. Everyone else who signs in is a stranger until they join by an invite or an approved request. Screens a person can see before the app, in the site's look: sign-in ("Hello there. Good to see you.", with a Google-styled "Sign in with Google" button, and "Welcome aboard." after an invite link); "Almost there. Tell us about you." with a request form ("Why do you want to join?", up to `requestReasonMaxChars` (500) characters), or "Members only, for now." when requests are closed; "Request sent. Sit tight." with three steps; "Not this time." with the date they may ask again; "Your account is blocked." with a "Contact us" button (the contact form, or `contactEmail` when the form is off); "Changed your mind? It's not too late." with "Restore my account", or "This account is closed." once it can't be restored; and "Be right back." when the server is down. A signed-in person sees their email and "Sign out" at the top. Inside the app, a footer shows "© year domain · Contact · Privacy · Terms".
 
 - **Requests.** Pending for `pendingRequestDays` (14), then deleted with the person's sign-in record. The admin approves or rejects under Requests. A rejected person (by Google account and by email address) can ask again after `rejectionCooldownDays` (30) and cannot be invited by a member before then; the admin can still invite them.
 - **Invites.** Off until the owner sets `invitesEnabled` and `emailsEnabled` to `true` (both `false` by default; mail must be verified first, see "Email (SES)"). Each member has `openInvitesPerMember` (5) open invites at a time, plus any extra the admin grants. An invite works only for that address, which must be a Google account (Gmail or Google Workspace; a Workspace address needs the token's `hd` to match its domain), and expires after `inviteExpiryDays` (3). The invite is mailed to, and listed as, the address as typed; limits, blocks and the invite's match at sign-in use the normalised address (lower case; for Gmail, dots and anything after `+` dropped). Invites cannot be cancelled: an open invite stays open until it is accepted or expires, and the slot frees then. An invite that expires unused, or is closed because its sender was blocked or deleted their account, keeps a keyed hash of the address for `inviteMemoryDays` (90), refusing new invites to it. One live invite per address, except that the admin can send another invite to an address that already has a live one. An address that belongs to a member (active, or deleted and still restorable) refuses every invite, the admin's included, with "This person is already a member." (409 `already_member`); a blocked member's address gets the usual "We can't invite this address.", so a block is never revealed. Joining marks the keyed hash of the address with the member; the mark has no expiry and is removed when the account is purged. Members who joined before this release need the one-off backfill (see "Upgrading an existing deployment"). The admin is exempt from these invite limits, but not from `linkChecksPerDay`.
