@@ -12,10 +12,18 @@ export interface FaqItem {
 const TAG = /<[^>]*>/g
 const SCREEN_READER_NOTE = /<span class="sr-only">[^<]*<\/span>/g
 
+function stripTags(html: string): string {
+  let text = html.replace(SCREEN_READER_NOTE, '')
+  let previous
+  do {
+    previous = text
+    text = text.replace(TAG, '')
+  } while (text !== previous)
+  return text
+}
+
 export function plainText(html: string): string {
-  return html
-    .replace(SCREEN_READER_NOTE, '')
-    .replace(TAG, '')
+  return stripTags(html)
     .replaceAll('&lt;', '<')
     .replaceAll('&gt;', '>')
     .replaceAll('&quot;', '"')

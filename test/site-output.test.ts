@@ -54,8 +54,8 @@ const fixtureOrigins = [
   ...readFileSync(FIXTURE_PATH, 'utf8').matchAll(/https:\/\/[^\s"'()<>]+/g),
 ].map(([url]) => new URL(url).origin)
 
-const SCRIPT_TAG = /<script\b([^>]*)>/g
-const LD_BLOCK = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g
+const SCRIPT_TAG = /<script\b([^>]*)>/gi
+const LD_BLOCK = /<script type="application\/ld\+json">([\s\S]*?)<\/script\s*>/gi
 const URL_ATTRIBUTE = /\s(?:href|src|srcset|action|formaction|poster)="([^"]*)"/g
 const META_CONTENT = /<meta\b[^>]*\scontent="([^"]*)"/g
 const ANCHOR = /<a\b([^>]*)>/g

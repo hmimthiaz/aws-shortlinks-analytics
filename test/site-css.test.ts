@@ -119,7 +119,7 @@ describe('site.css', () => {
       ),
     )
     for (const cls of new Set(classes)) {
-      expect(css, cls).toContain(`.${cls.replace(/[.:/[\]]/g, '\\$&')}`)
+      expect(css, cls).toContain(`.${cls.replace(/[\\.:/[\]]/g, '\\$&')}`)
     }
   })
 })
