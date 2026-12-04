@@ -171,6 +171,7 @@ describe('purgeLink', () => {
       TableName: STATS,
       KeyConditionExpression: 'pk = :pk',
       ProjectionExpression: 'pk, sk',
+      ConsistentRead: true,
       ExpressionAttributeValues: { ':pk': 'LINK#abc1234' },
     })
     expect(batchKeys(batch, STATS)).toEqual([
