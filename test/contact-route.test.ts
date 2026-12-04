@@ -49,6 +49,11 @@ function fakeStore(opts: { claim?: Claim; budget?: boolean; outcome?: StoreOutco
       const outcome = opts.outcome ?? 'stored'
       return outcome instanceof Error ? Promise.reject(outcome) : Promise.resolve(outcome)
     },
+    list: () => Promise.reject(new Error('not used by the contact route')),
+    countUnread: () => Promise.reject(new Error('not used by the contact route')),
+    get: () => Promise.reject(new Error('not used by the contact route')),
+    setRead: () => Promise.reject(new Error('not used by the contact route')),
+    remove: () => Promise.reject(new Error('not used by the contact route')),
   }
   return { store, calls, stored }
 }
