@@ -39,7 +39,7 @@ Where they appear:
 | Members and the admin | Their own name and picture in the header and on the Account page |
 | Admin | Names and pictures on Members, Requests and Blocked people, and each member's "invited by" |
 | Admin, on an accepted invite | The email and name of the person who joined |
-| Member, on an accepted invite | Only the name of the person who joined, while they are an active member. The API response also carries their Google account ID. |
+| Member, on an accepted invite | Only the name of the person who joined, while they are an active member. Never their email or Google account ID. |
 
 ## Look
 

@@ -69,7 +69,6 @@ export function renderAdminMembers(root: HTMLElement, ctx: ViewContext): Promise
       param: 'via',
       label: 'Joined any way',
       options: [
-        ['', 'Joined any way'],
         ['invite', 'By invite'],
         ['request', 'By request'],
         ['admin', 'Admin'],

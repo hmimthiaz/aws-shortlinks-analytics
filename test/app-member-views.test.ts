@@ -211,8 +211,7 @@ describe('renderAdminMembers', () => {
     await renderAdminMembers(asElement(root), ctx({ name: 'adminMembers', status: 'active' }, true))
     await flush()
     const values = byTag(root, 'option').map((o) => String(o.attrs.value))
-    expect(values).toEqual(expect.arrayContaining(['invite', 'request', 'admin']))
-    expect(values).not.toContain('migration')
+    expect(values).toEqual(['', 'invite', 'request', 'admin'])
     expect(text(root)).not.toContain('Migrated')
   })
 })
@@ -244,7 +243,7 @@ describe('renderInvites', () => {
     apiMock.mockResolvedValueOnce({
       status: 200,
       body: {
-        items: [invite('open'), invite('expired'), invite('accepted', { acceptedBy: 'Ann' })],
+        items: [invite('open'), invite('expired'), invite('accepted')],
         nextCursor: 'c1',
         invites: { pending: 1, available: 2 },
         invitesOpen: true,
@@ -254,7 +253,7 @@ describe('renderInvites', () => {
     expect(text(root)).toContain('Available2of 3 open invites')
     expect(text(root)).toContain('expires 27 Nov 2026')
     expect(text(root)).toContain('expired 27 Nov 2026')
-    expect(text(root)).toContain('joined as Ann')
+    expect(text(root)).toContain('Invite accepted')
     apiMock.mockResolvedValueOnce({
       status: 200,
       body: { items: [invite('open')], nextCursor: null, invites: null, invitesOpen: true },
@@ -294,10 +293,7 @@ describe('renderInvites', () => {
     apiMock.mockResolvedValueOnce({
       status: 200,
       body: {
-        items: [
-          invite('accepted', { acceptedBy: '123456789012345678901' }),
-          invite('accepted', { acceptedBy: '333', acceptedByProfile: { name: 'Bo' } }),
-        ],
+        items: [invite('accepted'), invite('accepted', { acceptedByProfile: { name: 'Bo' } })],
         nextCursor: null,
         invites: { pending: 0, available: 3 },
         invitesOpen: true,
@@ -305,7 +301,7 @@ describe('renderInvites', () => {
     })
     await renderInvites(asElement(root), ctx({ name: 'invites' }))
     expect(text(root)).toContain('Invite accepted')
-    expect(text(root)).toContain('joined as 1234…8901')
+    expect(text(root)).not.toContain('joined as')
     expect(text(root)).toContain('Bo')
     expect(byTag(root, 'a').some((a) => a.attrs.href?.startsWith('#/admin/members/'))).toBe(false)
   })

@@ -11,6 +11,8 @@ import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { siteHosts, siteNames } from './naming.js'
 
 const WAF_BLOCKED_THRESHOLD = 1000
+// WAF publishes web ACL metrics under this metric name, not the ACL's name.
+const REDIRECT_ACL_METRIC = 'redirect-acl'
 
 export interface EdgeStackProps extends cdk.StackProps {
   config: DeployConfig
@@ -44,7 +46,7 @@ export class EdgeStack extends cdk.Stack {
       defaultAction: { allow: {} },
       visibilityConfig: {
         cloudWatchMetricsEnabled: true,
-        metricName: 'redirect-acl',
+        metricName: REDIRECT_ACL_METRIC,
         sampledRequestsEnabled: false,
       },
       rules: [
@@ -165,7 +167,7 @@ export class EdgeStack extends cdk.Stack {
       metric: new cloudwatch.Metric({
         namespace: 'AWS/WAFV2',
         metricName: 'BlockedRequests',
-        dimensionsMap: { WebACL: names.webAcl, Rule: 'ALL' },
+        dimensionsMap: { WebACL: REDIRECT_ACL_METRIC, Rule: 'ALL' },
         statistic: 'Sum',
         period: cdk.Duration.minutes(5),
       }),

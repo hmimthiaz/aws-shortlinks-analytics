@@ -289,10 +289,9 @@ export function inviteTitle(invite: InviteView): string {
   return invite.email ?? '—'
 }
 
-function joinedAs(sub: string, isAdmin: boolean): Node {
-  const id = isAdmin
-    ? h('a', { class: 'link link-hover mono', href: memberHref(sub) }, shortId(sub))
-    : h('span', { class: 'mono' }, shortId(sub))
+// Only the admin receives the joiner's account ID; a member's list never carries it.
+function joinedAs(sub: string): Node {
+  const id = h('a', { class: 'link link-hover mono', href: memberHref(sub) }, shortId(sub))
   return h('span', {}, 'joined as ', id)
 }
 
@@ -310,7 +309,7 @@ export function inviteRow(invite: InviteView, timeZone: string, isAdmin: boolean
       `Sent ${formatDate(invite.sentAt, timeZone)}`,
       invite.state === 'open' && `expires ${expires}`,
       invite.state === 'expired' && `expired ${expires}`,
-      sub !== undefined && !invite.acceptedByProfile && joinedAs(sub, isAdmin),
+      isAdmin && sub !== undefined && !invite.acceptedByProfile && joinedAs(sub),
     ],
   })
 }

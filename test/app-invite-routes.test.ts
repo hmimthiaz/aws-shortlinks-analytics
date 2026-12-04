@@ -331,6 +331,17 @@ describe('invite routes', () => {
       undefined,
     ])
     expect(JSON.stringify(body)).not.toContain('j@example.com')
+    expect(JSON.stringify(body)).not.toContain('777')
+  })
+
+  it("keeps the joiner's account ID for the admin's own invites", async () => {
+    const { invites, members, call } = setup()
+    invites.listByInviter.mockResolvedValue({
+      invites: [invite({ state: 'accepted', acceptedBy: '777' })],
+    })
+    members.profiles.mockResolvedValue(new Map())
+    const body = parse(await call('GET', '/api/invites', { actor: actorOf(true) }))
+    expect(body.items?.[0]).toHaveProperty('acceptedBy', '777')
   })
 
   it.each([

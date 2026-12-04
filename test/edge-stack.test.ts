@@ -251,7 +251,7 @@ describe('EdgeStack', () => {
       MetricName: 'BlockedRequests',
       Dimensions: Match.arrayWith([
         { Name: 'Rule', Value: 'ALL' },
-        { Name: 'WebACL', Value: 'shortlinks-example-com-redirect-acl' },
+        { Name: 'WebACL', Value: 'redirect-acl' },
       ]),
       Threshold: 1000,
       TreatMissingData: 'notBreaching',
