@@ -22,7 +22,7 @@ domain. [dxb.io](https://dxb.io) runs on it.
 ## Works today
 
 - Short links on your domain (`your.domain/<code>`) with cached 302 redirects.
-- A styled website and 404/410 pages, served from S3.
+- A product website (home, About, Contact, Terms, Privacy) and short-link error pages, served from S3, with your own words and images from one private content file.
 - A WAF rate limit and a monthly budget alert.
 - No visitor IP addresses stored.
 - Click logs: requests to your domain land in S3 as Parquet, usually within 15–30 minutes, queryable with Athena.
@@ -32,16 +32,15 @@ domain. [dxb.io](https://dxb.io) runs on it.
 - Members: people join by a member's invite or by a request the admin approves; the admin can block people, and deleted links and accounts can be restored for a while.
 - Every new or edited destination is checked: redirects followed, a blocklist, and Google Web Risk; clicked links are re-checked weekly.
 - Email through Amazon SES: invites, "You're in", a daily digest of pending requests and admin alerts.
+- A contact form protected by reCAPTCHA Enterprise; messages land in the app's admin Messages page and, with email on, in your inbox.
 
 ## Planned
-
-- Report and contact forms.
 
 ## Cost
 
 The CloudFront flat-rate plan caps CloudFront and WAF costs. Lambda and DynamoDB still bill per
 request. The budget only sends alerts; it does not stop spending. Reserved concurrency caps Lambda
-once you set it (see `limits.redirectReservedConcurrency`). Click logs add Firehose (per GB ingested and converted), S3 storage and the Athena queries you run; CloudWatch Logs ingestion of the access logs is included in the flat-rate plan (about $0.50/GB without it). Stats add Athena ($5 per TB scanned, at least 10 MB per query, a few queries a day), Step Functions and Lambda, usually cents a month. The app adds a Cognito user pool (Lite plan; one admin is within Cognito's free monthly active users), a Secrets Manager secret (about $0.40/month), and its own CloudFront distribution and web ACL: subscribe it to the Free flat-rate plan, otherwise the web ACL is billed at about $5/month plus $1 per rule. Link checks add Google Web Risk (free up to 100,000 calls a month; the daily net keeps it inside), and the fetcher, jobs and re-check Lambdas (cents). Email adds Amazon SES ($0.10 per 1,000 emails). The two extra secrets, `shortlinks-<slug>/web-risk` and `shortlinks-<slug>/address-key`, cost about $0.40/month each.
+once you set it (see `limits.redirectReservedConcurrency`). Click logs add Firehose (per GB ingested and converted), S3 storage and the Athena queries you run; CloudWatch Logs ingestion of the access logs is included in the flat-rate plan (about $0.50/GB without it). Stats add Athena ($5 per TB scanned, at least 10 MB per query, a few queries a day), Step Functions and Lambda, usually cents a month. The app adds a Cognito user pool (Lite plan; one admin is within Cognito's free monthly active users), a Secrets Manager secret (about $0.40/month), and its own CloudFront distribution and web ACL: subscribe it to the Free flat-rate plan, otherwise the web ACL is billed at about $5/month plus $1 per rule. Link checks add Google Web Risk (free up to 100,000 calls a month; the daily net keeps it inside), and the fetcher, jobs and re-check Lambdas (cents). Email adds Amazon SES ($0.10 per 1,000 emails). The two extra secrets, `shortlinks-<slug>/web-risk` and `shortlinks-<slug>/address-key`, cost about $0.40/month each. The contact form adds reCAPTCHA Enterprise (assessments are free up to Google's monthly free tier; `limits.contactAssessmentsPerDay` caps the calls), one more WAF rule on the app web ACL when the form is on and `recaptcha.wafRule` is not `false` (flat-rate plans include it within their rule count: Free 5, Pro 25; pay-as-you-go about $1/month), and the secret `shortlinks-<slug>/recaptcha` (about $0.40/month).
 
 ## Stack
 
@@ -80,8 +79,8 @@ cp config/deploy.example.json config/deploy.json
 | `hostedZoneId` | Route 53 hosted zone ID (Route 53 > Hosted zones). |
 | `adminEmail` | Its Google account, pinned by `adminGoogleSub`, is the admin. Members use the app too, with fewer rights. Receives alerts unless `alertEmail` is set. |
 | `alertEmail` | Optional. Receives the alarm and budget emails; defaults to `adminEmail`. Changing it needs a deploy and a new SNS subscription confirmation. |
-| `contactEmail` | Shown on the terms and privacy pages for questions and deletion requests. |
-| `operatorName` | Named on the terms and privacy pages as the person or company running the service. |
+| `contactEmail` | Receives contact form notices. Shown on the site only when the contact form is off (no `recaptcha`). |
+| `operatorName` | Named on the terms and privacy pages as the person or company running the service, and on About. |
 | `googleAnalyticsId` | Optional GA4 measurement ID (`G-…`). Unset: no analytics and no consent banner. |
 | `timeZone` | IANA name. Days and schedules use it. Pick it before the first deploy; changing it later splits daily stats. |
 | `adminGoogleSub` | Required. Your Google account ID (digits). Get it from Google's OAuth Playground (see the app site steps), or deploy first with any digits (for example `"0"`), sign in as `adminEmail`: the page shows "Your Google account ID is <digits>: add it to deploy.json as adminGoogleSub and deploy again." Set it and deploy again. Only that Google account, with a verified email equal to `adminEmail`, is the admin. |
@@ -160,11 +159,11 @@ This checks the account first. Preview changes with `pnpm run diff`. A new insta
 
 ### What the deploy creates today
 
-A TLS certificate and WAF web ACL in `us-east-1`; a DynamoDB table (kept if the stack is deleted); a private S3 bucket for the website; the redirect Lambda; a CloudFront distribution for your domain with DNS records; a monthly AWS Budgets alert; a third stack in `us-east-1` that sends CloudFront access logs to a one-day log group and on to a Firehose stream, which writes Parquet files to a private S3 bucket (kept if the stack is deleted) with a Glue table for Athena; a stats state machine with two schedules, two Lambdas, an error log group, a DynamoDB table for daily totals, an Athena workgroup and a query results bucket (results deleted after 7 days); a fourth stack (`shortlinks-<slug>-admin`, its name from before the rename) with a Cognito user pool (Google sign-in on `auth.<domain>`), the app Lambda, a private bucket for the app pages and a CloudFront distribution for `app.<domain>` with its own certificates and web ACL (the user pool is kept if the stack is deleted); the secret `shortlinks-<slug>/address-key` (kept if the stack is deleted); and the jobs Lambda `shortlinks-<slug>-jobs` with the daily schedules `shortlinks-<slug>-cleanup` and `shortlinks-<slug>-digest` and a rule for mail events. The app stack also holds the link checker: the fetcher Lambda, the re-check Lambda `shortlinks-<slug>-recheck` with its nightly schedule and failure alarm, and the SES sending identity `<mailSubdomain>.<domain>` with its DKIM records, configuration set `shortlinks-<slug>-mail` and bounce and complaint alarms. The Google Web Risk key is a secret you create yourself (`shortlinks-<slug>/web-risk`); the deploy only reads it.
+A TLS certificate and WAF web ACL in `us-east-1`; a DynamoDB table (kept if the stack is deleted); a private S3 bucket for the website; the redirect Lambda; a CloudFront distribution for your domain with DNS records; a monthly AWS Budgets alert; a third stack in `us-east-1` that sends CloudFront access logs to a one-day log group and on to a Firehose stream, which writes Parquet files to a private S3 bucket (kept if the stack is deleted) with a Glue table for Athena; a stats state machine with two schedules, two Lambdas, an error log group, a DynamoDB table for daily totals, an Athena workgroup and a query results bucket (results deleted after 7 days); a fourth stack (`shortlinks-<slug>-admin`, its name from before the rename) with a Cognito user pool (Google sign-in on `auth.<domain>`), the app Lambda, a private bucket for the app pages and a CloudFront distribution for `app.<domain>` with its own certificates and web ACL (the user pool is kept if the stack is deleted); the secret `shortlinks-<slug>/address-key` (kept if the stack is deleted); and the jobs Lambda `shortlinks-<slug>-jobs` with the daily schedules `shortlinks-<slug>-cleanup` and `shortlinks-<slug>-digest` and a rule for mail events. The app stack also holds the link checker: the fetcher Lambda, the re-check Lambda `shortlinks-<slug>-recheck` with its nightly schedule and failure alarm, and the SES sending identity `<mailSubdomain>.<domain>` with its DKIM records, configuration set `shortlinks-<slug>-mail` and bounce and complaint alarms. The Google Web Risk key is a secret you create yourself (`shortlinks-<slug>/web-risk`); the deploy only reads it. The site's binary uploads (fonts, icons, your images) go to the website bucket, and with `recaptcha` the app web ACL gets the `contact-rate-limit-per-ip` rule. The reCAPTCHA key is a secret you create (`shortlinks-<slug>/recaptcha`); the deploy only reads it.
 
 ### Website
 
-The public pages live in `site/` (`index.html`, `terms.html`, `privacy.html`, `404.html`, `link-disabled.html`, `link-removed.html`, `assets/`, and `partials/`, which is inserted into pages and never uploaded on its own). Placeholders in them are filled in at deploy time, HTML-escaped:
+The public pages live in `site/` (`index.html`, `about.html`, `contact.html`, `terms.html`, `privacy.html`, `404.html`, `link-disabled.html`, `link-removed.html`, `assets/`, and `partials/`, which is inserted into pages and never uploaded on its own). Placeholders in them are filled in at deploy time, HTML-escaped:
 
 | Placeholder | Becomes | Example |
 | --- | --- | --- |
@@ -178,11 +177,33 @@ The public pages live in `site/` (`index.html`, `terms.html`, `privacy.html`, `4
 | `{{ANALYTICS_POLICY}}` | `partials/analytics-policy.html`, only with `googleAnalyticsId` | |
 | `{{CANONICAL_URL}}` | The page's address on the bare domain, in `index.html`, `terms.html` and `privacy.html` | `https://example.com/terms` |
 
-Edit them and run `pnpm run deploy`; the deploy uploads them and clears the CloudFront cache. They are served at `/`, `/terms`, `/privacy` and `/site/...`; every other path is a short link. The home, terms, privacy, 404 and 410 pages are served by the redirect Lambda, which caches them, so they can take up to 5 minutes to show your changes.
+Edit them and run `pnpm run deploy`; the deploy uploads them and clears the CloudFront cache. The pages are served at `/`, `/about`, `/contact`, `/terms` and `/privacy`, and files at `/site/...`; every other path is a short link. The error pages (404 and 410) are marked `noindex`. The site pages are served by the redirect Lambda, which caches them, so they can take up to 5 minutes to show your changes.
 
-For search engines, `robots.txt` allows only the home, terms and privacy pages, `/site/` and `/sitemap.xml`, and points to the sitemap; the sitemap lists those three pages on the bare domain (never short links), and each of them declares its canonical address there. After the first deploy with `www` redirected, ask your search console to re-index the site.
+For search engines, `robots.txt` allows only the five site pages, `/site/` and `/sitemap.xml`, and points to the sitemap; the sitemap lists those pages on the bare domain (never short links) with a `lastmod` date, and each of them declares its canonical address there. Pages share a social card (`socialImage`) and icons. After the first deploy with `www` redirected, ask your search console to re-index the site.
 
-With `googleAnalyticsId` set, every public page loads `site/assets/consent.js`, which loads Google Analytics 4 with Google Consent Mode: analytics and all advertising storage are denied until the visitor clicks Accept on the banner, and advertising stays denied. The choice is kept in the browser's `localStorage` (key `consent-analytics`), and the footer's "Cookie settings" button reopens the banner. Remove `googleAnalyticsId` and deploy to turn analytics, the banner and the privacy page's analytics section off. The app and short-link redirects are never tracked.
+With `googleAnalyticsId` set, every indexed public page (not the error pages) loads `site/assets/consent.js`, which loads Google Analytics 4 with Google Consent Mode: analytics and all advertising storage are denied until the visitor clicks Accept on the banner, and advertising stays denied. The choice is kept in the browser's `localStorage` (key `consent-analytics`), and the footer's "Cookie settings" button reopens the banner. Remove `googleAnalyticsId` and deploy to turn analytics, the banner and the privacy page's analytics section off. The app and short-link redirects are never tracked.
+
+To re-render the icons, run `pnpm run icons svg <dir>`, screenshot each size from the SVGs with `playwright-cli`, then run `pnpm run icons ico <dir>`.
+
+### Your site's content
+
+Your own words and images live in one private file, `config/site.json`. It is git-ignored; set `SHORTLINKS_SITE` to use another path. Start from `config/site.example.json`. With no file you get a neutral site.
+
+Images go in `config/site-assets/`: `.png`, `.jpg`/`.jpeg`, `.webp` or `.avif` (no SVG), at most 1 MB each and 20 files. Every image needs an `alt`, unless it has `"decorative": true`.
+
+Keys:
+
+- `sourceUrl`, `footerNote` (`{heart}` and `{flag:xx}` are replaced by a heart and a flag) and `socialImage` (1200×630).
+- `operator`: `url`, `bio`, `photo` and `socials` (networks: linkedin, github, x, instagram, facebook, youtube, threads, bluesky, mastodon, medium, website).
+- `home`: `badge`, `headline`, `headlineAccent`, `intro`, `closingHeadline` and `extraFaq` (0-6 entries).
+- `about`: `title`, `blocks`, `signature` and `disclaimer`.
+- `legal.terms`: `independenceExtra` and `extraBlocks`. `legal.privacy.extraBlocks`.
+
+Block types: paragraph, heading, image (`width` is `text` or `full`), quote, list, timeline (1-8 items, `highlight`), callout and button; at most 40 blocks a page.
+
+Text may use `**bold**`, `*italic*` and `[label](url)`; a link is `https://`, `/path` or `mailto:` only. Caps: titles 120 characters, paragraphs 2,000, captions 200, FAQ answers 1,000. Links to other sites open in a new tab.
+
+Feature cards, How to join and the product picture always follow the product's settings. Any bad value fails the synth and names the field.
 
 ### Flat-rate CloudFront plan
 
@@ -275,7 +296,7 @@ rm <file>
 
 To rotate, write the new key to the file the same way, then run `aws secretsmanager put-secret-value --profile <profile> --region <region> --secret-id shortlinks-<slug>/web-risk --secret-string file://<file>` and remove the file. Running functions pick it up on their next cold start.
 
-**Blocklist** (app page "Blocklist").
+**Blocklist** (app page "Blocklist"). When a report names a fake-official domain, add it on the Blocklist page.
 
 - A domain entry blocks that host and everything under it, never above or beside.
 - An address entry blocks that page and everything below that path (query, fragment, http/https and `www.` ignored; `/abc123` does not block `/abc1234`).
@@ -379,6 +400,27 @@ Setup:
 3. Google Postmaster Tools (`https://postmaster.google.com`): add `<mailSubdomain>.<domain>`, add the TXT record Google shows to the hosted zone by hand (Route 53 console), then verify.
 4. Confirm the SNS subscription email for the alerts topic if you have not.
 
+### Contact form
+
+The form is off until you add `recaptcha`; `/contact` then shows `contactEmail`.
+
+1. In your Google Cloud project, create a reCAPTCHA Enterprise **score-based** key for `<domain>`.
+2. Create an API key restricted to the reCAPTCHA Enterprise API.
+3. Store it. Write the key to a file with an editor, never on the command line:
+
+   ```sh
+   umask 077
+   # edit <file> so it contains {"apiKey":"…"}
+   aws secretsmanager create-secret --profile <profile> --region <region> --name shortlinks-<slug>/recaptcha --secret-string file://<file>
+   rm <file>
+   ```
+
+4. Add `recaptcha` to `config/deploy.json` and deploy.
+
+Each message passes a hidden honeypot field, the WAF rate rule `contact-rate-limit-per-ip` (`limits.contactRateLimitPer5Min`), a daily budget of reCAPTCHA assessments (`limits.contactAssessmentsPerDay`) and a daily message cap (`limits.contactMessagesPerDay`). When a cap is reached, the form is paused and the site answers 503 with the address in `contactEmail`.
+
+Messages stay in the admin Messages page for `limits.contactMessageDays` (default 90); backups keep deleted items up to 35 days more. With `emailsEnabled`, a notice email goes to `contactEmail` with the sender's address as Reply-To.
+
 ### Upgrading an existing deployment
 
 A deployment made before members, link safety and mail existed upgrades in this order. Live links keep working throughout.
@@ -408,6 +450,8 @@ A deployment made before the redesigned app upgrades in two deploys with a backf
 2. Run `pnpm run backfill:search`. It is a dry run: it checks the AWS account and prints what it would update. Then run `pnpm run backfill:search --apply`. Repeat the dry run until it prints `to update 0` and `conflicts 0`. The backfill can be re-run: it sets a link's lifetime clicks only when the link has none, so a re-run never changes an existing click count. Run one more dry run right before step 3.
 3. Deploy the current version.
 
+A deployment made before the new site exists upgrades with two optional steps. To use your own words and images, create `config/site.json` (see "Your site's content"). To turn on the contact form, create the secret and add `recaptcha` (see "Contact form"). Then deploy the current version.
+
 ### Before inviting anyone
 
 - Raise the Lambda concurrency limit (Service Quotas, quota `L-B99A9384`, ask for 1,000), then set the reserved concurrencies (`appReservedConcurrency`, `fetcherReservedConcurrency`, `redirectReservedConcurrency`; their sum must fit the limit and be at most 900). A new account's limit is often 10 until AWS approves the increase, so leave them `null` until then.
@@ -422,13 +466,13 @@ A deployment made before the redesigned app upgrades in two deploys with a backf
 
 ### Remove
 
-While the distribution is on a flat-rate plan its web ACL cannot be removed or replaced, so never rename it. To tear down: cancel the plan in the CloudFront console and wait for it to end, then delete the stacks `shortlinks-<slug>-admin`, `shortlinks-<slug>-logs`, `shortlinks-<slug>-app` and `shortlinks-<slug>-edge` in CloudFormation, in that order (cancel the `app.<domain>` distribution's Free plan too). The DynamoDB table is kept on delete; remove it by hand if you no longer need the links. The click log bucket is kept too; empty and delete it by hand if you no longer need the logs. The daily totals table `shortlinks-<slug>-stats` is also kept on delete; remove it by hand if you no longer need the stats. The Athena query results bucket and stats workgroup are deleted with the app stack. The Cognito user pool `shortlinks-<slug>-users` is kept on delete; delete it by hand, and delete the secret `shortlinks-<slug>/google-oauth` if you no longer need it. Delete the secret `shortlinks-<slug>/web-risk` too if you no longer need it. The SES identity, configuration set and DKIM records go with the app stack; remove the Google Postmaster Tools TXT record from the hosted zone by hand.
+While the distribution is on a flat-rate plan its web ACL cannot be removed or replaced, so never rename it. To tear down: cancel the plan in the CloudFront console and wait for it to end, then delete the stacks `shortlinks-<slug>-admin`, `shortlinks-<slug>-logs`, `shortlinks-<slug>-app` and `shortlinks-<slug>-edge` in CloudFormation, in that order (cancel the `app.<domain>` distribution's Free plan too). The DynamoDB table is kept on delete; remove it by hand if you no longer need the links. The click log bucket is kept too; empty and delete it by hand if you no longer need the logs. The daily totals table `shortlinks-<slug>-stats` is also kept on delete; remove it by hand if you no longer need the stats. The Athena query results bucket and stats workgroup are deleted with the app stack. The Cognito user pool `shortlinks-<slug>-users` is kept on delete; delete it by hand, and delete the secret `shortlinks-<slug>/google-oauth` if you no longer need it. Delete the secret `shortlinks-<slug>/web-risk` too if you no longer need it. Delete the secret `shortlinks-<slug>/recaptcha` too if you no longer need it. The SES identity, configuration set and DKIM records go with the app stack; remove the Google Postmaster Tools TXT record from the hosted zone by hand.
 
 ## License
 
 [MIT](LICENSE)
 
-Third-party licenses for the app's bundled CSS, icons and QR code library are in
+Third-party licenses for the app's bundled CSS, icons and QR code library, and for the site's Inter font, Simple Icons and flag-icons, are in
 `THIRD_PARTY_NOTICES`.
 
 ## Contributing
