@@ -55,6 +55,7 @@ const stranger = {
   contactEmail: 'c@example.com',
   requestReasonMaxChars: 500,
   requestsOpen: true,
+  contactForm: false,
   settings: {
     timeZone: 'Asia/Dubai',
     linksPerUserPerDay: 20,
@@ -119,6 +120,16 @@ describe('parseMe', () => {
     expect(parseMe({ ...stranger, state: 'admin' })).toBeUndefined()
     expect(parseMe({ ...stranger, requestReasonMaxChars: '500' })).toBeUndefined()
     expect(parseMe(noOpen)).toBeUndefined()
+  })
+
+  it('reads contactForm as false when missing and rejects a non-boolean', () => {
+    const noForm: Record<string, unknown> = { ...stranger }
+    delete noForm.contactForm
+    expect(parseMe(noForm)?.contactForm).toBe(false)
+    expect(parseMe({ ...stranger, contactForm: true })?.contactForm).toBe(true)
+    expect(parseMe({ ...stranger, contactForm: 'yes' })).toBeUndefined()
+    expect(parseMe({ ...stranger, unreadMessages: 3 })?.unreadMessages).toBe(3)
+    expect(parseMe({ ...stranger, unreadMessages: '3' })).toBeUndefined()
   })
 })
 

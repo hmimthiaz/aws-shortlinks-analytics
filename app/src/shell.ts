@@ -13,7 +13,7 @@ import {
 } from './ui/theme.js'
 import { toast } from './ui/toast.js'
 
-const SECTIONS = ['#/admin/members', '#/blocklist', '#/admin/requests']
+const SECTIONS = ['#/admin/members', '#/blocklist', '#/admin/requests', '#/admin/messages']
 
 export function navActive(hash: string, href: string): boolean {
   const path = hash.split('?')[0] ?? ''
@@ -74,6 +74,15 @@ function navMenu(me: Me): HTMLElement {
       pending > 0
         ? h('span', { class: 'badge badge-sm badge-primary ml-auto' }, String(pending))
         : undefined
+    const unread = me.unreadMessages
+    const messagesBadge =
+      unread !== undefined && unread > 0
+        ? h(
+            'span',
+            { class: 'badge badge-sm badge-primary ml-auto' },
+            unread > 99 ? '99+' : String(unread),
+          )
+        : undefined
     nav.append(
       h(
         'ul',
@@ -81,6 +90,9 @@ function navMenu(me: Me): HTMLElement {
         h('li', { class: 'menu-title text-xs uppercase tracking-wider' }, 'Admin'),
         navItem('#/admin/links', 'globe', 'All links'),
         navItem('#/admin/requests', 'inbox', 'Requests', badge),
+        ...(unread !== undefined
+          ? [navItem('#/admin/messages', 'mail', 'Messages', messagesBadge)]
+          : []),
         navItem('#/admin/members', 'users', 'Members'),
         navItem('#/admin/blocks', 'user-x', 'Blocked people'),
         navItem('#/blocklist', 'shield-ban', 'Blocklist'),
