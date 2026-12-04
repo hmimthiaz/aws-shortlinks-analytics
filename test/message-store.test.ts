@@ -85,19 +85,33 @@ describe('inbox reads and writes', () => {
     expect(query(send).ExclusiveStartKey).toEqual(startKey)
   })
 
-  it('counts unread with one capped COUNT query using #read', async () => {
+  it('counts unread with a COUNT query using #read', async () => {
     const { send, store } = setup()
-    send.mockResolvedValueOnce({ Count: 3, LastEvaluatedKey: { pk: 'x' } })
+    send.mockResolvedValueOnce({ Count: 3 })
     expect(await store.countUnread(NOW)).toBe(3)
     expect(query(send)).toMatchObject({
       IndexName: 'gsi1',
       Select: 'COUNT',
-      Limit: 100,
-      ScanIndexForward: false,
       FilterExpression: '(expiresAt > :now) AND (#read = :unread)',
       ExpressionAttributeNames: { '#read': 'read' },
       ExpressionAttributeValues: { ':pk': 'MESSAGES', ':now': NOW, ':unread': false },
     })
+  })
+
+  it('counts unread messages older than the newest hundred', async () => {
+    const { send, store } = setup()
+    const messages = Array.from({ length: 150 }, (_, i) => ({ read: i < 120 }))
+    const PAGE = 60
+    send.mockImplementation((command) => {
+      const input = (command as QueryCommand).input
+      const start = Number(input.ExclusiveStartKey?.at ?? 0)
+      const end = Math.min(start + (input.Limit ?? PAGE), messages.length)
+      const count = messages.slice(start, end).filter((m) => !m.read).length
+      return Promise.resolve(
+        end < messages.length ? { Count: count, LastEvaluatedKey: { at: end } } : { Count: count },
+      )
+    })
+    expect(await store.countUnread(NOW)).toBe(30)
   })
 
   it('gets one message consistently and hides an expired or missing one', async () => {

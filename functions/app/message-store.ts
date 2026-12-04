@@ -1,11 +1,17 @@
-import { DeleteCommand, GetCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import { DeleteCommand, GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import type { ContactTopic } from '../../src/shared/contact.js'
 import { INDEX_NAME, MESSAGES_INDEX_PK, messageKey } from '../../src/shared/table-keys.js'
 import { ignoreConditionFailed, type DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
-import { andFilters, queryBatch, searchFilter, type BaseQuery, type Filter } from './list-query.js'
+import {
+  andFilters,
+  countQuery,
+  queryBatch,
+  searchFilter,
+  type BaseQuery,
+  type Filter,
+} from './list-query.js'
 
-const UNREAD_WINDOW = 100
 const INDEX_KEY_NAMES = ['pk', 'sk', 'gsi1pk', 'gsi1sk']
 const HIDDEN_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk', 'search', 'ttl']
 
@@ -76,25 +82,15 @@ export function dynamoMessageStore(tableName: string, send: DocSend): MessageSto
     },
 
     async countUnread(now) {
-      const filter = andFilters(liveFilter(now), {
-        expression: '#read = :unread',
-        names: { '#read': 'read' },
-        values: { ':unread': false },
-      })
-      const out = await send(
-        new QueryCommand({
-          ...messagesQuery,
-          FilterExpression: filter?.expression,
-          ExpressionAttributeNames: filter?.names,
-          ExpressionAttributeValues: {
-            ...messagesQuery.ExpressionAttributeValues,
-            ...filter?.values,
-          },
-          Select: 'COUNT',
-          Limit: UNREAD_WINDOW,
+      return countQuery(
+        send,
+        messagesQuery,
+        andFilters(liveFilter(now), {
+          expression: '#read = :unread',
+          names: { '#read': 'read' },
+          values: { ':unread': false },
         }),
       )
-      return out.Count ?? 0
     },
 
     async get(id, now) {
