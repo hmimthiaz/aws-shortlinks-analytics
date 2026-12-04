@@ -1,7 +1,7 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
-import { UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import { GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { mcpCapAlert } from '../../src/mail/templates.js'
-import { grantHourKey, siteCountKey } from '../../src/shared/mcp-table-keys.js'
+import { grantHourKey, memberCallsKey, siteCountKey } from '../../src/shared/mcp-table-keys.js'
 import type { Notify } from '../../src/shared/notify.js'
 import type { ItemKey } from '../../src/shared/table-keys.js'
 import {
@@ -74,6 +74,10 @@ export class WindowLimiter {
     this.windows.set(key, window)
     return true
   }
+
+  windowEnd(key: string): number {
+    return this.windows.get(key)?.endsAt ?? this.now()
+  }
 }
 
 export type CapResult = { ok: true } | { ok: false; message: string; resetAt: number }
@@ -103,8 +107,73 @@ const SITE_WHAT: Record<SiteCap, string> = {
 
 const OK: CapResult = { ok: true }
 
+const ttlAfter = (resetAt: number) => Math.floor((resetAt + 2 * DAY_MS) / 1000)
+
+const refusal = (message: (resetAt: string) => string, resetAt: number): CapResult => ({
+  ok: false,
+  message: message(new Date(resetAt).toISOString()),
+  resetAt,
+})
+
+async function countUnder(
+  deps: CapDeps,
+  key: ItemKey,
+  max: number,
+  resetAt: number,
+): Promise<boolean> {
+  try {
+    await busyOnThrottle(
+      deps.send(
+        new UpdateCommand({
+          TableName: deps.tableName,
+          Key: key,
+          UpdateExpression: 'ADD #n :one SET #ttl = if_not_exists(#ttl, :ttl)',
+          ConditionExpression: 'attribute_not_exists(#n) OR #n < :max',
+          ExpressionAttributeNames: { '#n': 'count', '#ttl': 'ttl' },
+          ExpressionAttributeValues: { ':one': 1, ':max': max, ':ttl': ttlAfter(resetAt) },
+        }),
+      ),
+    )
+    return true
+  } catch (error) {
+    if (error instanceof ConditionalCheckFailedException) return false
+    throw error
+  }
+}
+
+async function alertOnce(
+  deps: CapDeps,
+  key: ItemKey,
+  which: SiteCap | 'CALLS',
+  limit: number,
+  date: string,
+): Promise<void> {
+  try {
+    await busyOnThrottle(
+      deps.send(
+        new UpdateCommand({
+          TableName: deps.tableName,
+          Key: key,
+          UpdateExpression: 'SET alertedAt = :now',
+          ConditionExpression: 'attribute_not_exists(alertedAt)',
+          ExpressionAttributeValues: { ':now': deps.now() },
+        }),
+      ),
+    )
+  } catch (error) {
+    if (error instanceof ConditionalCheckFailedException) return
+    throw error
+  }
+  try {
+    const message = mcpCapAlert({ which, limit, date, timeZone: deps.site.timeZone })
+    await deps.notify(message.subject, message.text)
+  } catch {
+    console.error('Notify failed')
+  }
+}
+
 export function createPreSignInCaps(deps: CapDeps): PreSignInCaps {
-  const { tableName, send, site, now, notify, memo } = deps
+  const { site, now, memo } = deps
   const { limits, timeZone } = site
 
   function siteLimit(what: SiteCap): number {
@@ -113,63 +182,7 @@ export function createPreSignInCaps(deps: CapDeps): PreSignInCaps {
     return limits.mcpTokenRequestsPerDay
   }
 
-  async function count(key: ItemKey, max: number, resetAt: number): Promise<boolean> {
-    try {
-      await busyOnThrottle(
-        send(
-          new UpdateCommand({
-            TableName: tableName,
-            Key: key,
-            UpdateExpression: 'ADD #n :one SET #ttl = if_not_exists(#ttl, :ttl)',
-            ConditionExpression: 'attribute_not_exists(#n) OR #n < :max',
-            ExpressionAttributeNames: { '#n': 'count', '#ttl': 'ttl' },
-            ExpressionAttributeValues: {
-              ':one': 1,
-              ':max': max,
-              ':ttl': Math.floor((resetAt + 2 * DAY_MS) / 1000),
-            },
-          }),
-        ),
-      )
-      return true
-    } catch (error) {
-      if (error instanceof ConditionalCheckFailedException) return false
-      throw error
-    }
-  }
-
-  async function alert(key: ItemKey, what: SiteCap, date: string): Promise<void> {
-    try {
-      await busyOnThrottle(
-        send(
-          new UpdateCommand({
-            TableName: tableName,
-            Key: key,
-            UpdateExpression: 'SET alertedAt = :now',
-            ConditionExpression: 'attribute_not_exists(alertedAt)',
-            ExpressionAttributeValues: { ':now': now() },
-          }),
-        ),
-      )
-    } catch (error) {
-      if (error instanceof ConditionalCheckFailedException) return
-      throw error
-    }
-    try {
-      const message = mcpCapAlert({ which: what, limit: siteLimit(what), date, timeZone })
-      await notify(message.subject, message.text)
-    } catch {
-      console.error('Notify failed')
-    }
-  }
-
   const memoKey = (key: ItemKey) => `${key.pk}|${key.sk}`
-
-  const refusal = (message: (resetAt: string) => string, resetAt: number): CapResult => ({
-    ok: false,
-    message: message(new Date(resetAt).toISOString()),
-    resetAt,
-  })
 
   const siteMessage = (what: SiteCap) => (reset: string) =>
     `Too many ${SITE_WHAT[what]} requests today. Try again after ${reset}.`
@@ -196,7 +209,7 @@ export function createPreSignInCaps(deps: CapDeps): PreSignInCaps {
     const memoized = remembered(key, message)
     if (memoized) return memoized
     const resetAt = nextReset()
-    if (await count(key, max, resetAt)) return OK
+    if (await countUnder(deps, key, max, resetAt)) return OK
     memo.set(memoKey(key), resetAt)
     await onHit?.()
     return refusal(message, resetAt)
@@ -212,7 +225,7 @@ export function createPreSignInCaps(deps: CapDeps): PreSignInCaps {
         siteLimit(what),
         () => nextLocalDayStart(at, timeZone),
         siteMessage(what),
-        () => alert(key, what, date),
+        () => alertOnce(deps, key, what, siteLimit(what), date),
       )
     },
 
@@ -232,6 +245,122 @@ export function createPreSignInCaps(deps: CapDeps): PreSignInCaps {
         remembered(siteCountKey(localDate(at, timeZone), 'TOKEN'), siteMessage('TOKEN')) ??
         remembered(grantHourCapKey(grantId, at), grantHourMessage)
       )
+    },
+  }
+}
+
+export interface CallCounters {
+  blocked(googleSub: string, isStats: boolean): CapResult | undefined
+  count(googleSub: string, isStats: boolean): Promise<CapResult>
+}
+
+export function createCallCounters(deps: CapDeps): CallCounters {
+  const { tableName, send, site, now, memo } = deps
+  const { limits, timeZone, domain } = site
+  const minute = new WindowLimiter(limits.mcpCallsPerMemberPerMinute, 60_000, now)
+
+  const memberMessage = (n: number, what: string) => (reset: string) =>
+    `You have reached the limit of ${n} ${what}. Try again after ${reset}.`
+  const minuteMessage = memberMessage(limits.mcpCallsPerMemberPerMinute, 'MCP calls a minute')
+  const hourMessage = memberMessage(limits.mcpCallsPerMemberPerHour, 'MCP calls an hour')
+  const dayMessage = memberMessage(limits.mcpCallsPerMemberPerDay, 'MCP calls a day')
+  const statsMessage = memberMessage(limits.mcpStatsCallsPerMemberPerDay, 'link_stats calls a day')
+  const siteMessage = (reset: string) =>
+    `${domain} has reached its daily limit of MCP calls. Try again after ${reset}.`
+
+  function remembered(googleSub: string, isStats: boolean, at: number): CapResult | undefined {
+    const checks: [string, (reset: string) => string][] = [
+      [`m:${googleSub}:minute`, minuteMessage],
+      [`m:${googleSub}:day`, dayMessage],
+      [`m:${googleSub}:h${localHour(at, timeZone)}`, hourMessage],
+    ]
+    if (isStats) checks.push([`m:${googleSub}:stats`, statsMessage])
+    checks.push(['site:calls', siteMessage])
+    for (const [key, message] of checks) {
+      const until = memo.until(key)
+      if (until !== undefined) return refusal(message, until)
+    }
+    return undefined
+  }
+
+  async function countMember(googleSub: string, isStats: boolean, at: number): Promise<CapResult> {
+    const hour = localHour(at, timeZone)
+    const key = memberCallsKey(googleSub, localDate(at, timeZone))
+    const dayReset = nextLocalDayStart(at, timeZone)
+    const stats = isStats ? ', #st :one' : ''
+    const statsCondition = isStats ? ' AND (attribute_not_exists(#st) OR #st < :stats)' : ''
+    try {
+      await busyOnThrottle(
+        send(
+          new UpdateCommand({
+            TableName: tableName,
+            Key: key,
+            UpdateExpression: `ADD #c :one, #h :one${stats} SET #ttl = if_not_exists(#ttl, :ttl)`,
+            ConditionExpression: `(attribute_not_exists(#c) OR #c < :day) AND (attribute_not_exists(#h) OR #h < :hour)${statsCondition}`,
+            ExpressionAttributeNames: {
+              '#c': 'calls',
+              '#h': `h${hour}`,
+              '#ttl': 'ttl',
+              ...(isStats ? { '#st': 'stats' } : {}),
+            },
+            ExpressionAttributeValues: {
+              ':one': 1,
+              ':day': limits.mcpCallsPerMemberPerDay,
+              ':hour': limits.mcpCallsPerMemberPerHour,
+              ':ttl': ttlAfter(dayReset),
+              ...(isStats ? { ':stats': limits.mcpStatsCallsPerMemberPerDay } : {}),
+            },
+          }),
+        ),
+      )
+      return OK
+    } catch (error) {
+      if (!(error instanceof ConditionalCheckFailedException)) throw error
+    }
+    const { Item: item = {} } = await busyOnThrottle(
+      send(new GetCommand({ TableName: tableName, Key: key, ConsistentRead: true })),
+    )
+    const counted = (name: string) => (typeof item[name] === 'number' ? item[name] : 0)
+    if (counted('calls') >= limits.mcpCallsPerMemberPerDay) {
+      memo.set(`m:${googleSub}:day`, dayReset)
+      return refusal(dayMessage, dayReset)
+    }
+    if (counted(`h${hour}`) >= limits.mcpCallsPerMemberPerHour) {
+      const hourReset = nextLocalHourStart(at, timeZone)
+      memo.set(`m:${googleSub}:h${hour}`, hourReset)
+      return refusal(hourMessage, hourReset)
+    }
+    memo.set(`m:${googleSub}:stats`, dayReset)
+    return refusal(statsMessage, dayReset)
+  }
+
+  async function countSite(at: number): Promise<CapResult> {
+    const date = localDate(at, timeZone)
+    const key = siteCountKey(date, 'CALLS')
+    const resetAt = nextLocalDayStart(at, timeZone)
+    if (await countUnder(deps, key, site.callsPerDay, resetAt)) return OK
+    memo.set('site:calls', resetAt)
+    await alertOnce(deps, key, 'CALLS', site.callsPerDay, date)
+    return refusal(siteMessage, resetAt)
+  }
+
+  return {
+    blocked(googleSub, isStats) {
+      return remembered(googleSub, isStats, now())
+    },
+
+    async count(googleSub, isStats) {
+      const at = now()
+      if (!minute.take(googleSub)) {
+        const resetAt = minute.windowEnd(googleSub)
+        memo.set(`m:${googleSub}:minute`, resetAt)
+        return refusal(minuteMessage, resetAt)
+      }
+      const memoized = remembered(googleSub, isStats, at)
+      if (memoized) return memoized
+      const member = await countMember(googleSub, isStats, at)
+      if (!member.ok) return member
+      return countSite(at)
     },
   }
 }
