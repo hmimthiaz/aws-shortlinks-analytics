@@ -169,6 +169,7 @@ export const deployConfigSchema = z.strictObject({
   emailsEnabled: z.boolean().default(false),
   redirectWww: z.boolean().default(true),
   passUtmTags: z.boolean().default(true),
+  appPricingPlan: z.enum(['free', 'pro', 'payAsYouGo']).default('free'),
   recaptcha: z
     .strictObject({
       projectId: z

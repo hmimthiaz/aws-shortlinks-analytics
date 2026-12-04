@@ -48,6 +48,13 @@ describe('loadConfig', () => {
     expect(() => load({ passUtmTags: 1 })).toThrow('passUtmTags')
   })
 
+  it('puts the app distribution on the free plan by default and accepts only known plans', () => {
+    expect(load({}).appPricingPlan).toBe('free')
+    expect(load({ appPricingPlan: 'pro' }).appPricingPlan).toBe('pro')
+    expect(load({ appPricingPlan: 'payAsYouGo' }).appPricingPlan).toBe('payAsYouGo')
+    expect(() => load({ appPricingPlan: 'business' })).toThrow('appPricingPlan')
+  })
+
   describe('recaptcha', () => {
     const block = {
       projectId: 'my-project-123',

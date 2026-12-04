@@ -3,6 +3,7 @@ import type * as cdk from 'aws-cdk-lib'
 import { Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
+import type { DeployConfig } from '../config/schema.js'
 import { buildApp } from '../lib/app.js'
 import { testApp } from './helpers/app.js'
 
@@ -63,24 +64,33 @@ function stackIdentity(stack: cdk.Stack): Identity[string] {
   return entries
 }
 
-const built = buildApp(loadConfig('test/fixtures/deploy.json'), testApp())
-const current: Identity = {
-  Edge: stackIdentity(built.edge),
-  App: stackIdentity(built.main),
-  Logs: stackIdentity(built.logs),
-  Admin: stackIdentity(built.appSite),
+function appIdentity(config: DeployConfig): Identity {
+  const built = buildApp(config, testApp())
+  return {
+    Edge: stackIdentity(built.edge),
+    App: stackIdentity(built.main),
+    Logs: stackIdentity(built.logs),
+    Admin: stackIdentity(built.appSite),
+  }
 }
+
+const fixtureConfig = loadConfig('test/fixtures/deploy.json')
+const current = appIdentity(fixtureConfig)
+const withAppLogs = appIdentity({ ...fixtureConfig, appPricingPlan: 'pro' })
 if (process.env.UPDATE_STACK_IDENTITY === '1')
   writeFileSync(FIXTURE, `${JSON.stringify(current, null, 2)}\n`)
 const snapshot = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Identity
 
 describe('stack identity', () => {
-  it('keeps every snapshot resource with the same type and physical names', () => {
+  it.each([
+    ['the fixture config', current],
+    ['app access logs on', withAppLogs],
+  ])('keeps every snapshot resource with the same type and physical names (%s)', (_, built) => {
     for (const [stackId, entries] of Object.entries(snapshot)) {
       for (const [logicalId, entry] of Object.entries(entries)) {
         const key = `${stackId}/${logicalId}`
         if (PLANNED_REMOVALS.has(key)) continue
-        const now = current[stackId]?.[logicalId]
+        const now = built[stackId]?.[logicalId]
         expect(now, key).toBeDefined()
         expect(now?.Type, key).toBe(entry.Type)
         expect(now?.names, key).toEqual({ ...entry.names, ...PLANNED_CHANGES[key] })

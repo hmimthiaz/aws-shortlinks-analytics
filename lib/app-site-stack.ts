@@ -24,6 +24,7 @@ import {
   acknowledgeBucketDeployment,
   arnWildcard,
   CLOUDFRONT_GEO,
+  CLOUDFRONT_LOGGING_V2,
   FUNCTION_VERSIONS,
 } from './nag.js'
 
@@ -133,11 +134,17 @@ export class AppSiteStack extends cdk.Stack {
       },
     })
 
-    acknowledge(this.distribution, CLOUDFRONT_GEO, {
-      rule: 'CFR3',
-      reason:
-        'On the CloudFront Free flat-rate plan, which does not support standard access logs; app API requests are logged by the app Lambda and the web ACL.',
-    })
+    acknowledge(
+      this.distribution,
+      CLOUDFRONT_GEO,
+      config.appPricingPlan === 'free'
+        ? {
+            rule: 'CFR3',
+            reason:
+              'On the CloudFront Free plan, which refuses standard access logs; appPricingPlan pro or payAsYouGo turns them on.',
+          }
+        : CLOUDFRONT_LOGGING_V2,
+    )
 
     const logGroup = new logs.LogGroup(this, 'PageFilesLogs', {
       retention: logs.RetentionDays.ONE_MONTH,

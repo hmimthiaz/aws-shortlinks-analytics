@@ -54,4 +54,15 @@ describe('buildApp', () => {
     expect(appSite.region).toBe('eu-west-1')
     expect(appSite.dependencies).toContain(main)
   })
+
+  it('orders the logs stack after the app site stack only when app access logs are on', () => {
+    app.synth()
+    expect(logs.dependencies).not.toContain(appSite)
+    const pro = buildApp(
+      { ...loadConfig('test/fixtures/deploy.json'), appPricingPlan: 'pro' },
+      testApp(),
+    )
+    pro.app.synth()
+    expect(pro.logs.dependencies).toContain(pro.appSite)
+  })
 })

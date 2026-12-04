@@ -22,6 +22,8 @@ export interface SiteNames {
   accessLogSource: string
   accessLogDestination: string
   accessLogSubscription: string
+  appAccessLogSource: string
+  appAccessLogDestination: string
   glueDatabase: string
   accessLogTable: string
   statsTable: string
@@ -51,6 +53,7 @@ export interface SiteNames {
   recaptchaSecret: string
   mailConfigSet: string
   accessLogGroup: string
+  appAccessLogGroup: string
   statsLogGroup: string
   recheckFailedAlarm: string
   mailBounceAlarm: string
@@ -62,6 +65,7 @@ export function siteNames(domain: string): SiteNames {
   const names: Omit<
     SiteNames,
     | 'accessLogGroup'
+    | 'appAccessLogGroup'
     | 'statsLogGroup'
     | 'recheckFailedAlarm'
     | 'mailBounceAlarm'
@@ -86,6 +90,8 @@ export function siteNames(domain: string): SiteNames {
     accessLogSource: `${prefix}-log-src`,
     accessLogDestination: `${prefix}-log-dst`,
     accessLogSubscription: `${prefix}-to-firehose`,
+    appAccessLogSource: `${prefix}-app-log-src`,
+    appAccessLogDestination: `${prefix}-app-log-dst`,
     glueDatabase: `shortlinks_${siteSlug(domain).replace(/-/g, '_')}`,
     accessLogTable: 'redirect_access',
     statsTable: `${prefix}-stats`,
@@ -125,6 +131,7 @@ export function siteNames(domain: string): SiteNames {
   return {
     ...names,
     accessLogGroup: `/aws/vendedlogs/${prefix}/redirect-access`,
+    appAccessLogGroup: `/aws/vendedlogs/${prefix}/app-access`,
     statsLogGroup: `/aws/vendedlogs/states/${prefix}-stats`,
     recheckFailedAlarm: `${prefix}-recheck-failed`,
     mailBounceAlarm: `${prefix}-mail-bounces`,
