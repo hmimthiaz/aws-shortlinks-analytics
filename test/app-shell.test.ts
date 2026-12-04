@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../app/src/me.js'
-import { appFooter, navActive, renderShell, showUnreadMessages } from '../app/src/shell.js'
+import {
+  appFooter,
+  centredPage,
+  navActive,
+  renderShell,
+  showUnreadMessages,
+} from '../app/src/shell.js'
 import { asElement, byTag, FakeNode, installFakeDom } from './helpers/fake-dom.js'
 
 const apiMock = vi.hoisted(() => vi.fn())
@@ -85,6 +91,44 @@ describe('appFooter', () => {
     const tags = content.children.map((n) => n.tag)
     expect(tags.slice(-2)).toEqual(['main', 'footer'])
     expect(content.attrs.class).toContain('content-top')
+  })
+})
+
+describe('centredPage', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const open = (opts: Parameters<typeof centredPage>[1]): FakeNode => {
+    installFakeDom('#/')
+    const page = new FakeNode('div')
+    centredPage(asElement(page), opts)
+    return page
+  }
+  const classOf = (root: FakeNode, name: string): FakeNode[] =>
+    root.all().filter((n) => (n.attrs.class ?? '').split(' ').includes(name))
+
+  it('shows a two-tone headline and the brand when signed out', () => {
+    const page = open({ domain: 'example.com', headline: { ink: 'Hello.', sunset: 'Hi.' } })
+    const h1 = byTag(page, 'h1')[0]!
+    expect(classOf(h1, 'ink-text')[0]?.textContent).toBe('Hello.')
+    expect(classOf(h1, 'sunset-text')[0]?.textContent).toBe('Hi.')
+    expect(classOf(page, 'brand-mark')).toHaveLength(1)
+    expect(page.textContent).not.toContain('Sign out')
+  })
+
+  it('shows the email chip with Sign out when signed in, truncating long addresses', () => {
+    const email = 'firstname.lastname.company@googlemail.com'
+    const page = open({ me: me({ email, state: 'stranger' }), headline: { ink: 'Almost there.' } })
+    const chip = classOf(page, 'who')[0]!
+    const address = chip.all().find((n) => n.textContent === email)
+    expect(address?.attrs.class).toContain('truncate')
+    expect(byTag(chip, 'button')[0]?.textContent).toBe('Sign out')
+    expect(classOf(page, 'brand-mark')).toHaveLength(0)
+  })
+
+  it('swaps the glow for grey on calm pages and shows the pill', () => {
+    const page = open({ domain: 'example.com', headline: { ink: 'No.' }, calm: true, pill: 'Note' })
+    expect(classOf(page, 'calm')).toHaveLength(1)
+    expect(classOf(page, 'pill')[0]?.textContent).toBe('Note')
+    expect(classOf(page, 'sunset-text').some((n) => n.textContent === 'No.')).toBe(false)
   })
 })
 

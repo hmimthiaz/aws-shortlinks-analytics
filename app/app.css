@@ -178,17 +178,23 @@ body {
 :root {
   --grid-line: rgb(0 0 0 / 0.05);
   --column-shadow: rgb(0 0 0 / 0.14);
+  --ink-from: #0a0a0a;
+  --ink-to: #525252;
 }
 
 [data-theme='dxb-dark'] {
   --grid-line: rgb(255 255 255 / 0.06);
   --column-shadow: rgb(0 0 0 / 0.95);
+  --ink-from: #fafafa;
+  --ink-to: #a3a3a3;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --grid-line: rgb(255 255 255 / 0.06);
     --column-shadow: rgb(0 0 0 / 0.95);
+    --ink-from: #fafafa;
+    --ink-to: #a3a3a3;
   }
 }
 
@@ -231,6 +237,130 @@ body {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+.ink-text {
+  background: linear-gradient(180deg, var(--ink-from), var(--ink-to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Screens before the app: centred, with the glow at the top middle */
+.prelude {
+  overflow-x: clip;
+}
+
+.prelude.content-top::after {
+  top: -170px;
+  left: 50%;
+  right: auto;
+  width: min(560px, 90%);
+  height: 300px;
+  transform: translateX(-50%);
+  opacity: 0.22;
+  filter: blur(90px);
+}
+
+.prelude.calm::after {
+  background: linear-gradient(90deg, #a1a1aa, #d4d4d8, #a1a1aa);
+  opacity: 0.35;
+}
+
+.prelude-title {
+  font-size: clamp(1.75rem, 6vw, 2.125rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+}
+
+.lead {
+  font-size: 0.906rem;
+  line-height: 1.55;
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid var(--color-base-300);
+  border-radius: 999px;
+  background: var(--color-base-100);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 6px 4px 4px;
+  border: 1px solid var(--color-base-300);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-base-100) 80%, transparent);
+  font-size: 0.75rem;
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+}
+
+.who-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f97316, #ec4899);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.who-signout {
+  flex: none;
+  padding: 0 6px 0 8px;
+  border-left: 1px solid var(--color-base-300);
+  color: var(--color-base-content);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Google's sign-in button: the light style, on light and dark pages */
+.gbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  height: 44px;
+  padding: 0 20px;
+  border: 1px solid #747775;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1f1f1f;
+  font:
+    500 14px/1 Roboto,
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+  letter-spacing: 0.25px;
+  text-decoration: none;
+}
+
+.gbtn:hover {
+  background: #f8faff;
+}
+
+.gbtn:focus-visible {
+  outline: 2px solid var(--color-base-content);
+  outline-offset: 2px;
+}
+
+.gbtn svg {
+  width: 20px;
+  height: 20px;
 }
 
 /* Wide screens: the app is an edged column on the faint page grid */
