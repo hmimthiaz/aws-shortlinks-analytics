@@ -146,6 +146,7 @@ describe('app api', () => {
       contactEmail: settings.contactEmail,
       requestReasonMaxChars: 500,
       requestsOpen: false,
+      contactForm: false,
     })
   })
 
