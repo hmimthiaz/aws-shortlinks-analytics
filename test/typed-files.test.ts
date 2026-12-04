@@ -18,7 +18,7 @@ interface DeploymentProps {
   SystemMetadata: Record<string, string>
 }
 
-function synth(files: ReadonlyMap<string, Buffer>) {
+function synth(files: ReadonlyMap<string, Buffer>, extensions?: readonly string[]) {
   const stack = new cdk.Stack(testApp(), 'Test')
   const bucket = new s3.Bucket(stack, 'Bucket')
   const logGroup = new logs.LogGroup(stack, 'Logs')
@@ -26,6 +26,7 @@ function synth(files: ReadonlyMap<string, Buffer>) {
     bucket,
     prefix: 'site/',
     files,
+    extensions,
     dirs: BINARY_DIRS,
     cacheControl: 'public, max-age=604800',
     logGroup,
@@ -51,6 +52,18 @@ const files = new Map([
   ['assets/custom/b.png', Buffer.from('b')],
   ['assets/fonts/c.woff2', Buffer.from('c')],
 ])
+
+describe('deployTypedFiles with chosen extensions', () => {
+  it('creates deployments only for the extensions it is given', () => {
+    const { deployments, template } = synth(files, ['.png', '.ico'])
+    expect(deployments.map((d) => d.node.id)).toEqual(['SiteBinaryPng', 'SiteBinaryIco'])
+    template.resourceCountIs('Custom::CDKBucketDeployment', 2)
+  })
+
+  it('rejects an extension without a content type', () => {
+    expect(() => synth(files, ['.exe'])).toThrow('No content type for .exe')
+  })
+})
 
 describe('deployTypedFiles', () => {
   const { template, deployments, byId } = synth(files)

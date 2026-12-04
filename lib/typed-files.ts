@@ -29,6 +29,7 @@ export interface TypedFilesProps {
   bucket: s3.IBucket
   prefix?: string
   files: ReadonlyMap<string, Buffer>
+  extensions?: readonly string[]
   dirs: readonly string[]
   cacheControl: string
   logGroup: logs.ILogGroup
@@ -69,7 +70,10 @@ export function deployTypedFiles(
   props: TypedFilesProps,
 ): s3deploy.BucketDeployment[] {
   const groups = groupByExtension(props.files)
-  return Object.entries(CONTENT_TYPES).map(([ext, contentType]) => {
+  const extensions = props.extensions ?? Object.keys(CONTENT_TYPES)
+  return extensions.map((ext) => {
+    const contentType = CONTENT_TYPES[ext]
+    if (contentType === undefined) throw new Error(`No content type for ${ext}`)
     const deployment = new s3deploy.BucketDeployment(scope, `${idPrefix}${pascal(ext)}`, {
       destinationBucket: props.bucket,
       destinationKeyPrefix: props.prefix,

@@ -158,6 +158,7 @@ export class AppSiteStack extends cdk.Stack {
     const icons = deployTypedFiles(this, 'AppIcons', {
       bucket: this.pages.bucket,
       files: appBinaryFiles(),
+      extensions: ['.ico', '.png'],
       dirs: [''],
       cacheControl: 'public, max-age=86400',
       logGroup,

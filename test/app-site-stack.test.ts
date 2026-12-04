@@ -149,6 +149,13 @@ describe('AppSiteStack', () => {
     })
   })
 
+  it('prunes only the icon types, never favicon.svg', () => {
+    const includes = Object.values(template.findResources('Custom::CDKBucketDeployment'))
+      .map((r) => (r.Properties as { Include?: string[] }).Include)
+      .filter((i): i is string[] => i !== undefined)
+    expect(includes.sort()).toEqual([['*.ico'], ['*.png']])
+  })
+
   it('no longer outputs the legacy admin certificate', () => {
     const outputs = template.toJSON().Outputs as Record<string, { Value: unknown }> | undefined
     expect(outputs?.LegacyAdminCertificateArn).toBeUndefined()
