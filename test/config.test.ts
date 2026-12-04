@@ -525,4 +525,84 @@ describe('mcp deploy settings', () => {
   it('rejects a bad distribution id', () => {
     expect(() => load({ mcpDistributionId: 'nope' })).toThrow('mcpDistributionId')
   })
+
+  describe('MCP cross-setting rules', () => {
+    const raw = fixture as { limits: Record<string, unknown> }
+    const parse = (o: Record<string, unknown>) => deployConfigSchema.safeParse({ ...raw, ...o })
+    const messages = (o: Record<string, unknown>) => {
+      const r = parse(o)
+      return r.success ? [] : r.error.issues.map((x) => x.message)
+    }
+    const ID = 'E1ABCDEFGHIJKL'
+
+    it('refuses clashing subdomains only when MCP is on', () => {
+      expect(
+        messages({ mcpEnabled: true, subdomains: { app: 'app', auth: 'auth', mcp: 'mail' } }),
+      ).toContain(
+        'subdomains.app, subdomains.auth, subdomains.mcp and mailSubdomain must all differ when mcpEnabled is true',
+      )
+      expect(
+        parse({ subdomains: { app: 'mail', auth: 'auth', mcp: 'mcp' }, mailSubdomain: 'mail' })
+          .success,
+      ).toBe(true)
+    })
+
+    it('caps the daily calls by plan', () => {
+      const limits = { ...raw.limits, mcpCallsPerDay: 20001 }
+      expect(parse({ limits }).success).toBe(false)
+      expect(
+        parse({
+          limits: { ...raw.limits, mcpCallsPerDay: 50000 },
+          mcpPricingPlan: 'pro',
+          mcpDistributionId: ID,
+        }).success,
+      ).toBe(true)
+    })
+
+    it('keeps the check inside the MCP timeout', () => {
+      expect(parse({ mcpEnabled: true, mcpFunctionTimeoutSeconds: 11 }).success).toBe(false)
+    })
+
+    it('keeps the check lock at least the MCP timeout', () => {
+      expect(
+        messages({
+          mcpEnabled: true,
+          mcpFunctionTimeoutSeconds: 29,
+          limits: { ...raw.limits, checkBudgetMs: 8000, checkLockSeconds: 28 },
+        }),
+      ).toContain('checkLockSeconds must be at least mcpFunctionTimeoutSeconds')
+    })
+
+    it('caps the total reserved concurrency with MCP', () => {
+      expect(
+        parse({
+          mcpEnabled: true,
+          mcpReservedConcurrency: 10,
+          limits: { ...raw.limits, appReservedConcurrency: 891 },
+        }).success,
+      ).toBe(false)
+    })
+
+    it('refuses publishing while MCP is off', () => {
+      expect(messages({ mcpPublished: true })).toContain('mcpPublished needs mcpEnabled true')
+    })
+
+    it('needs the distribution id to publish on Pro', () => {
+      expect(parse({ mcpEnabled: true, mcpPricingPlan: 'pro' }).success).toBe(true)
+      expect(
+        messages({ mcpEnabled: true, mcpPublished: true, mcpPricingPlan: 'pro' }).join(),
+      ).toContain('mcpDistributionId is required to publish on mcpPricingPlan pro')
+      expect(
+        parse({
+          mcpEnabled: true,
+          mcpPublished: true,
+          mcpPricingPlan: 'pro',
+          mcpDistributionId: ID,
+        }).success,
+      ).toBe(true)
+      expect(parse({ mcpEnabled: true, mcpPublished: true, mcpPricingPlan: 'free' }).success).toBe(
+        true,
+      )
+    })
+  })
 })

@@ -220,6 +220,13 @@ The config check refuses a file that breaks any of these.
 | `checkBudgetMs` + `webRiskTimeoutMs` + `responseMarginMs` ≤ `appFunctionTimeoutSeconds` × 1,000 | A check must finish before the app Lambda times out. |
 | `fetchTimeoutMs` ≤ `checkBudgetMs` | One hop cannot outlast the whole check. |
 | `fetcherFunctionTimeoutSeconds` × 1,000 ≥ the smaller of `fetchTimeoutMs` × (`maxRedirectHops` + 1) and `checkBudgetMs` | The link checker must live long enough to follow the redirects. |
+| With `mcpEnabled`: `subdomains.app`, `subdomains.auth`, `subdomains.mcp` and `mailSubdomain` must all differ. | Each needs its own hostname. |
+| `limits.mcpCallsPerDay`, when set, ≤ 20,000 on `mcpPricingPlan` free and 50,000 on pro. | Stays inside the plan's included requests. |
+| With `mcpEnabled`: `checkBudgetMs` + `webRiskTimeoutMs` + `responseMarginMs` ≤ `mcpFunctionTimeoutSeconds` × 1,000 | A check must finish before the MCP Lambda times out. |
+| With `mcpEnabled`: `checkLockSeconds` ≥ `mcpFunctionTimeoutSeconds` | A check lock outlives the call that took it. |
+| With `mcpEnabled`: app + fetcher + redirect + MCP reserved concurrency ≤ 900 | AWS keeps 100 unreserved. |
+| `mcpPublished` needs `mcpEnabled`. | Nothing to publish while the connector is off. |
+| `mcpPublished` on `mcpPricingPlan` pro needs `mcpDistributionId`. | Copy it from the Mcp stack output `McpDistributionId` after subscribing the distribution to Pro; the first Pro deploy runs unpublished without it. |
 | `linkChecksPerDay` × 31 ≤ 100,000 | Stays inside the Web Risk free tier. |
 | `linkChecksPerDay` ≥ `maxRedirectHops` + 1 | Room for at least one full check. |
 | `recheckChecksPerDay` < `linkChecksPerDay` | The re-check cannot take the whole daily allowance. |

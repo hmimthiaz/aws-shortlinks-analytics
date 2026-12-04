@@ -253,6 +253,54 @@ export const deployConfigSchema = z
       .transform((v) => v ?? undefined),
     limits: limitsSchema,
   })
+  .superRefine((c, ctx) => {
+    const fail = (path: (string | number)[], message: string) =>
+      ctx.addIssue({ code: 'custom', path, message })
+    const l = c.limits
+    if (c.mcpEnabled) {
+      const names = [c.subdomains.app, c.subdomains.auth, c.subdomains.mcp, c.mailSubdomain]
+      if (new Set(names).size !== names.length)
+        fail(
+          ['subdomains'],
+          'subdomains.app, subdomains.auth, subdomains.mcp and mailSubdomain must all differ when mcpEnabled is true',
+        )
+      if (
+        l.checkBudgetMs + l.webRiskTimeoutMs + l.responseMarginMs >
+        c.mcpFunctionTimeoutSeconds * 1000
+      )
+        fail(
+          ['mcpFunctionTimeoutSeconds'],
+          'checkBudgetMs + webRiskTimeoutMs + responseMarginMs must be at most mcpFunctionTimeoutSeconds * 1000',
+        )
+      if (l.checkLockSeconds < c.mcpFunctionTimeoutSeconds)
+        fail(
+          ['limits', 'checkLockSeconds'],
+          'checkLockSeconds must be at least mcpFunctionTimeoutSeconds',
+        )
+      const reserved = [
+        l.appReservedConcurrency,
+        l.fetcherReservedConcurrency,
+        l.redirectReservedConcurrency,
+      ].filter((v): v is number => v !== null)
+      if (reserved.reduce((a, b) => a + b, 0) + c.mcpReservedConcurrency > 900)
+        fail(
+          ['mcpReservedConcurrency'],
+          'reserved concurrency (app + fetcher + redirect + mcp) must add up to at most 900 so AWS keeps 100 unreserved',
+        )
+    }
+    if (l.mcpCallsPerDay !== null && l.mcpCallsPerDay > MCP_PLAN_CALLS_PER_DAY[c.mcpPricingPlan])
+      fail(
+        ['limits', 'mcpCallsPerDay'],
+        'limits.mcpCallsPerDay must be at most 20000 on mcpPricingPlan free and 50000 on pro',
+      )
+    if (c.mcpPublished && !c.mcpEnabled)
+      fail(['mcpPublished'], 'mcpPublished needs mcpEnabled true')
+    if (c.mcpPublished && c.mcpPricingPlan === 'pro' && !c.mcpDistributionId)
+      fail(
+        ['mcpDistributionId'],
+        'mcpDistributionId is required to publish on mcpPricingPlan pro: copy it from the Mcp stack output McpDistributionId after subscribing the distribution to Pro',
+      )
+  })
   // Unset, the slug is the domain with dots as dashes.
   .transform((c) => ({ ...c, stackSlug: c.stackSlug ?? c.domain.replaceAll('.', '-') }))
 
