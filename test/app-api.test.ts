@@ -58,6 +58,7 @@ function setup() {
     create: vi.fn(),
     get: vi.fn().mockResolvedValue({ ...view('abc'), ownerId: claims.googleSub }),
     ownerLinks: vi.fn(),
+    ownerCounts: vi.fn().mockResolvedValue({ active: 3, deleted: 1 }),
     allLinks: vi.fn(),
     update: vi.fn(),
     clearSafety: vi.fn(),
@@ -205,6 +206,23 @@ describe('app api', () => {
     const admin = await call('GET', '/api/me')
     expect(parse(admin)).not.toHaveProperty('invites')
     expect(parse(admin)).toHaveProperty('invitesOpen', false)
+  })
+
+  it('sends the join date to a member with a record and to no one else', async () => {
+    const { call } = setup()
+    const record = { joinedAt: '2026-11-20T08:00:00.000Z' } as Actor['member']
+    const joined = await call('GET', '/api/me', {
+      claims: STRANGER,
+      actor: actorFor(STRANGER, { member: record }),
+    })
+    expect(parse(joined)).toHaveProperty('joinedAt', '2026-11-20T08:00:00.000Z')
+    const noRecord = await call('GET', '/api/me')
+    expect(parse(noRecord)).not.toHaveProperty('joinedAt')
+    const deleted = await call('GET', '/api/me', {
+      claims: STRANGER,
+      actor: actorFor(STRANGER, { state: 'deleted', member: record }),
+    })
+    expect(parse(deleted)).not.toHaveProperty('joinedAt')
   })
 
   it('sends settings and links today to members and pending requests to the admin', async () => {
@@ -387,6 +405,8 @@ describe('app api', () => {
       undefined,
     )
     expect(parse(res).items).toEqual([a])
+    expect(parse(res).counts).toEqual({ active: 3, deleted: 1 })
+    expect(links.ownerCounts).toHaveBeenCalledWith('1234567890')
     await call('GET', '/api/links', { query: { deleted: '1' } })
     expect(links.ownerLinks).toHaveBeenLastCalledWith('1234567890', { deleted: true }, undefined)
     expect(members.profiles).not.toHaveBeenCalled()
@@ -414,6 +434,8 @@ describe('app api', () => {
     })
     expect(own.statusCode).toBe(200)
     expect(links.ownerLinks).toHaveBeenCalledWith('1234567890', {}, ownKey('1234567890'))
+    expect(parse(own)).not.toHaveProperty('counts')
+    expect(links.ownerCounts).not.toHaveBeenCalled()
   })
 
   it('creates a link with and without a custom code', async () => {

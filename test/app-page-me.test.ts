@@ -92,6 +92,10 @@ describe('parseMe', () => {
     expect(named).toMatchObject({ name: 'Ann Lee', picture: 'https://lh3.googleusercontent.com/a' })
     expect(parseMe({ ...stranger, name: 7 })).toBeUndefined()
     expect(parseMe({ ...stranger, picture: {} })).toBeUndefined()
+    expect(parseMe({ ...stranger, joinedAt: '2026-11-20T08:00:00.000Z' })).toMatchObject({
+      joinedAt: '2026-11-20T08:00:00.000Z',
+    })
+    expect(parseMe({ ...stranger, joinedAt: 5 })).toBeUndefined()
   })
 
   it('takes settings as optional except for a member, and checks the optional counters', () => {

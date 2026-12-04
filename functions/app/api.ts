@@ -164,10 +164,15 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
     return { ...link, restoreUntil: new Date(until).toISOString() }
   }
 
-  function page<K>(result: { links: LinkView[]; nextKey?: K }, encode: (key: K) => string): Result {
+  function page<K>(
+    result: { links: LinkView[]; nextKey?: K },
+    encode: (key: K) => string,
+    counts?: Record<string, number>,
+  ): Result {
     return json(200, {
       items: result.links.map(present),
       nextCursor: result.nextKey ? encode(result.nextKey) : null,
+      ...(counts ? { counts } : {}),
     })
   }
 
@@ -220,12 +225,19 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
         return errorResult(400, 'invalid_cursor')
       }
     }
-    const result = await links.ownerLinks(
-      sub,
-      { ...(status ? { status } : {}), ...(q ? { q } : {}), ...(deleted ? { deleted: true } : {}) },
-      startKey,
-    )
-    return page(result, encodeIndexCursor)
+    const [result, counts] = await Promise.all([
+      links.ownerLinks(
+        sub,
+        {
+          ...(status ? { status } : {}),
+          ...(q ? { q } : {}),
+          ...(deleted ? { deleted: true } : {}),
+        },
+        startKey,
+      ),
+      startKey ? undefined : links.ownerCounts(sub),
+    ])
+    return page(result, encodeIndexCursor, counts)
   }
 
   // A link the actor may see: missing, another member's, or a tombstone answer undefined.
@@ -472,6 +484,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       ...pending,
       ...unread,
       ...(actor.state === 'member' ? { invitesOpen: invitesOpen(settings, actor) } : {}),
+      ...(actor.state === 'member' && actor.member ? { joinedAt: actor.member.joinedAt } : {}),
       ...(actor.retryAfter === undefined ? {} : { retryAfter: iso(actor.retryAfter) }),
       ...(actor.restoreUntil === undefined ? {} : { restoreUntil: iso(actor.restoreUntil) }),
       ...(adminSetup ? { adminSetup: true } : {}),

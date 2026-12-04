@@ -26,6 +26,7 @@ export interface Me {
   requestReasonMaxChars: number
   retryAfter?: string
   restoreUntil?: string
+  joinedAt?: string
   invites?: { pending: number; available: number }
   invitesOpen?: boolean
   requestsOpen: boolean
@@ -106,7 +107,8 @@ export function parseMe(body: unknown): Me | undefined {
     !optionalNumber(b.pendingRequests) ||
     !optionalNumber(b.unreadMessages) ||
     !optionalText(b.name) ||
-    !optionalText(b.picture)
+    !optionalText(b.picture) ||
+    !optionalText(b.joinedAt)
   )
     return undefined
   return { ...b, contactForm: b.contactForm === true } as unknown as Me

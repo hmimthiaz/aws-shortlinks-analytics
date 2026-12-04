@@ -57,6 +57,7 @@ function setup() {
       create: vi.fn(),
       get: vi.fn(),
       ownerLinks: vi.fn(),
+      ownerCounts: vi.fn(),
       allLinks: vi.fn(),
       update: vi.fn(),
       clearSafety: vi.fn(),

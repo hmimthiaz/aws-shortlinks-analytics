@@ -1,7 +1,7 @@
 import { api } from './api.js'
 import { avatar, personLabel } from './avatar.js'
 import { clear, h } from './dom.js'
-import { errorText } from './format.js'
+import { errorText, formatDate } from './format.js'
 import { confirmDialog } from './ui/confirm.js'
 import { icon } from './ui/icons.js'
 import { pageHeader } from './ui/page.js'
@@ -25,6 +25,14 @@ export function renderAccount(root: HTMLElement, ctx: ViewContext): Promise<void
       `Signed in with Google · ${me.isAdmin ? 'Admin' : 'Member'}`,
     ),
   )
+  if (me.joinedAt !== undefined)
+    who.append(
+      h(
+        'div',
+        { class: 'text-base-content/60 text-xs' },
+        `Member since ${formatDate(me.joinedAt, memberSettings(me).timeZone)}`,
+      ),
+    )
   root.append(
     h(
       'div',

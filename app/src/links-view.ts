@@ -61,8 +61,8 @@ export function renderLinks(root: HTMLElement, ctx: ViewContext): Promise<void> 
   )
 
   const tabs = [
-    { href: '#/', label: 'Active', active: !deleted },
-    { href: '#/deleted', label: 'Deleted', active: deleted },
+    { href: '#/', label: 'Active', countKey: 'active', active: !deleted },
+    { href: '#/deleted', label: 'Deleted', countKey: 'deleted', active: deleted },
   ]
 
   if (!deleted) {
