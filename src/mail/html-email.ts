@@ -35,7 +35,8 @@ type Quiet = (text: string, color: string) => string
  */
 function quietLinks(domain: string): Quiet {
   const email = String.raw`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+`
-  const site = String.raw`(?<![\w.@/-])${domain.replaceAll('.', '\\.')}(?![\w-]|\.\w)`
+  const literal = domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const site = String.raw`(?<![\w.@/-])${literal}(?![\w-]|\.\w)`
   const pattern = new RegExp(`(${email})|(${site})`, 'g')
   return (text, color) =>
     escapeHtml(text).replace(pattern, (match: string, address?: string) => {
