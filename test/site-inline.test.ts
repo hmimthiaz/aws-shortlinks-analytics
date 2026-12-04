@@ -136,7 +136,10 @@ describe('decorateExternalLinks', () => {
   })
 
   it('emits no style attributes or event handlers', () => {
-    const html = formatInline('see [the docs](https://e.com/docs), **now**')
+    const html = decorateExternalLinks(
+      formatInline('see [the docs](https://e.com/docs), **now**'),
+      ctx,
+    )
     expect(html).not.toMatch(/style=|\son\w+=/)
   })
 })
