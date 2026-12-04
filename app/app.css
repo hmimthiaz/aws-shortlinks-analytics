@@ -180,6 +180,7 @@ body {
   --column-shadow: rgb(0 0 0 / 0.14);
   --ink-from: #0a0a0a;
   --ink-to: #525252;
+  --calm-glow: 0.35;
 }
 
 [data-theme='dxb-dark'] {
@@ -187,6 +188,7 @@ body {
   --column-shadow: rgb(0 0 0 / 0.95);
   --ink-from: #fafafa;
   --ink-to: #a3a3a3;
+  --calm-glow: 0.14;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -195,6 +197,7 @@ body {
     --column-shadow: rgb(0 0 0 / 0.95);
     --ink-from: #fafafa;
     --ink-to: #a3a3a3;
+    --calm-glow: 0.14;
   }
 }
 
@@ -264,7 +267,7 @@ body {
 
 .prelude.calm::after {
   background: linear-gradient(90deg, #a1a1aa, #d4d4d8, #a1a1aa);
-  opacity: 0.35;
+  opacity: var(--calm-glow);
 }
 
 .prelude-title {
