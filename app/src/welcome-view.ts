@@ -80,7 +80,7 @@ export function showSignIn(page: HTMLElement, opts: { invited: boolean; failed: 
   } else {
     body.append(
       lead(
-        "Sign in to make short links and see who's clicking. New here? Sign in and ask to join. The admin reviews every request.",
+        "Sign in to make short links that are checked for safety and counted without storing anyone's IP address. New here? Sign in and ask to join. The admin reviews every request.",
       ),
     )
   }

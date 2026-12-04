@@ -38,7 +38,10 @@ describe('showSignIn', () => {
     const p = signIn({ invited: false, failed: false })
     expect(p.textContent).toContain('Hello there.')
     expect(p.textContent).toContain('Good to see you.')
-    expect(p.textContent).toContain("Sign in to make short links and see who's clicking.")
+    expect(p.textContent).toContain(
+      "Sign in to make short links that are checked for safety and counted without storing anyone's IP address.",
+    )
+    expect(p.textContent).not.toMatch(/who's clicking/)
     expect(p.textContent).toContain('New here? Sign in and ask to join.')
     expect(p.textContent).toContain('The admin reviews every request.')
     const g = byTag(p, 'a').find((a) => hasClass(a, 'gbtn'))
