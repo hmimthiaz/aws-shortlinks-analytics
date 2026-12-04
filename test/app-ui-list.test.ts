@@ -237,7 +237,10 @@ describe('mountList', () => {
     id: string
   }
 
-  function mount(empty = new FakeNode('div', 'Nothing here')) {
+  function mount(
+    empty = new FakeNode('div', 'Nothing here'),
+    onCounts?: (counts: Record<string, number>) => void,
+  ) {
     const root = new FakeNode('div')
     mountList<Item>(root as unknown as HTMLElement, {
       endpoint: '/api/links',
@@ -246,6 +249,7 @@ describe('mountList', () => {
       renderRow: (item) => new FakeNode('li', item.id) as unknown as HTMLElement,
       empty: () => empty as unknown as HTMLElement,
       onSignedOut: () => undefined,
+      onCounts,
     })
     return root
   }
@@ -266,6 +270,22 @@ describe('mountList', () => {
     expect(rows(root)).toEqual(['a', 'b'])
     expect(root.textContent).toContain('Showing 2 links')
     expect(button(root, 'Load more')).toBeUndefined()
+  })
+
+  it('passes the first page counts to onCounts', async () => {
+    apiMock
+      .mockResolvedValueOnce({
+        status: 200,
+        body: { items: [{ id: 'a' }], nextCursor: 'c1', counts: { unread: 2 } },
+      })
+      .mockResolvedValueOnce({ status: 200, body: { items: [{ id: 'b' }] } })
+    const onCounts = vi.fn()
+    const root = mount(undefined, onCounts)
+    await flush()
+    button(root, 'Load more')?.fire('click')
+    await flush()
+    expect(onCounts).toHaveBeenCalledTimes(1)
+    expect(onCounts).toHaveBeenCalledWith({ unread: 2 })
   })
 
   it('offers Keep searching when a batch is empty but has a cursor', async () => {

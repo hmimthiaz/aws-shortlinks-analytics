@@ -17,6 +17,7 @@ export interface ListOptions<T> {
   renderRow: (item: T, reload: () => void) => HTMLElement
   empty: () => HTMLElement
   onSignedOut: () => void
+  onCounts?: (counts: Record<string, number>) => void
 }
 
 interface Page<T> {
@@ -244,6 +245,7 @@ export function mountList<T>(root: HTMLElement, options: ListOptions<T>): void {
 
   function updateCounts(counts: Record<string, number> | undefined): void {
     if (!counts) return
+    options.onCounts?.(counts)
     for (const [key, badge] of tabBadges) {
       const value = counts[key]
       badge.textContent = value === undefined ? '' : String(value)
