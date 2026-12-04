@@ -18,7 +18,7 @@ const LIMITS = {
 const SITE_KEY = { pk: `COUNT#${DATE}`, sk: 'CHECKS' }
 const MEMBER_KEY = { pk: 'MEMBER#111', sk: `DAY#${DATE}` }
 const LEASE_KEY = { pk: 'MEMBER#111', sk: 'LOCK#CHECK' }
-const SUBJECT = 'Link checks: daily limit reached'
+const SUBJECT = 'Link checks paused: daily limit reached'
 
 const conflict = () => new ConditionalCheckFailedException({ message: 'failed', $metadata: {} })
 
@@ -114,7 +114,7 @@ describe('dynamoQuota.reserve', () => {
     expect(subject).toBe(SUBJECT)
     expect(text).toContain('2000')
     expect(text).toBe(
-      `The site limit (2000 Web Risk calls) was reached on ${DATE}. Link checks are refused until tomorrow.`,
+      "Members used today's 2000 Web Risk calls on 3 December 2026 (the daily limit minus the re-check's share). New and edited links are refused until midnight (Asia/Dubai).",
     )
   })
 
@@ -133,7 +133,10 @@ describe('dynamoQuota.reserve', () => {
     expect(send).toHaveBeenCalledTimes(4)
     expect(input(2)).toEqual(refundInput(SITE_KEY, '#calls', 'memberCalls', -6))
     expect(input(3)).toEqual(ALERT_INPUT)
-    expect(notify).toHaveBeenCalledWith(SUBJECT, expect.stringContaining('member limit (150'))
+    expect(notify).toHaveBeenCalledWith(
+      'A member reached their daily link-check limit',
+      expect.stringContaining('their 150 Web Risk calls'),
+    )
   })
 
   it('refuses calls above the pool limit without a write', async () => {

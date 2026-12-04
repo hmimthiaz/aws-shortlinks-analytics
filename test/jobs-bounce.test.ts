@@ -46,6 +46,7 @@ describe('handleBounce', () => {
       ReturnValues: 'ALL_NEW',
     })
     expect(notify.mock.calls[0]![0]).toBe('Invites switched off for m@example.com')
+    expect(notify.mock.calls[0]![1]).toContain(`${settings.appOrigin}/#/admin/members`)
   })
 
   it('does nothing on a replayed event', async () => {
@@ -64,7 +65,7 @@ describe('handleBounce', () => {
     const { deps, notify } = setup(send)
     expect(await handleBounce(event({ kind: ['invite'] }), deps)).toBe('admin')
     expect(send).not.toHaveBeenCalled()
-    expect(notify.mock.calls[0]![0]).toBe('Admin invite bounced')
+    expect(notify.mock.calls[0]![0]).toBe('Your invite to x@example.org bounced')
   })
 
   it.each([

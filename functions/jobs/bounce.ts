@@ -26,7 +26,7 @@ export async function handleBounce(
   const bounced = bounce.bouncedRecipients.map((r) => r.emailAddress).join(', ')
   const inviter = mail.tags.inviter?.[0]
   if (inviter === undefined) {
-    const alert = invitesOffAlert({ bounced })
+    const alert = invitesOffAlert({ bounced }, deps.settings)
     await deps.notify(alert.subject, alert.text)
     return 'admin'
   }
@@ -43,10 +43,13 @@ export async function handleBounce(
       }),
     )
     const memberEmail = out.Attributes?.email
-    const alert = invitesOffAlert({
-      ...(typeof memberEmail === 'string' ? { memberEmail } : {}),
-      bounced,
-    })
+    const alert = invitesOffAlert(
+      {
+        ...(typeof memberEmail === 'string' ? { memberEmail } : {}),
+        bounced,
+      },
+      deps.settings,
+    )
     await deps.notify(alert.subject, alert.text)
     return 'switched_off'
   } catch (error) {

@@ -34,7 +34,7 @@ describe('runDigest', () => {
     })
     expect((send.mock.calls[1]![0] as QueryCommand).input.ExclusiveStartKey).toEqual({ pk: 'b' })
     expect(notify).toHaveBeenCalledTimes(1)
-    expect(notify.mock.calls[0]).toEqual(['3 requests to join waiting', expect.any(String)])
+    expect(notify.mock.calls[0]).toEqual(['3 requests to join are waiting', expect.any(String)])
   })
 
   it('sends nothing when none are pending', async () => {

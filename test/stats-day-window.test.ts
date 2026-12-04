@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { dayBounds, dayWindow, dtHour, runDates } from '../functions/stats/day-window.js'
-import { addDays, HOUR_MS, isCalendarDate, localDate } from '../src/shared/time.js'
+import { addDays, HOUR_MS, isCalendarDate, localDate, longDay } from '../src/shared/time.js'
 
 describe('dayBounds', () => {
   it('returns a 24 h day in a zone without DST', () => {
@@ -45,6 +45,13 @@ describe('localDate', () => {
   it('formats the local calendar date in the zone', () => {
     expect(localDate(1796163300000, 'Asia/Dubai')).toBe('2026-12-02')
     expect(localDate(1796163300000, 'Europe/London')).toBe('2026-12-01')
+  })
+})
+
+describe('longDay', () => {
+  it('writes a calendar date in words', () => {
+    expect(longDay('2026-12-04')).toBe('4 December 2026')
+    expect(longDay('2026-01-31')).toBe('31 January 2026')
   })
 })
 

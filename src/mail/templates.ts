@@ -1,6 +1,6 @@
 import type { MailMessage } from '../shared/mailer.js'
 import type { RuntimeSettings } from '../shared/settings.js'
-import { days } from '../shared/time.js'
+import { days, longDay } from '../shared/time.js'
 import { personEmail } from './html-email.js'
 import { plainName } from './plain-name.js'
 
@@ -91,7 +91,9 @@ export function contactNotice(
       '',
       m.message,
       '',
-      `Reply to this email to answer. Read it in the inbox: ${s.appOrigin}/#/admin/messages`,
+      `Reply to this email to answer ${m.name} directly.`,
+      `Read it in the inbox: ${s.appOrigin}/#/admin/messages`,
+      `Sent from the contact form on ${s.domain}.`,
     ].join('\n'),
     tags: { kind: 'contact' },
   }
@@ -101,21 +103,76 @@ export function digestAlert(
   pending: number,
   s: RuntimeSettings,
 ): { subject: string; text: string } {
+  const who = pending === 1 ? '1 person asked to join' : `${pending} people asked to join`
+  const verb = pending === 1 ? 'is' : 'are'
   return {
-    subject: `${pending} request${pending === 1 ? '' : 's'} to join waiting`,
-    text: `Review them at ${s.appOrigin}/`,
+    subject: `${pending} request${pending === 1 ? '' : 's'} to join ${verb} waiting`,
+    text: [
+      `${who} ${s.domain} and ${verb} waiting for your review.`,
+      `Review them: ${s.appOrigin}/#/admin/requests`,
+    ].join('\n\n'),
   }
 }
 
-export function invitesOffAlert(i: { memberEmail?: string; bounced: string }): {
-  subject: string
-  text: string
-} {
+export function invitesOffAlert(
+  i: { memberEmail?: string; bounced: string },
+  s: RuntimeSettings,
+): { subject: string; text: string } {
   if (i.memberEmail === undefined) {
-    return { subject: 'Admin invite bounced', text: `An invite to ${i.bounced} bounced.` }
+    return {
+      subject: `Your invite to ${i.bounced} bounced`,
+      text: [
+        `Your invite to ${i.bounced} couldn't be delivered.`,
+        `Check the address and send a new invite: ${s.appOrigin}/#/invites`,
+      ].join('\n\n'),
+    }
   }
   return {
     subject: `Invites switched off for ${i.memberEmail}`,
-    text: `An invite they sent to ${i.bounced} bounced, so their invites are off. Turn them back on in the app.`,
+    text: [
+      `An invite from ${i.memberEmail} to ${i.bounced} couldn't be delivered, so their invites are now off.`,
+      `Check with them, then turn invites back on from their member page: ${s.appOrigin}/#/admin/members`,
+    ].join('\n\n'),
+  }
+}
+
+export function linkDisabledAlert(
+  i: { code: string; notice: string },
+  s: RuntimeSettings,
+): { subject: string; text: string } {
+  const link = `${s.domain}/${i.code}`
+  return {
+    subject: `${link} was disabled by the re-check`,
+    text: [
+      `The scheduled safety re-check disabled ${link}.`,
+      `Reason: ${i.notice}`,
+      `See all links: ${s.appOrigin}/#/admin/links`,
+    ].join('\n\n'),
+  }
+}
+
+export function checkLimitAlert(i: {
+  which: 'site' | 're-check' | 'member'
+  limit: number
+  date: string
+  timeZone: string
+}): { subject: string; text: string } {
+  const day = longDay(i.date)
+  switch (i.which) {
+    case 'site':
+      return {
+        subject: 'Link checks paused: daily limit reached',
+        text: `Members used today's ${i.limit} Web Risk calls on ${day} (the daily limit minus the re-check's share). New and edited links are refused until midnight (${i.timeZone}).`,
+      }
+    case 're-check':
+      return {
+        subject: 'Re-check paused: daily share used',
+        text: `The re-check used its share of ${i.limit} Web Risk calls on ${day}. It stops for today and continues after midnight (${i.timeZone}).`,
+      }
+    case 'member':
+      return {
+        subject: 'A member reached their daily link-check limit',
+        text: `A member used their ${i.limit} Web Risk calls for ${day}. Their new and edited links are refused until midnight (${i.timeZone}).`,
+      }
   }
 }

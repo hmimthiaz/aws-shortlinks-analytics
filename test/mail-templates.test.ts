@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import {
+  checkLimitAlert,
   contactNotice,
   digestAlert,
   inviteMessage,
   invitesOffAlert,
+  linkDisabledAlert,
   welcomeMessage,
 } from '../src/mail/templates.js'
 import { settingsFromConfig, type RuntimeSettings } from '../src/shared/settings.js'
@@ -109,7 +111,7 @@ describe('contactNotice', () => {
     expect(message.replyTo).toBe('sam@example.org')
     expect(message.tags).toEqual({ kind: 'contact' })
     expect(message.text).toBe(
-      'From: Sam <sam@example.org>\nTopic: Harmful link\nShort link: https://example.com/abc\n\nHello\n\nReply to this email to answer. Read it in the inbox: https://app.example.com/#/admin/messages',
+      'From: Sam <sam@example.org>\nTopic: Harmful link\nShort link: https://example.com/abc\n\nHello\n\nReply to this email to answer Sam directly.\nRead it in the inbox: https://app.example.com/#/admin/messages\nSent from the contact form on example.com.',
     )
   })
 
@@ -119,20 +121,50 @@ describe('contactNotice', () => {
 })
 
 describe('alerts', () => {
-  it('pluralises the digest subject', () => {
-    expect(digestAlert(1, settings(3)).subject).toBe('1 request to join waiting')
-    expect(digestAlert(3, settings(3)).subject).toBe('3 requests to join waiting')
-    expect(digestAlert(3, settings(3)).text).toBe('Review them at https://app.example.com/')
+  it('pluralises the digest', () => {
+    expect(digestAlert(1, settings(3))).toEqual({
+      subject: '1 request to join is waiting',
+      text: '1 person asked to join example.com and is waiting for your review.\n\nReview them: https://app.example.com/#/admin/requests',
+    })
+    expect(digestAlert(3, settings(3))).toEqual({
+      subject: '3 requests to join are waiting',
+      text: '3 people asked to join example.com and are waiting for your review.\n\nReview them: https://app.example.com/#/admin/requests',
+    })
   })
 
   it('builds the invites-off alerts', () => {
-    expect(invitesOffAlert({ memberEmail: 'm@example.org', bounced: 'x@example.org' })).toEqual({
+    expect(
+      invitesOffAlert({ memberEmail: 'm@example.org', bounced: 'x@example.org' }, settings(3)),
+    ).toEqual({
       subject: 'Invites switched off for m@example.org',
-      text: 'An invite they sent to x@example.org bounced, so their invites are off. Turn them back on in the app.',
+      text: "An invite from m@example.org to x@example.org couldn't be delivered, so their invites are now off.\n\nCheck with them, then turn invites back on from their member page: https://app.example.com/#/admin/members",
     })
-    expect(invitesOffAlert({ bounced: 'x@example.org' })).toEqual({
-      subject: 'Admin invite bounced',
-      text: 'An invite to x@example.org bounced.',
+    expect(invitesOffAlert({ bounced: 'x@example.org' }, settings(3))).toEqual({
+      subject: 'Your invite to x@example.org bounced',
+      text: "Your invite to x@example.org couldn't be delivered.\n\nCheck the address and send a new invite: https://app.example.com/#/invites",
+    })
+  })
+
+  it('builds the link-disabled alert', () => {
+    expect(linkDisabledAlert({ code: 'abc', notice: 'Unsafe.' }, settings(3))).toEqual({
+      subject: 'example.com/abc was disabled by the re-check',
+      text: 'The scheduled safety re-check disabled example.com/abc.\n\nReason: Unsafe.\n\nSee all links: https://app.example.com/#/admin/links',
+    })
+  })
+
+  it('builds the three check-limit alerts', () => {
+    const base = { date: '2026-12-04', timeZone: 'Asia/Dubai' }
+    expect(checkLimitAlert({ ...base, which: 'site', limit: 2000 })).toEqual({
+      subject: 'Link checks paused: daily limit reached',
+      text: "Members used today's 2000 Web Risk calls on 4 December 2026 (the daily limit minus the re-check's share). New and edited links are refused until midnight (Asia/Dubai).",
+    })
+    expect(checkLimitAlert({ ...base, which: 're-check', limit: 1000 })).toEqual({
+      subject: 'Re-check paused: daily share used',
+      text: 'The re-check used its share of 1000 Web Risk calls on 4 December 2026. It stops for today and continues after midnight (Asia/Dubai).',
+    })
+    expect(checkLimitAlert({ ...base, which: 'member', limit: 150 })).toEqual({
+      subject: 'A member reached their daily link-check limit',
+      text: 'A member used their 150 Web Risk calls for 4 December 2026. Their new and edited links are refused until midnight (Asia/Dubai).',
     })
   })
 })
