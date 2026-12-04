@@ -7,6 +7,18 @@ export function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;')
 }
 
+const TAG = /<[^>]*>/g
+
+export function stripTags(html: string): string {
+  let text = html
+  let previous
+  do {
+    previous = text
+    text = text.replace(TAG, '')
+  } while (text !== previous)
+  return text
+}
+
 const ENTITIES: Readonly<Record<string, string>> = {
   '&amp;': '&',
   '&lt;': '<',

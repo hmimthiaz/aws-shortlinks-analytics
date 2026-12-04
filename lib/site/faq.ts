@@ -1,5 +1,5 @@
 import { recheckCadence } from './features.js'
-import { unescapeHtml } from './html.js'
+import { stripTags, unescapeHtml } from './html.js'
 import { formatInline } from './inline.js'
 import { JOINING_CLOSED } from './copy.js'
 import type { PageContext } from './sections.js'
@@ -8,18 +8,6 @@ export interface FaqItem {
   q: string
   html: string
   text: string
-}
-
-const TAG = /<[^>]*>/g
-
-function stripTags(html: string): string {
-  let text = html
-  let previous
-  do {
-    previous = text
-    text = text.replace(TAG, '')
-  } while (text !== previous)
-  return text
 }
 
 export function plainText(html: string): string {

@@ -45,7 +45,7 @@ function withJsonLd(html: string, ctx: PageContext): string {
 }
 
 export function renderPage(template: string, ctx: PageContext, analyticsPolicy: string): string {
-  const body = decorateExternalLinks(fillTokens(template, ctx, analyticsPolicy), ctx.link)
-  const html = fillToc(body, ctx.file)
+  const body = fillToc(fillTokens(template, ctx, analyticsPolicy), ctx.file)
+  const html = decorateExternalLinks(body, ctx.link)
   return ctx.indexed ? withJsonLd(html, ctx) : html
 }

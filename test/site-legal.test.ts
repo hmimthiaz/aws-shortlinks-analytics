@@ -132,13 +132,31 @@ describe('privacy page extra blocks', () => {
     expect(html.indexOf('Extra privacy paragraph.')).toBeGreaterThan(html.indexOf('id="changes"'))
   })
 
-  it('gives the extra headings ids and lists them in both tables of contents', () => {
+  it('gives the extra headings ids and lists their text in both tables of contents', () => {
     const html = page(withExtras)
-    const heading = 'Extra <em>privacy</em> heading'
     for (const id of ['extra-privacy-heading', 'extra-privacy-heading-2']) {
       expect(html).toContain(`<h2 id="${id}" class="`)
-      expect(html.split(`<li><a href="#${id}">${heading}</a></li>`)).toHaveLength(3)
+      expect(html.split(`<li><a href="#${id}">Extra privacy heading</a></li>`)).toHaveLength(3)
     }
+  })
+
+  it('lists a heading that holds a link as text, never a link inside a link', () => {
+    const linked: LoadedSite = {
+      ...withExtras,
+      content: {
+        ...withExtras.content,
+        legal: {
+          privacy: {
+            extraBlocks: [{ type: 'heading', text: 'Read [the docs](https://e.com) & more' }],
+          },
+        },
+      },
+    }
+    const html = page(linked)
+    const id = 'read-the-docs-https-e-com-more'
+    expect(html).toContain(`<h2 id="${id}" class="`)
+    expect(html.split(`<li><a href="#${id}">Read the docs &amp; more</a></li>`)).toHaveLength(3)
+    expect(html).not.toMatch(/<a [^>]*>[^<]*(?:<(?!\/a>)[^<]*)*<a /)
   })
 
   it('refuses an extra heading whose id is already on the page', () => {
