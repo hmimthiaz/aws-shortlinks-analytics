@@ -9,7 +9,24 @@ describe('buildAppPages', () => {
   const site = buildAppPages('example.com')
 
   it('has the page files and the svg icon', () => {
-    expect([...site.keys()].sort()).toEqual(['app.css', 'app.js', 'favicon.svg', 'index.html'])
+    expect([...site.keys()].sort()).toEqual([
+      'app.css',
+      'app.js',
+      'favicon.svg',
+      'index.html',
+      'theme.js',
+    ])
+  })
+
+  it('sets the saved theme before the first paint, without an inline script', () => {
+    const html = site.get('index.html')!
+    const tag = '<script src="/theme.js"></script>'
+    expect(html).toContain(tag)
+    expect(html.indexOf(tag)).toBeLessThan(html.indexOf('<link rel="stylesheet"'))
+    const js = site.get('theme.js')!
+    expect(js).toContain('dxb-dark')
+    expect(js).toContain('data-theme')
+    expect(js).not.toMatch(/\bimport\b|\bexport\b|innerHTML/)
   })
 
   it('renders a strict index.html', () => {

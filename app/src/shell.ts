@@ -203,7 +203,7 @@ export function appFooter(
     h('a', { href, class: 'link link-hover' }, label)
   return h(
     'footer',
-    { class: 'app-footer w-full max-w-5xl mx-auto px-4 md:px-8' },
+    { class: 'w-full max-w-5xl mx-auto px-4 md:px-8' },
     h(
       'div',
       {
@@ -317,14 +317,13 @@ export function centredPage(
   page: HTMLElement,
   opts: {
     me?: Me
-    domain?: string
     headline: Headline
     calm?: boolean
     pill?: string
     about?: boolean
   },
 ): HTMLElement {
-  const domain = opts.me?.domain ?? opts.domain ?? document.title
+  const domain = opts.me?.domain ?? document.title
   const title = h(
     'h1',
     { class: 'prelude-title' },

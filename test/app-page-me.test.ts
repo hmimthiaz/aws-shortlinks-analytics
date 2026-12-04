@@ -73,10 +73,10 @@ const stranger = {
   },
 }
 
-function screen(overrides: Record<string, unknown>): FakeNode {
+function screen(overrides: Record<string, unknown>, inviteFailure?: string): FakeNode {
   const me = parseMe({ ...stranger, ...overrides }) as Me
   const view = new FakeNode('div')
-  renderState(view as unknown as HTMLElement, me, () => {})
+  renderState(view as unknown as HTMLElement, me, () => {}, inviteFailure)
   return view
 }
 
@@ -191,6 +191,19 @@ describe('renderState', () => {
     )
     expect(view.textContent).toContain('Why do you want to join?')
     expect(view.find('textarea')?.attrs.maxlength).toBe('500')
+  })
+
+  it('explains a refused invite once, then offers the request form', () => {
+    const view = screen({}, 'This invite has expired.')
+    const alert = view.children[0]!
+    expect(alert.attrs.role).toBe('alert')
+    expect(alert.textContent).toBe("That invite didn't work. This invite has expired.")
+    expect(view.textContent).toContain(
+      'Ask the person who invited you to send a new one, or ask to join below.',
+    )
+    expect(view.textContent).not.toContain('send the admin a short note below')
+    expect(view.textContent.match(/below/g)).toHaveLength(1)
+    expect(view.find('textarea')).toBeDefined()
   })
 
   it('says members only, for now, when requests are closed', () => {

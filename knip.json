@@ -5,6 +5,7 @@
     "functions/stats/plan.ts",
     "functions/stats/write-totals.ts",
     "app/src/main.ts",
+    "app/src/theme-boot.ts",
     "test/**/*.test.ts"
   ],
   "project": [

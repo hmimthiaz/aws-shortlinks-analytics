@@ -7,20 +7,24 @@ function brandFile(name: string): Buffer {
   return readFileSync(new URL(`../site/assets/brand/${name}`, import.meta.url))
 }
 
-export function buildAppPages(domain: string): Map<string, string> {
+function bundle(entry: string, format: 'esm' | 'iife'): string {
   const result = buildSync({
-    entryPoints: [fileURLToPath(new URL('../app/src/main.ts', import.meta.url))],
+    entryPoints: [fileURLToPath(new URL(`../app/src/${entry}`, import.meta.url))],
     bundle: true,
     write: false,
-    format: 'esm',
+    format,
     platform: 'browser',
     target: 'es2022',
     minify: true,
     sourcemap: false,
     legalComments: 'none',
-    outfile: 'app.js',
+    outfile: 'out.js',
   })
-  const js = result.outputFiles[0]?.text ?? ''
+  return result.outputFiles[0]?.text ?? ''
+}
+
+export function buildAppPages(domain: string): Map<string, string> {
+  const js = bundle('main.ts', 'esm')
   const html = readFileSync(fileURLToPath(new URL('../app/index.html', import.meta.url)), 'utf8')
   const css = compileTailwindCss(fileURLToPath(new URL('../app/app.css', import.meta.url)))
   const favicon = brandFile('favicon.svg').toString('utf8')
@@ -28,6 +32,7 @@ export function buildAppPages(domain: string): Map<string, string> {
     ['index.html', html.replaceAll('{{SITE_NAME}}', domain)],
     ['app.css', css],
     ['app.js', js],
+    ['theme.js', bundle('theme-boot.ts', 'iife')],
     ['favicon.svg', favicon],
   ])
 }
