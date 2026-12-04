@@ -22,21 +22,17 @@ export function renderTermsIndependenceExtra(ctx: PageContext): string {
   return extra ? `<p>${formatInline(extra)}</p>` : ''
 }
 
-function renderExtraBlocks(
-  ctx: PageContext,
-  blocks: Block[] | undefined,
-  headingIds: boolean,
-): string {
+function renderExtraBlocks(ctx: PageContext, blocks: Block[] | undefined): string {
   if (!blocks) return ''
-  return renderBlocks(blocks, { images: ctx.values.site.images, headingIds })
+  return renderBlocks(blocks, { images: ctx.values.site.images, headingIds: true })
 }
 
 export function renderTermsExtra(ctx: PageContext): string {
-  return renderExtraBlocks(ctx, ctx.values.site.content.legal?.terms?.extraBlocks, false)
+  return renderExtraBlocks(ctx, ctx.values.site.content.legal?.terms?.extraBlocks)
 }
 
 export function renderPrivacyExtra(ctx: PageContext): string {
-  return renderExtraBlocks(ctx, ctx.values.site.content.legal?.privacy?.extraBlocks, true)
+  return renderExtraBlocks(ctx, ctx.values.site.content.legal?.privacy?.extraBlocks)
 }
 
 export function renderPrivacyRetention(ctx: PageContext): string {

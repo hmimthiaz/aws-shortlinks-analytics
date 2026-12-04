@@ -118,6 +118,27 @@ describe('terms page with site content', () => {
   it('appends the extra blocks after the Contact section', () => {
     expect(html.indexOf('Extra terms paragraph.')).toBeGreaterThan(html.indexOf('id="contact"'))
   })
+
+  it('gives an extra heading an id and lists it after the built-in headings', () => {
+    const page = terms({
+      ...withExtras,
+      content: {
+        ...withExtras.content,
+        legal: { terms: { extraBlocks: [{ type: 'heading', text: 'Extra *terms* heading' }] } },
+      },
+    })
+    expect(page).toContain('<h2 id="extra-terms-heading" class="')
+    expect([...page.matchAll(/<li><a href="#([^"]+)">/g)].map((m) => m[1])).toEqual([
+      'independence',
+      'acceptable-use',
+      'removal',
+      'no-warranty',
+      'changes',
+      'contact',
+      'extra-terms-heading',
+    ])
+    expect(page).toContain('<li><a href="#extra-terms-heading">Extra terms heading</a></li>')
+  })
 })
 
 const privacy = (more: Partial<SiteValues> = {}): string =>

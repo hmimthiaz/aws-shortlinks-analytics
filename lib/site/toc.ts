@@ -1,6 +1,7 @@
 import { stripTags } from './html.js'
 
 export const TOC_SLOT = '<!--toc-->'
+const SLOT = new RegExp(`([ \\t]*)${TOC_SLOT}`, 'g')
 const HEADING = /<h2 id="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g
 
 export function fillToc(html: string, file: string): string {
@@ -11,5 +12,5 @@ export function fillToc(html: string, file: string): string {
     ids.add(id)
     return `<li><a href="#${id}">${stripTags(title)}</a></li>`
   })
-  return html.replaceAll(TOC_SLOT, () => items.join(''))
+  return html.replace(SLOT, (_match, indent: string) => indent + items.join(`\n${indent}`))
 }
