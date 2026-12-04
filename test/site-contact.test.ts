@@ -37,7 +37,7 @@ describe('contact page with the form on', () => {
   const html = page(on)
 
   it('renders the form with escaped config attributes', () => {
-    expect(html).toContain('<form id="contact-form" class="space-y-5" novalidate')
+    expect(html).toContain('<form id="contact-form" class="space-y-5" method="post" novalidate')
     expect(html).toContain('data-endpoint="https://app.example.com/api/contact"')
     expect(html).toContain('data-site-key="key&quot;&lt;1&gt;"')
     expect(html).toContain('data-domain="example.com"')
@@ -55,6 +55,11 @@ describe('contact page with the form on', () => {
     expect(html.match(/<h1[ >]/g)).toHaveLength(1)
     expect(html).not.toContain('c@example.com')
     expect(html).toContain('Messages are kept for')
+  })
+
+  it('renders Send disabled so nothing submits without contact.js', () => {
+    expect(html).toContain('<button type="submit" class="btn btn-primary px-6" disabled>')
+    expect(html).toContain('Sending a message needs JavaScript.')
   })
 
   it('puts the notice before the Send button', () => {

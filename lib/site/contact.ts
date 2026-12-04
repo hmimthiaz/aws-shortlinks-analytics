@@ -32,7 +32,7 @@ function renderForm(ctx: PageContext, siteKey: string): string {
     `data-domain="${escapeHtml(domain)}"`,
   ].join(' ')
   return `<div class="form-wrap card-flat p-6 sm:p-8">
-<form id="contact-form" class="space-y-5" novalidate ${attrs}>
+<form id="contact-form" class="space-y-5" method="post" novalidate ${attrs}>
 <fieldset>
 <legend class="mb-2 text-sm font-semibold">Topic</legend>
 <div class="flex flex-wrap gap-2">
@@ -66,7 +66,7 @@ ${error('message')}
 <p class="text-sm text-base-content/60">This site is protected by reCAPTCHA and the Google <a class="link" href="https://policies.google.com/privacy">Privacy Policy</a> and <a class="link" href="https://policies.google.com/terms">Terms of Service</a> apply.</p>
 <p class="text-sm text-base-content/60">Messages are kept for {{CONTACT_MESSAGE_DAYS}} in our inbox.</p>
 <div data-form-error role="alert" class="hidden text-sm text-error"></div>
-<button type="submit" class="btn btn-primary px-6">${lucideIcon('send', 'size-4')}Send message</button>
+<button type="submit" class="btn btn-primary px-6" disabled>${lucideIcon('send', 'size-4')}Send message</button>
 <noscript><p class="text-sm text-base-content/60">Sending a message needs JavaScript.</p></noscript>
 </div>
 </form>

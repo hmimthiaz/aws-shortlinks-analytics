@@ -69,6 +69,12 @@ describe('contact.js', () => {
     expect(source).toContain("var FIELDS = ['topic', 'shortLink', 'name', 'email', 'message']")
   })
 
+  it('enables Send only after the submit handler is attached', () => {
+    const attached = source.indexOf("form.addEventListener('submit'")
+    expect(attached).toBeGreaterThan(-1)
+    expect(source.lastIndexOf('button.disabled = false')).toBeGreaterThan(attached)
+  })
+
   it('retries an in-progress submission', () => {
     expect(source).toContain('409')
     expect(source).toContain("'in_progress'")

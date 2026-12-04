@@ -268,4 +268,5 @@
     setSending(true)
     send(values, false).then(handle, fail)
   })
+  button.disabled = false
 })()
