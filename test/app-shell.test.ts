@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../app/src/me.js'
-import { navActive, renderShell, showUnreadMessages } from '../app/src/shell.js'
-import { asElement, FakeNode, installFakeDom } from './helpers/fake-dom.js'
+import { appFooter, navActive, renderShell, showUnreadMessages } from '../app/src/shell.js'
+import { asElement, byTag, FakeNode, installFakeDom } from './helpers/fake-dom.js'
 
 const apiMock = vi.hoisted(() => vi.fn())
 vi.mock('../app/src/api.js', () => ({ api: apiMock }))
@@ -46,6 +46,45 @@ describe('navActive', () => {
 
   it('does not mark My links for other pages', () => {
     expect(navActive('#/invites', '#/')).toBe(false)
+  })
+})
+
+describe('appFooter', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const footer = (extra: Partial<Me>): FakeNode => {
+    installFakeDom('#/')
+    return appFooter(me(extra), 2026) as unknown as FakeNode
+  }
+
+  it('shows the year, domain and Contact · Privacy · Terms', () => {
+    const f = footer({ contactForm: true })
+    expect(f.textContent).toContain('© 2026 example.com')
+    expect(byTag(f, 'a').map((a) => [a.textContent, a.attrs.href])).toEqual([
+      ['Contact', 'https://example.com/contact'],
+      ['Privacy', 'https://example.com/privacy'],
+      ['Terms', 'https://example.com/terms'],
+    ])
+    expect(f.textContent).not.toMatch(/help|faq/i)
+  })
+
+  it('mails the contact address when the form is off', () => {
+    expect(byTag(footer({ contactForm: false }), 'a')[0]?.attrs.href).toBe('mailto:c@example.com')
+  })
+
+  it('defaults to the current year', () => {
+    installFakeDom('#/')
+    const f = appFooter(me({})) as unknown as FakeNode
+    expect(f.textContent).toContain(`© ${new Date().getFullYear()} `)
+  })
+
+  it('sits inside the content column, after the view slot', () => {
+    nav({})
+    const content = installedPage()
+      .all()
+      .find((n) => (n.attrs.class ?? '').split(' ').includes('drawer-content'))!
+    const tags = content.children.map((n) => n.tag)
+    expect(tags.slice(-2)).toEqual(['main', 'footer'])
+    expect(content.attrs.class).toContain('content-top')
   })
 })
 

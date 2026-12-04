@@ -193,6 +193,37 @@ function markActive(nav: HTMLElement): void {
   }
 }
 
+export function appFooter(
+  me: Pick<Me, 'domain' | 'contactForm' | 'contactEmail'>,
+  year = new Date().getFullYear(),
+): HTMLElement {
+  const site = `https://${me.domain}`
+  const contact = me.contactForm ? `${site}/contact` : `mailto:${me.contactEmail}`
+  const link = (href: string, label: string): HTMLElement =>
+    h('a', { href, class: 'link link-hover' }, label)
+  return h(
+    'footer',
+    { class: 'app-footer w-full max-w-5xl mx-auto px-4 md:px-8' },
+    h(
+      'div',
+      {
+        class:
+          'border-t border-base-300 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-base-content/60',
+      },
+      h('span', {}, `© ${year} `, h('span', { class: 'sunset-text font-semibold' }, me.domain)),
+      h(
+        'nav',
+        { class: 'flex gap-2', 'aria-label': 'Site' },
+        link(contact, 'Contact'),
+        '·',
+        link(`${site}/privacy`, 'Privacy'),
+        '·',
+        link(`${site}/terms`, 'Terms'),
+      ),
+    ),
+  )
+}
+
 export function renderShell(page: HTMLElement, me: Me): HTMLElement {
   const toggle = h('input', {
     id: 'nav',
@@ -203,11 +234,11 @@ export function renderShell(page: HTMLElement, me: Me): HTMLElement {
   const menu = navMenu(me)
   const shell = h(
     'div',
-    { class: 'drawer lg:drawer-open max-w-7xl mx-auto' },
+    { class: 'drawer lg:drawer-open max-w-7xl mx-auto app-column' },
     toggle,
     h(
       'div',
-      { class: 'drawer-content flex flex-col min-h-screen' },
+      { class: 'drawer-content content-top flex flex-col min-h-screen' },
       h(
         'div',
         { class: 'navbar bg-base-100 border-b border-base-300 lg:hidden' },
@@ -228,6 +259,7 @@ export function renderShell(page: HTMLElement, me: Me): HTMLElement {
         ),
       ),
       slot,
+      appFooter(me),
     ),
     h(
       'div',
@@ -235,7 +267,7 @@ export function renderShell(page: HTMLElement, me: Me): HTMLElement {
       h('label', { for: 'nav', class: 'drawer-overlay', 'aria-label': 'Close menu' }),
       h(
         'aside',
-        { class: 'bg-base-100 border-r xl:border-l border-base-300 w-64 min-h-full flex flex-col' },
+        { class: 'bg-base-100 border-r border-base-300 w-64 min-h-full flex flex-col' },
         h('div', { class: 'px-5 py-5' }, brand(me.domain)),
         h(
           'div',
