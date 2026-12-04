@@ -90,9 +90,7 @@ function navMenu(me: Me): HTMLElement {
         h('li', { class: 'menu-title text-xs uppercase tracking-wider' }, 'Admin'),
         navItem('#/admin/links', 'globe', 'All links'),
         navItem('#/admin/requests', 'inbox', 'Requests', badge),
-        ...(unread !== undefined
-          ? [navItem('#/admin/messages', 'mail', 'Messages', messagesBadge)]
-          : []),
+        navItem('#/admin/messages', 'mail', 'Messages', messagesBadge),
         navItem('#/admin/members', 'users', 'Members'),
         navItem('#/admin/blocks', 'user-x', 'Blocked people'),
         navItem('#/blocklist', 'shield-ban', 'Blocklist'),

@@ -49,7 +49,7 @@ function actorOf(claims: IdClaims): Actor {
   }
 }
 
-function setup(options: { form?: boolean; publishForm?: boolean; withStore?: boolean } = {}) {
+function setup(options: { form?: boolean; publishForm?: boolean } = {}) {
   const store = {
     list: vi.fn().mockResolvedValue({ messages: [stored] }),
     countUnread: vi.fn().mockResolvedValue(3),
@@ -57,7 +57,7 @@ function setup(options: { form?: boolean; publishForm?: boolean; withStore?: boo
     setRead: vi.fn().mockResolvedValue(true),
     remove: vi.fn().mockResolvedValue(undefined),
   }
-  const { form = true, publishForm = true, withStore = true } = options
+  const { form = true, publishForm = true } = options
   const settings = {
     ...base,
     ...(form ? { contactForm: { ...formOn, publishForm } } : {}),
@@ -70,7 +70,7 @@ function setup(options: { form?: boolean; publishForm?: boolean; withStore?: boo
     blocklist: {} as never,
     startJob: vi.fn(),
     requests: { countByState: vi.fn().mockResolvedValue(0) } as unknown as RequestStore,
-    ...(withStore ? { contacts: store as unknown as ContactStore } : {}),
+    contacts: store as unknown as ContactStore,
     invites: {
       counts: vi.fn().mockResolvedValue({ pending: 0, available: 0 }),
     } as unknown as InviteStore,
@@ -205,11 +205,12 @@ describe('admin message item', () => {
     expect((await call('PUT', path)).statusCode).toBe(405)
   })
 
-  it('answers 404 on every message path when the form is off', async () => {
-    const { call } = setup({ form: false, withStore: false })
-    expect((await call('GET', '/api/admin/messages')).statusCode).toBe(404)
-    expect((await call('GET', path)).statusCode).toBe(404)
-    expect((await call('DELETE', path)).statusCode).toBe(404)
+  it('keeps the inbox open when the form is off', async () => {
+    const { store, call } = setup({ form: false })
+    expect((await call('GET', '/api/admin/messages')).statusCode).toBe(200)
+    expect((await call('GET', path)).statusCode).toBe(200)
+    expect((await call('DELETE', path)).statusCode).toBe(204)
+    expect(store.remove).toHaveBeenCalledWith(ID)
   })
 
   it('answers 404 on every message path for a member', async () => {
@@ -233,7 +234,7 @@ describe('/api/me contact fields', () => {
     expect(on.contactForm).toBe(true)
     const hidden = parse(await setup({ publishForm: false }).call('GET', '/api/me'))
     expect(hidden.contactForm).toBe(false)
-    const off = parse(await setup({ form: false, withStore: false }).call('GET', '/api/me'))
+    const off = parse(await setup({ form: false }).call('GET', '/api/me'))
     expect(off.contactForm).toBe(false)
   })
 
@@ -243,7 +244,7 @@ describe('/api/me contact fields', () => {
     expect(store.countUnread).toHaveBeenCalledWith(NOW)
     const member = parse(await call('GET', '/api/me', { claims: memberClaims }))
     expect(member).not.toHaveProperty('unreadMessages')
-    const noStore = parse(await setup({ withStore: false }).call('GET', '/api/me'))
-    expect(noStore).not.toHaveProperty('unreadMessages')
+    const formOff = parse(await setup({ form: false }).call('GET', '/api/me'))
+    expect(formOff.unreadMessages).toBe(3)
   })
 })

@@ -56,8 +56,9 @@ describe('Messages nav item', () => {
     expect(nav({ unreadMessages: 100 })).toContain('Messages99+')
   })
 
-  it('is hidden without a count and for members', () => {
-    expect(nav({})).not.toContain('Messages')
+  it('shows to the admin without a count, with no badge, and never to members', () => {
+    expect(nav({})).toMatch(/Messages(?!\d)/)
+    expect(nav({ unreadMessages: 0 })).toMatch(/Messages(?!\d)/)
     expect(nav({ isAdmin: false, unreadMessages: 3 })).not.toContain('Messages')
   })
 

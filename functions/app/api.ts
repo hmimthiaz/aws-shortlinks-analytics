@@ -54,7 +54,7 @@ export interface ApiDeps {
   blocklist: BlocklistStore
   startJob: StartJob
   requests: RequestStore
-  contacts?: ContactStore
+  contacts: ContactStore
   invites: InviteStore
   members: MemberStore
   // Table and client for the member transactions (block, unblock).
@@ -432,10 +432,9 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
     const pending = actor.isAdmin
       ? { pendingRequests: await deps.requests.countByState('pending', deps.now()) }
       : {}
-    const unread =
-      actor.isAdmin && deps.contacts
-        ? { unreadMessages: await deps.contacts.countUnread(deps.now()) }
-        : {}
+    const unread = actor.isAdmin
+      ? { unreadMessages: await deps.contacts.countUnread(deps.now()) }
+      : {}
     const { limits } = settings
     const adminSetup =
       adminEmailMatches(claims, deps.admin.email) && claims.googleSub !== deps.admin.googleSub

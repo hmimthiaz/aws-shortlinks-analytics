@@ -93,6 +93,7 @@ function setup() {
     blocklist,
     startJob,
     requests: requests as unknown as RequestStore,
+    contacts: { countUnread: vi.fn().mockResolvedValue(0) } as never,
     invites: {
       counts: vi.fn().mockResolvedValue({ pending: 1, available: 4 }),
       get: vi.fn().mockResolvedValue(undefined),

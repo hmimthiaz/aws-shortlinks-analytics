@@ -177,14 +177,12 @@ function liveDeps(): AppDeps {
     },
     liveSesSend(),
   )
-  const contacts =
-    settings.contactForm &&
-    dynamoContactStore({
-      tableName: requireEnv('TABLE_NAME'),
-      send,
-      timeZone: requireEnv('TIME_ZONE'),
-      limits: settings.limits,
-    })
+  const contacts = dynamoContactStore({
+    tableName: requireEnv('TABLE_NAME'),
+    send,
+    timeZone: requireEnv('TIME_ZONE'),
+    limits: settings.limits,
+  })
   const notify = mailNotify(mailer, requireEnv('ALERT_EMAIL'), settings.domain)
   return {
     verifyIdToken,
@@ -228,7 +226,7 @@ function liveDeps(): AppDeps {
       blocklist: dynamoBlocklistStore(requireEnv('TABLE_NAME'), send),
       startJob: lambdaStartJob(requireEnv('JOBS_FUNCTION')),
       requests,
-      ...(contacts && { contacts }),
+      contacts,
       invites,
       members,
       tableName: requireEnv('TABLE_NAME'),
@@ -242,20 +240,19 @@ function liveDeps(): AppDeps {
       timeZone: requireEnv('TIME_ZONE'),
       now,
     }),
-    ...(settings.contactForm &&
-      contacts && {
-        contact: createContactRoute({
-          settings,
-          store: contacts,
-          recaptcha: createRecaptcha({
-            ...settings.contactForm,
-            hostname: settings.domain,
-            apiKey: secretApiKey(requireEnv('RECAPTCHA_SECRET'), 3000),
-          }),
-          mailer,
-          now,
+    ...(settings.contactForm && {
+      contact: createContactRoute({
+        settings,
+        store: contacts,
+        recaptcha: createRecaptcha({
+          ...settings.contactForm,
+          hostname: settings.domain,
+          apiKey: secretApiKey(requireEnv('RECAPTCHA_SECRET'), 3000),
         }),
+        mailer,
+        now,
       }),
+    }),
   }
 }
 

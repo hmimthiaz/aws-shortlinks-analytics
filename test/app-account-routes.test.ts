@@ -132,6 +132,7 @@ function setup() {
     blocklist: {} as never,
     startJob: vi.fn(),
     requests: { get: vi.fn() } as unknown as RequestStore,
+    contacts: {} as never,
     invites: invites as unknown as InviteStore,
     members,
     tableName: 'data',

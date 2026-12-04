@@ -86,9 +86,7 @@ export function createMessageRoutes(deps: ApiDeps): Routes {
   return async (req) => {
     const match = ITEM_PATH.exec(req.path)
     if (req.path !== LIST_PATH && !match) return undefined
-    const store = deps.contacts
-    if (!store) return notFound()
-    if (match) return item(req, match[1] ?? '', store)
-    return req.method === 'GET' ? list(req.query, store) : methodNotAllowed()
+    if (match) return item(req, match[1] ?? '', deps.contacts)
+    return req.method === 'GET' ? list(req.query, deps.contacts) : methodNotAllowed()
   }
 }
