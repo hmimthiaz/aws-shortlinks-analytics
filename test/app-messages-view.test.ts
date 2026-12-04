@@ -125,6 +125,14 @@ describe('renderAdminMessages', () => {
     expect(apiMock).toHaveBeenCalledTimes(1)
   })
 
+  it('opens a message whose short link is not a full address', async () => {
+    await mount([{ ...HARM, shortLink: 'example.com/k7f2qax' }])
+    rowButton()?.fire('click')
+    const dialog = byTag(body, 'dialog')[0] as FakeNode
+    expect(dialog.textContent).toContain('Bad link')
+    expect(byTag(dialog, 'a').some((a) => a.textContent === 'Open link page')).toBe(false)
+  })
+
   it('marks a message unread', async () => {
     await mount([HARM])
     rowButton()?.fire('click')

@@ -13,6 +13,15 @@ import { emptyState, row } from './ui/rows.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
 
+function reportedCode(item: MessageView): string | null {
+  if (item.topic !== 'harm' || !item.shortLink) return null
+  try {
+    return codeFromPath(new URL(item.shortLink).pathname)
+  } catch {
+    return null
+  }
+}
+
 function messagePath(item: MessageView): string {
   return `/api/admin/messages/${encodeURIComponent(item.id)}`
 }
@@ -60,8 +69,8 @@ export async function renderAdminMessages(root: HTMLElement, ctx: ViewContext): 
       h('div', { class: 'text-xs text-base-content/60 mt-1' }, details.join(' · ')),
       h('p', { class: 'mt-3 whitespace-pre-wrap break-words' }, item.message),
     ]
-    const code = item.shortLink ? codeFromPath(new URL(item.shortLink).pathname) : null
-    if (item.topic === 'harm' && item.shortLink && code !== null) {
+    const code = reportedCode(item)
+    if (item.shortLink && code !== null) {
       content.push(
         h(
           'div',
