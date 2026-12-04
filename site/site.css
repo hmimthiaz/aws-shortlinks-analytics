@@ -195,13 +195,19 @@ a:hover .ext-arrow {
   background-color: transparent;
   color: inherit;
   font-weight: 600;
+  box-shadow: none;
 }
 
 /* Terminal in the open-source band: wrap long lines instead of cutting them off */
 .term pre {
+  display: flex;
+  width: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   padding-right: 1.25rem;
+}
+.term pre::before {
+  flex: none;
 }
 
 /* Phones: bigger tap targets for footer and inline text links */
@@ -250,13 +256,14 @@ a:hover .ext-arrow {
     linear-gradient(90deg, rgba(0, 0, 0, 0.06) 1px, transparent 1px);
   mask-image: radial-gradient(75% 85% at 50% 0%, #000 35%, transparent 85%);
 }
-body.has-page-top > *:not(.page-top):not(.sticky) {
+body.has-page-top > *:not(.page-top):not(.sticky):not(.consent) {
   position: relative;
   z-index: 1;
 }
 
 .consent {
   position: fixed;
+  z-index: 50;
   left: 1rem;
   right: 1rem;
   bottom: 1rem;
@@ -298,6 +305,11 @@ body.has-page-top > *:not(.page-top):not(.sticky) {
   border: 1px solid var(--color-base-content);
   border-radius: 0.375rem;
   cursor: pointer;
+}
+
+/* The contact form shows Google's reCAPTCHA notice, so the floating badge can go */
+.grecaptcha-badge {
+  visibility: hidden;
 }
 
 @font-face {

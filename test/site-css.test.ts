@@ -80,6 +80,14 @@ describe('site.css', () => {
     expect(font.subarray(0, 4).toString('latin1')).toBe('wOF2')
   })
 
+  it('keeps the cookie banner fixed above content pages and the sticky header', () => {
+    const flow = /body\.has-page-top\s*>\s*\*?([^{]*)\{[^}]*position:\s*relative/.exec(css ?? '')
+    expect(flow?.[1]).toContain(':not(.consent)')
+    const banner = /\.consent\s*\{([^}]*)\}/.exec(css ?? '')?.[1] ?? ''
+    expect(banner).toMatch(/position:\s*fixed/)
+    expect(Number(/z-index:\s*(\d+)/.exec(banner)?.[1])).toBeGreaterThan(40)
+  })
+
   it('never loops an animation', () => {
     expect(source).not.toContain('infinite')
   })
