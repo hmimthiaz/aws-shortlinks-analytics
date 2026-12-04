@@ -19,7 +19,6 @@ import { centredPage, renderShell } from './shell.js'
 import { renderState, stateHeadline } from './state-view.js'
 import { renderStats } from './stats-view.js'
 import { closeDialogs } from './ui/dialog.js'
-import { applyAppearance, browserStorage, readAppearance } from './ui/theme.js'
 import type { View } from './view.js'
 import { showMissingId, showSignIn, showUnavailable } from './welcome-view.js'
 
@@ -136,8 +135,6 @@ async function boot(root: HTMLElement): Promise<void> {
     notice,
   )
 }
-
-applyAppearance(document.documentElement, readAppearance(browserStorage()))
 
 if (app) {
   window.addEventListener('hashchange', () => {
