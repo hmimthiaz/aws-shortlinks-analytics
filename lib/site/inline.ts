@@ -1,5 +1,5 @@
 import { INLINE_LINK, isAllowedHref } from '../../config/site-schema.js'
-import { escapeHtml } from './html.js'
+import { escapeHtml, unescapeHtml } from './html.js'
 
 export interface LinkContext {
   domain: string
@@ -27,22 +27,21 @@ export function isExternalHref(href: string, ctx: LinkContext): boolean {
   return !internal.includes(host)
 }
 
-export function formatInline(text: string, ctx: LinkContext): string {
+export function formatInline(text: string): string {
   const escaped = escapeHtml(text.replaceAll('\0', '')).replaceAll('{', '&#123;')
   const hrefs: string[] = []
   const linked = escaped.replace(INLINE_LINK, (_match, label: string, escapedHref: string) => {
-    if (!isAllowedHref(escapedHref.replaceAll('&amp;', '&'))) {
+    if (!isAllowedHref(unescapeHtml(escapedHref))) {
       throw new Error('Link not allowed in site content')
     }
     hrefs.push(escapedHref)
     return `<a class="link" href="\0${hrefs.length - 1}\0">${label}</a>`
   })
-  const formatted = linked
+  return linked
     .replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*([^*\n]+?)\*/g, '<em>$1</em>')
     .replaceAll('\n', '<br />')
     .replace(HREF_TOKEN, (_match, index: string) => hrefs[Number(index)] ?? '')
-  return decorateExternalLinks(formatted, ctx)
 }
 
 function attribute(attrs: string, name: string): string | undefined {
@@ -69,7 +68,7 @@ export function decorateExternalLinks(html: string, ctx: LinkContext): string {
   return html.replace(ANCHOR, (anchor, attrs: string, inner: string) => {
     const href = attribute(attrs, 'href')
     if (href === undefined || attribute(attrs, 'target') !== undefined) return anchor
-    if (!isExternalHref(href.replaceAll('&amp;', '&'), ctx)) return anchor
+    if (!isExternalHref(unescapeHtml(href), ctx)) return anchor
     const classes = (attribute(attrs, 'class') ?? '').split(/\s+/)
     const isTextLink = !classes.includes('btn') && !inner.includes('<svg')
     const body = isTextLink ? withArrow(inner) : inner

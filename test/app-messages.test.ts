@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { Actor } from '../functions/app/actor.js'
 import { createApi, type ApiRequest } from '../functions/app/api.js'
-import type { ContactStore, MessageItem } from '../functions/app/contact-store.js'
 import type { IdClaims } from '../functions/app/id-token.js'
 import { encodeIndexCursor } from '../functions/app/index-cursor.js'
 import type { InviteStore } from '../functions/app/invite-store.js'
+import type { MessageItem } from '../functions/app/message-store.js'
 import type { RequestStore } from '../functions/app/request-store.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
 import { disabledMailer } from './helpers/mailer.js'
@@ -60,7 +60,7 @@ function setup(options: { form?: boolean; publishForm?: boolean } = {}) {
   const { form = true, publishForm = true } = options
   const settings = {
     ...base,
-    ...(form ? { contactForm: { ...formOn, publishForm } } : {}),
+    ...(form ? { recaptcha: { ...formOn, publishForm } } : {}),
   }
   const api = createApi({
     links: {} as never,
@@ -70,7 +70,7 @@ function setup(options: { form?: boolean; publishForm?: boolean } = {}) {
     blocklist: {} as never,
     startJob: vi.fn(),
     requests: { countByState: vi.fn().mockResolvedValue(0) } as unknown as RequestStore,
-    contacts: store as unknown as ContactStore,
+    messages: store,
     invites: {
       counts: vi.fn().mockResolvedValue({ pending: 0, available: 0 }),
     } as unknown as InviteStore,

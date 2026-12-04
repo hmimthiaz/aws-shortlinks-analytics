@@ -1,8 +1,8 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { memberDayKey } from '../../src/shared/table-keys.js'
-import { localDate } from '../stats/day-window.js'
-import type { DocSend } from './dynamo.js'
+import { localDate } from '../../src/shared/time.js'
+import { ignoreConditionFailed, type DocSend } from './dynamo.js'
 
 const TTL_SECONDS = 3 * 86_400
 
@@ -60,7 +60,7 @@ export function dynamoMemberQuota(deps: MemberQuotaDeps): MemberQuota {
           }),
         )
       } catch (error) {
-        if (!(error instanceof ConditionalCheckFailedException)) throw error
+        ignoreConditionFailed(error)
       }
     },
   }

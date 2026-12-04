@@ -42,3 +42,9 @@ export function isValidCode(code: string): boolean {
 export function isValidCustomCode(code: string): boolean {
   return isValidCode(code) && !RESERVED_CODES.has(code)
 }
+
+export function codeFromPath(rawPath: string): string | null {
+  if (!rawPath.startsWith('/')) return null
+  const code = normalizeCode(rawPath.slice(1))
+  return isValidCode(code) ? code : null
+}

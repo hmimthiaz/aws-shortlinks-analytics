@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { NEUTRAL_SITE } from '../config/site-load.js'
 import { renderSite, SITE_DIR, type SiteValues } from '../lib/site-bucket.js'
+import { escapeHtml } from '../lib/site/html.js'
+import {
+  CONTACT_ERRORS,
+  CONTACT_LIMITS,
+  CONTACT_TOPIC_LABELS,
+  CONTACT_TOPICS,
+} from '../src/shared/contact.js'
 
 const values = (more: Partial<SiteValues> = {}): SiteValues => ({
   domain: 'example.com',
@@ -42,6 +49,25 @@ describe('contact page with the form on', () => {
     expect(html).toContain('data-site-key="key&quot;&lt;1&gt;"')
     expect(html).toContain('data-domain="example.com"')
     expect(html).toContain('<script src="/site/assets/contact.js" defer></script>')
+  })
+
+  it('takes its limits and messages from the shared contact rules', () => {
+    const { nameMax, emailMax, messageMin, messageMax } = CONTACT_LIMITS
+    expect(html).toContain(`id="name" name="name" class="input w-full" maxlength="${nameMax}"`)
+    expect(html).toContain(`type="email" class="input w-full" maxlength="${emailMax}"`)
+    expect(html).toContain(`class="textarea h-36 w-full" maxlength="${messageMax}"`)
+    expect(html).toContain(`data-counter>0 / ${messageMax.toLocaleString('en-US')}</span>`)
+    for (const [name, value] of Object.entries({ nameMax, emailMax, messageMin, messageMax })) {
+      const attribute = name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+      expect(html).toContain(` data-${attribute}="${value}"`)
+    }
+    for (const [field, message] of Object.entries(CONTACT_ERRORS)) {
+      expect(html).toContain(` data-error-${field}="${escapeHtml(message)}"`)
+    }
+    for (const topic of CONTACT_TOPICS) {
+      expect(html).toContain(`value="${topic}"`)
+      expect(html).toContain(`>${CONTACT_TOPIC_LABELS[topic]}</span>`)
+    }
   })
 
   it('uses real radios with only Question checked', () => {

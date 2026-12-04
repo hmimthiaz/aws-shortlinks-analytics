@@ -1,5 +1,5 @@
 import { QueryCommand } from '@aws-sdk/lib-dynamodb'
-import { addDays, isCalendarDate, localDate } from '../stats/day-window.js'
+import { addDays, isCalendarDate, localDate } from '../../src/shared/time.js'
 import { topWithOther } from '../stats/fold.js'
 import { dayTotalsKey, OTHER_KEY, type DayTotals } from '../../src/shared/day-totals.js'
 import { STATS_RUN_TIMES } from '../../src/shared/stats-schedule.js'

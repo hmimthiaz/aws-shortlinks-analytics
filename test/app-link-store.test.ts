@@ -482,6 +482,25 @@ describe('ownerLinks', () => {
   })
 })
 
+describe('ownerCounts', () => {
+  it('counts active and deleted links in one pass over the owner index', async () => {
+    const { send, store } = setup()
+    const last = { ...linkKey('b'), gsi1pk: 'OWNER#g1', gsi1sk: `${NOW}#b` }
+    send.mockResolvedValueOnce({ Items: [{}, { deletedAt: NOW }], LastEvaluatedKey: last })
+    send.mockResolvedValueOnce({ Items: [{}] })
+    expect(await store.ownerCounts('g1')).toEqual({ active: 2, deleted: 1 })
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(queryInput(send)).toEqual({
+      TableName: 'links',
+      IndexName: 'gsi1',
+      KeyConditionExpression: 'gsi1pk = :pk',
+      ExpressionAttributeValues: { ':pk': 'OWNER#g1' },
+      ProjectionExpression: 'deletedAt',
+    })
+    expect((send.mock.calls[1]![0] as QueryCommand).input.ExclusiveStartKey).toEqual(last)
+  })
+})
+
 describe('allLinks', () => {
   it('queries the All links index newest first with no filter', async () => {
     const { send, store } = setup()

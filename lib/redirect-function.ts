@@ -33,7 +33,7 @@ export class RedirectFunction extends Construct {
   constructor(scope: Construct, id: string, props: RedirectFunctionProps) {
     super(scope, id)
     const { config, table, siteBucket } = props
-    const functionName = siteNames(config.domain).redirectFunction
+    const functionName = siteNames(config.stackSlug).redirectFunction
 
     const logGroup = new logs.LogGroup(this, 'Logs', {
       logGroupName: `/aws/lambda/${functionName}`,

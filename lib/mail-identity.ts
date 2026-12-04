@@ -32,7 +32,7 @@ export function sendMailStatement(scope: Construct, config: DeployConfig): iam.P
       stack.formatArn({
         service: 'ses',
         resource: 'configuration-set',
-        resourceName: siteNames(config.domain).mailConfigSet,
+        resourceName: siteNames(config.stackSlug).mailConfigSet,
       }),
     ],
   })
@@ -45,7 +45,7 @@ export class MailIdentity extends Construct {
   constructor(scope: Construct, id: string, props: MailIdentityProps) {
     super(scope, id)
     const { config, alerts } = props
-    const names = siteNames(config.domain)
+    const names = siteNames(config.stackSlug)
 
     this.configSet = new ses.ConfigurationSet(this, 'ConfigSet', {
       configurationSetName: names.mailConfigSet,

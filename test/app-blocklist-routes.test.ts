@@ -57,6 +57,7 @@ function setup() {
       create: vi.fn(),
       get: vi.fn(),
       ownerLinks: vi.fn(),
+      ownerCounts: vi.fn(),
       allLinks: vi.fn(),
       update: vi.fn(),
       clearSafety: vi.fn(),
@@ -69,7 +70,7 @@ function setup() {
     blocklist,
     startJob,
     requests: { get: vi.fn() } as unknown as RequestStore,
-    contacts: {} as never,
+    messages: {} as never,
     invites: {
       counts: vi.fn().mockResolvedValue({ pending: 1, available: 4 }),
     } as unknown as InviteStore,

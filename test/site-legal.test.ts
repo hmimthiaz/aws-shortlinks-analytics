@@ -42,7 +42,11 @@ const withExtras: LoadedSite = {
         extraBlocks: [{ type: 'paragraph', text: 'Extra terms paragraph.' }],
       },
       privacy: {
-        extraBlocks: [{ type: 'paragraph', text: 'Extra privacy paragraph.' }],
+        extraBlocks: [
+          { type: 'heading', text: 'Extra *privacy* heading' },
+          { type: 'paragraph', text: 'Extra privacy paragraph.' },
+          { type: 'heading', text: 'Extra *privacy* heading' },
+        ],
       },
     },
   },
@@ -114,6 +118,27 @@ describe('terms page with site content', () => {
   it('appends the extra blocks after the Contact section', () => {
     expect(html.indexOf('Extra terms paragraph.')).toBeGreaterThan(html.indexOf('id="contact"'))
   })
+
+  it('gives an extra heading an id and lists it after the built-in headings', () => {
+    const page = terms({
+      ...withExtras,
+      content: {
+        ...withExtras.content,
+        legal: { terms: { extraBlocks: [{ type: 'heading', text: 'Extra *terms* heading' }] } },
+      },
+    })
+    expect(page).toContain('<h2 id="extra-terms-heading" class="')
+    expect([...page.matchAll(/<li><a href="#([^"]+)">/g)].map((m) => m[1])).toEqual([
+      'independence',
+      'acceptable-use',
+      'removal',
+      'no-warranty',
+      'changes',
+      'contact',
+      'extra-terms-heading',
+    ])
+    expect(page).toContain('<li><a href="#extra-terms-heading">Extra terms heading</a></li>')
+  })
 })
 
 const privacy = (more: Partial<SiteValues> = {}): string =>
@@ -126,6 +151,53 @@ describe('privacy page extra blocks', () => {
   it('appends the extra blocks after the Changes section', () => {
     const html = page(withExtras)
     expect(html.indexOf('Extra privacy paragraph.')).toBeGreaterThan(html.indexOf('id="changes"'))
+  })
+
+  it('gives the extra headings ids and lists their text in both tables of contents', () => {
+    const html = page(withExtras)
+    for (const id of ['extra-privacy-heading', 'extra-privacy-heading-2']) {
+      expect(html).toContain(`<h2 id="${id}" class="`)
+      expect(html.split(`<li><a href="#${id}">Extra privacy heading</a></li>`)).toHaveLength(3)
+    }
+  })
+
+  it('lists a heading that holds a link as text, never a link inside a link', () => {
+    const linked: LoadedSite = {
+      ...withExtras,
+      content: {
+        ...withExtras.content,
+        legal: {
+          privacy: {
+            extraBlocks: [{ type: 'heading', text: 'Read [the docs](https://e.com) & more' }],
+          },
+        },
+      },
+    }
+    const html = page(linked)
+    const id = 'read-the-docs-more'
+    expect(html).toContain(`<h2 id="${id}" class="`)
+    expect(html.split(`<li><a href="#${id}">Read the docs &amp; more</a></li>`)).toHaveLength(3)
+    expect(html).not.toMatch(/<a [^>]*>[^<]*(?:<(?!\/a>)[^<]*)*<a /)
+  })
+
+  const headings = (...texts: string[]): LoadedSite => ({
+    ...withExtras,
+    content: {
+      ...withExtras.content,
+      legal: { privacy: { extraBlocks: texts.map((text) => ({ type: 'heading', text })) } },
+    },
+  })
+  const ids = (html: string): string[] =>
+    [...html.matchAll(/<h2 id="([^"]+)" class="max-w-3xl/g)].map((m) => m[1] ?? '')
+
+  it('moves an extra heading off an id a built-in heading has', () => {
+    const html = page(headings('Changes'))
+    expect(ids(html)).toEqual(['changes-2'])
+    expect(html.split('id="changes"')).toHaveLength(2)
+  })
+
+  it('keeps counting up until an extra heading id is free', () => {
+    expect(ids(page(headings('Foo', 'Foo 2', 'Foo')))).toEqual(['foo', 'foo-2', 'foo-3'])
   })
 
   it('renders nothing when there are none', () => {

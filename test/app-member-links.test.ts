@@ -119,7 +119,7 @@ function harness(stored: Record<string, Record<string, unknown>>, entries: Block
     blocklist: { list: vi.fn().mockResolvedValue(entries) } as unknown as BlocklistStore,
     startJob: vi.fn(),
     requests: { get: vi.fn() } as unknown as RequestStore,
-    contacts: {} as never,
+    messages: {} as never,
     invites: {} as InviteStore,
     members: {} as never,
     tableName: 'data',

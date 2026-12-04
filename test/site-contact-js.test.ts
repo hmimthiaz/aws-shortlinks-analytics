@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { runInNewContext } from 'node:vm'
+import { describe, expect, it, vi } from 'vitest'
 import { NEUTRAL_SITE } from '../config/site-load.js'
 import { renderSite, SITE_DIR } from '../lib/site-bucket.js'
 
@@ -80,12 +81,26 @@ describe('contact.js', () => {
     expect(source).toContain("'in_progress'")
   })
 
-  it('uses the server messages verbatim', () => {
+  it('reads the shared limits and messages from the form, not its own copies', () => {
+    for (const read of [
+      'form.dataset.nameMax',
+      'form.dataset.emailMax',
+      'form.dataset.messageMin',
+      'form.dataset.messageMax',
+      'form.dataset.errorTopic',
+      'form.dataset.errorName',
+      'form.dataset.errorEmail',
+      'form.dataset.errorMessage',
+    ]) {
+      expect(source).toContain(read)
+    }
+    for (const copy of ['Choose a topic.', 'Enter your name', '2,000', '254', '100']) {
+      expect(source).not.toContain(copy)
+    }
+  })
+
+  it('uses its own messages verbatim', () => {
     for (const message of [
-      'Choose a topic.',
-      'Enter your name (up to 100 characters).',
-      'Enter a valid email address.',
-      'Write at least 10 characters (up to 2,000).',
       "'Enter a short link on ' + domain + ', like ' + domain + '/k7f2qax.'",
       `"We couldn't send that. Please try again."`,
       'Messages are paused, try again later.',
@@ -93,5 +108,84 @@ describe('contact.js', () => {
     ]) {
       expect(source).toContain(message)
     }
+  })
+})
+
+describe('contact.js on a page without the limit attributes', () => {
+  type Listener = (event: unknown) => void
+
+  function element(props: Record<string, unknown> = {}) {
+    const listeners: Record<string, Listener[]> = {}
+    const node = {
+      value: '',
+      textContent: '',
+      disabled: true,
+      classList: { add: () => undefined, remove: () => undefined },
+      setAttribute: () => undefined,
+      removeAttribute: () => undefined,
+      appendChild: () => undefined,
+      focus: () => undefined,
+      closest: () => node,
+      addEventListener: (type: string, listener: Listener) => {
+        ;(listeners[type] ??= []).push(listener)
+      },
+      fire: (type: string, event: unknown) => {
+        for (const listener of listeners[type] ?? []) listener(event)
+      },
+      ...props,
+    }
+    return node
+  }
+
+  // The form an older contact page serves: switches but no limits or messages.
+  function oldPage() {
+    const button = element({ lastChild: { nodeValue: 'Send' } })
+    const counter = element({ textContent: '0 / 2,000' })
+    const harm = element({ value: 'harm' })
+    const controls: Record<string, ReturnType<typeof element>> = {}
+    for (const name of ['name', 'email', 'message', 'shortLink', 'hp_note']) {
+      controls[name] = element({ parentElement: element() })
+    }
+    const selectors: Record<string, unknown> = {
+      'button[type="submit"]': button,
+      '[data-form-error]': element(),
+      '[data-counter]': counter,
+      'input[name="topic"]:checked': harm,
+      'input[name="topic"]': harm,
+    }
+    const form = element({
+      dataset: {
+        endpoint: 'https://app.example.com/api/contact',
+        siteKey: 'key',
+        domain: 'example.com',
+      },
+      elements: { namedItem: (name: string) => controls[name] },
+      querySelector: (selector: string) => selectors[selector] ?? null,
+      querySelectorAll: () => [harm],
+    })
+    const ready = vi.fn()
+    runInNewContext(source, {
+      document: {
+        getElementById: () => form,
+        createElement: () => ({}),
+        createTextNode: () => ({}),
+        head: { appendChild: () => undefined },
+      },
+      window: { grecaptcha: { enterprise: { ready } } },
+      crypto: { randomUUID: () => 'id-1' },
+    })
+    return { form, counter, controls, ready }
+  }
+
+  it('leaves the message counter alone', () => {
+    const { counter, controls } = oldPage()
+    controls.message!.fire('input', { target: { value: 'hello' } })
+    expect(counter.textContent).toBe('0 / 2,000')
+  })
+
+  it('skips the browser checks and lets the server validate', () => {
+    const { form, ready } = oldPage()
+    form.fire('submit', { preventDefault: () => undefined })
+    expect(ready).toHaveBeenCalledTimes(1)
   })
 })

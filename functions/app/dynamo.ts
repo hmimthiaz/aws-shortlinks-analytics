@@ -1,4 +1,4 @@
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
+import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import {
   DynamoDBDocumentClient,
   type BatchGetCommand,
@@ -41,4 +41,9 @@ export function liveDocSend(): DocSend {
     new DynamoDBClient({ maxAttempts: 3, requestHandler: { requestTimeout: 2000 } }),
   )
   return async (command) => await doc.send(command as GetCommand)
+}
+
+/** Rethrows anything but a failed condition check, which the caller treats as expected. */
+export function ignoreConditionFailed(error: unknown): void {
+  if (!(error instanceof ConditionalCheckFailedException)) throw error
 }

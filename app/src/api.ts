@@ -41,7 +41,8 @@ async function send(
 }
 
 async function toResult(res: Response): Promise<ApiResponse> {
-  const isJson = (res.headers.get('content-type') ?? '').includes('application/json')
+  const isJson =
+    res.status !== 204 && (res.headers.get('content-type') ?? '').includes('application/json')
   return { status: res.status, body: isJson ? await res.json() : undefined }
 }
 

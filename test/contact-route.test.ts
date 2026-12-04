@@ -9,6 +9,7 @@ import {
 } from '../functions/app/contact-route.js'
 import { readJsonBody } from '../functions/app/http.js'
 import type { Assessment, Recaptcha } from '../src/check/recaptcha.js'
+import { CONTACT_ERRORS, CONTACT_LIMITS } from '../src/shared/contact.js'
 import type { MailMessage, Mailer } from '../src/shared/mailer.js'
 import { settingsFromConfig, type RuntimeSettings } from '../src/shared/settings.js'
 import { disabledMailer } from './helpers/mailer.js'
@@ -21,7 +22,7 @@ const baseSettings: RuntimeSettings = {
   ...settingsFromConfig(config, { app: `app.${config.domain}` }),
   invitesEnabled: true,
   emailsEnabled: true,
-  contactForm: { projectId: 'p', siteKey: 'k', minScore: 0.5, publishForm: true },
+  recaptcha: { projectId: 'p', siteKey: 'k', minScore: 0.5, publishForm: true },
 }
 
 type Claim = 'new' | 'pending' | 'done'
@@ -53,11 +54,6 @@ function fakeStore(opts: { claim?: Claim; budget?: boolean; outcome?: StoreOutco
       const outcome = opts.outcome ?? 'stored'
       return outcome instanceof Error ? Promise.reject(outcome) : Promise.resolve(outcome)
     },
-    list: () => Promise.reject(new Error('not used by the contact route')),
-    countUnread: () => Promise.reject(new Error('not used by the contact route')),
-    get: () => Promise.reject(new Error('not used by the contact route')),
-    setRead: () => Promise.reject(new Error('not used by the contact route')),
-    remove: () => Promise.reject(new Error('not used by the contact route')),
   }
   return { store, calls, stored }
 }
@@ -140,14 +136,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('contact route: form off and CORS', () => {
-  it('answers 404 to everything when the form is off', async () => {
-    const { route } = setup({ settings: { contactForm: undefined } })
-    const result = await route(event({ body: valid }))
-    expect(result.statusCode).toBe(404)
-    expect(bodyOf(result)).toEqual({ error: 'not_found' })
-  })
-
+describe('contact route: CORS', () => {
   it('adds the apex CORS headers and never allows credentials', async () => {
     const { route } = setup()
     const result = await route(event({ body: valid }))
@@ -222,6 +211,22 @@ describe('contact route: request and field rules', () => {
     expect(result.statusCode).toBe(400)
     expect(bodyOf(result)).toEqual({ error: 'invalid_fields', fields: { [field]: message } })
     expect(calls).toEqual([])
+  })
+
+  it('checks the shared limits and reports the shared messages', async () => {
+    const atLimits = {
+      name: 'a'.repeat(CONTACT_LIMITS.nameMax),
+      message: 'a'.repeat(CONTACT_LIMITS.messageMin),
+    }
+    expect((await setup().route(event({ body: { ...valid, ...atLimits } }))).statusCode).toBe(200)
+    const over = {
+      topic: 'nope',
+      name: 'a'.repeat(CONTACT_LIMITS.nameMax + 1),
+      email: 'nope',
+      message: 'a'.repeat(CONTACT_LIMITS.messageMax + 1),
+    }
+    const result = await setup().route(event({ body: { ...valid, ...over } }))
+    expect(bodyOf(result)).toEqual({ error: 'invalid_fields', fields: CONTACT_ERRORS })
   })
 
   it('refuses invite when invites are off and accepts it when on', async () => {

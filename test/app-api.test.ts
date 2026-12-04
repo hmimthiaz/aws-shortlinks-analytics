@@ -58,6 +58,7 @@ function setup() {
     create: vi.fn(),
     get: vi.fn().mockResolvedValue({ ...view('abc'), ownerId: claims.googleSub }),
     ownerLinks: vi.fn(),
+    ownerCounts: vi.fn().mockResolvedValue({ active: 3, deleted: 1 }),
     allLinks: vi.fn(),
     update: vi.fn(),
     clearSafety: vi.fn(),
@@ -93,7 +94,7 @@ function setup() {
     blocklist,
     startJob,
     requests: requests as unknown as RequestStore,
-    contacts: { countUnread: vi.fn().mockResolvedValue(0) } as never,
+    messages: { countUnread: vi.fn().mockResolvedValue(0) } as never,
     invites: {
       counts: vi.fn().mockResolvedValue({ pending: 1, available: 4 }),
       get: vi.fn().mockResolvedValue(undefined),
@@ -205,6 +206,23 @@ describe('app api', () => {
     const admin = await call('GET', '/api/me')
     expect(parse(admin)).not.toHaveProperty('invites')
     expect(parse(admin)).toHaveProperty('invitesOpen', false)
+  })
+
+  it('sends the join date to a member with a record and to no one else', async () => {
+    const { call } = setup()
+    const record = { joinedAt: '2026-11-20T08:00:00.000Z' } as Actor['member']
+    const joined = await call('GET', '/api/me', {
+      claims: STRANGER,
+      actor: actorFor(STRANGER, { member: record }),
+    })
+    expect(parse(joined)).toHaveProperty('joinedAt', '2026-11-20T08:00:00.000Z')
+    const noRecord = await call('GET', '/api/me')
+    expect(parse(noRecord)).not.toHaveProperty('joinedAt')
+    const deleted = await call('GET', '/api/me', {
+      claims: STRANGER,
+      actor: actorFor(STRANGER, { state: 'deleted', member: record }),
+    })
+    expect(parse(deleted)).not.toHaveProperty('joinedAt')
   })
 
   it('sends settings and links today to members and pending requests to the admin', async () => {
@@ -392,6 +410,19 @@ describe('app api', () => {
     expect(members.profiles).not.toHaveBeenCalled()
   })
 
+  it('counts own links only on an unfiltered first page', async () => {
+    const { links, call } = setup()
+    links.ownerLinks.mockResolvedValue({ links: [] })
+    for (const query of [{ status: 'paused' }, { q: 'doc' }]) {
+      const res = await call('GET', '/api/links', { query })
+      expect(parse(res)).not.toHaveProperty('counts')
+    }
+    expect(links.ownerCounts).not.toHaveBeenCalled()
+    const res = await call('GET', '/api/links')
+    expect(parse(res).counts).toEqual({ active: 3, deleted: 1 })
+    expect(links.ownerCounts).toHaveBeenCalledWith('1234567890')
+  })
+
   it('rejects a bad own-list status or search', async () => {
     const { links, call } = setup()
     for (const query of [{ status: 'nope' }, { q: 'a' }, { deleted: '0' }]) {
@@ -414,6 +445,8 @@ describe('app api', () => {
     })
     expect(own.statusCode).toBe(200)
     expect(links.ownerLinks).toHaveBeenCalledWith('1234567890', {}, ownKey('1234567890'))
+    expect(parse(own)).not.toHaveProperty('counts')
+    expect(links.ownerCounts).not.toHaveBeenCalled()
   })
 
   it('creates a link with and without a custom code', async () => {

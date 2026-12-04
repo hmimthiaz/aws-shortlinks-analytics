@@ -319,10 +319,33 @@ describe('render pipeline', () => {
     )
   })
 
-  it('throws on a leftover placeholder', () => {
+  it('throws on an unknown token', () => {
     expect(() => renderSite(pageDir('<p>{{NOPE}}</p>'), values('example.com'))).toThrow(
-      'Unfilled placeholder {{NOPE}}',
+      'Unfilled placeholder {{NOPE}} in page.html',
     )
+    expect(() =>
+      renderSite(pageDir('<p>{{ICON:no-such-icon}}</p>'), values('example.com')),
+    ).toThrow('Unknown icon: no-such-icon')
+    expect(() => renderSite(pageDir('<p>{{SITE_NAME</p>'), values('example.com'))).toThrow(
+      'Unfilled placeholder {{ in page.html',
+    )
+  })
+
+  it('fails on a placeholder left in a section, never expanding it', () => {
+    expect(() =>
+      renderSite(
+        pageDir('<p>{{SECTION:operator-name}}</p>'),
+        values('example.com', { operatorName: '{{YEAR}}' }),
+      ),
+    ).toThrow('Unfilled placeholder {{YEAR}} in page.html')
+  })
+
+  it('lists a heading whose id is not its first attribute', () => {
+    const page = renderSite(
+      pageDir('{{TOC}}<h2 class="x" id="a">A</h2>'),
+      values('example.com'),
+    ).get('page.html')
+    expect(page).toBe('<li><a href="#a">A</a></li><h2 class="x" id="a">A</h2>')
   })
 
   it('opens external links in a new tab and fills icons', () => {

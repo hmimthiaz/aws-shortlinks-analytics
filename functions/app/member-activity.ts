@@ -5,8 +5,7 @@ import {
   linkIndexKey,
   memberDayKey,
 } from '../../src/shared/table-keys.js'
-import { DAY_MS } from '../../src/shared/time.js'
-import { localDate } from '../stats/day-window.js'
+import { DAY_MS, localDate } from '../../src/shared/time.js'
 import type { DocSend } from './dynamo.js'
 
 export interface MemberActivity {

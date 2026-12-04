@@ -30,6 +30,16 @@
   --color-error-content: oklch(100% 0 0);
 }
 
+[data-theme='nord'] {
+  --color-base-100: oklch(100% 0 0);
+}
+
+@media not (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --color-base-100: oklch(100% 0 0);
+  }
+}
+
 [data-theme='halloween'] {
   --color-info: oklch(68% 0.15 262.88);
 }

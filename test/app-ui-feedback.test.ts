@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { busy } from '../app/src/ui/busy.js'
 import { confirmDialog } from '../app/src/ui/confirm.js'
-import { openDialog } from '../app/src/ui/dialog.js'
+import { closeDialogs, openDialog } from '../app/src/ui/dialog.js'
 
 class FakeNode {
   children: FakeNode[] = []
@@ -135,6 +135,41 @@ describe('openDialog', () => {
     expect(dialog.calls).toContain('remove')
     expect(closed).toBe(1)
     expect(opener.calls).toContain('focus')
+  })
+})
+
+describe('closeDialogs', () => {
+  const tracked = (options: Parameters<typeof openDialog>[1] = {}) => {
+    const dialog = node(openDialog([], options).el)
+    let closes = 0
+    dialog.close = () => {
+      closes++
+      dialog.fire('close')
+    }
+    return { dialog, closes: () => closes }
+  }
+
+  it('closes every open dialog through its normal close path, once', () => {
+    let closed = 0
+    const first = tracked({ onClose: () => closed++ })
+    const second = tracked({ onClose: () => closed++ })
+    closeDialogs()
+    expect(closed).toBe(2)
+    expect(first.dialog.calls).toContain('remove')
+    expect(second.dialog.calls).toContain('remove')
+    closeDialogs()
+    expect(first.closes()).toBe(1)
+    expect(second.closes()).toBe(1)
+  })
+
+  it('leaves a locked dialog open', () => {
+    let locked = true
+    const busy = tracked({ locked: () => locked })
+    closeDialogs()
+    expect(busy.closes()).toBe(0)
+    locked = false
+    closeDialogs()
+    expect(busy.closes()).toBe(1)
   })
 })
 

@@ -1,5 +1,5 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
-import { GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import { GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { linkKey, type LinkItem, type LinkStatus } from '../../src/shared/link-item.js'
 import { generateCode, RESERVED_CODES } from '../../src/shared/link-code.js'
 import { deriveStatus, FLAG_NAMES, flagsOf, type LinkFlags } from '../../src/shared/link-state.js'
@@ -11,7 +11,7 @@ import {
 } from '../../src/shared/table-keys.js'
 import { searchText } from '../../src/shared/search.js'
 import { DAY_MS } from '../../src/shared/time.js'
-import type { DocSend } from './dynamo.js'
+import { ignoreConditionFailed, type DocSend } from './dynamo.js'
 import type { AllLinksPageKey, IndexPageKey } from './index-cursor.js'
 import { andFilters, queryBatch, searchFilter, type Filter } from './list-query.js'
 
@@ -116,6 +116,7 @@ export interface LinkStore {
     options: LinkListOptions,
     startKey?: IndexPageKey,
   ): Promise<{ links: LinkView[]; nextKey?: IndexPageKey }>
+  ownerCounts(ownerId: string): Promise<{ active: number; deleted: number }>
   allLinks(
     options: { status?: AllLinkFilter; q?: string },
     startKey?: AllLinksPageKey,
@@ -318,7 +319,7 @@ export function dynamoLinkStore(
       const out = await send(new UpdateCommand(input))
       return { ok: true, link: toView(out.Attributes ?? {}) }
     } catch (error) {
-      if (!(error instanceof ConditionalCheckFailedException)) throw error
+      ignoreConditionFailed(error)
       const current = await get(code)
       if (!current) return { ok: false, reason: 'not_found' }
       if (current.status === 'removed') return { ok: false, reason: 'link_removed' }
@@ -371,6 +372,29 @@ export function dynamoLinkStore(
         links: items.map(toView),
         ...(nextKey ? { nextKey: nextKey as unknown as IndexPageKey } : {}),
       }
+    },
+
+    async ownerCounts(ownerId) {
+      const counts = { active: 0, deleted: 0 }
+      let startKey: Record<string, unknown> | undefined
+      do {
+        const out = await send(
+          new QueryCommand({
+            TableName: tableName,
+            IndexName: INDEX_NAME,
+            KeyConditionExpression: 'gsi1pk = :pk',
+            ExpressionAttributeValues: { ':pk': linkIndexKey(ownerId, '', '').gsi1pk },
+            ProjectionExpression: 'deletedAt',
+            ...(startKey ? { ExclusiveStartKey: startKey } : {}),
+          }),
+        )
+        for (const item of out.Items ?? []) {
+          if (item.deletedAt === undefined) counts.active++
+          else counts.deleted++
+        }
+        startKey = out.LastEvaluatedKey
+      } while (startKey)
+      return counts
     },
 
     async allLinks(options, startKey) {

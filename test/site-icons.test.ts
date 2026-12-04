@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SOCIAL_NETWORKS } from '../config/site-schema.js'
 import {
-  fillIcons,
   githubMark,
   flagSvg,
   HEART_SVG,
@@ -43,15 +42,15 @@ describe('vendored SVGs', () => {
 })
 
 describe('lucide icons', () => {
-  it('fills a named icon with classes', () => {
-    const html = fillIcons('{{ICON:shield-check|size-5}}')
+  it('renders a named icon with classes', () => {
+    const html = lucideIcon('shield-check', 'size-5')
     expect(html.match(/<svg/g)).toHaveLength(1)
     expect(html).toContain('class="size-5"')
     expect(html).toContain('aria-hidden="true"')
   })
 
   it('defaults the class and throws on an unknown name', () => {
-    expect(fillIcons('{{ICON:globe}}')).toContain('class="size-4"')
+    expect(lucideIcon('globe')).toContain('class="size-4"')
     expect(() => lucideIcon('no-such-icon')).toThrow('Unknown icon: no-such-icon')
   })
 })

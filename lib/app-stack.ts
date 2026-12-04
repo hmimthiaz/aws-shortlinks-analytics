@@ -52,7 +52,7 @@ export class AppStack extends cdk.Stack {
     const { config, certificate, webAclArn } = props
 
     this.table = new dynamodb.Table(this, 'Data', {
-      tableName: siteNames(config.domain).table,
+      tableName: siteNames(config.stackSlug).table,
       partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
@@ -95,7 +95,7 @@ export class AppStack extends cdk.Stack {
       store: this.accessLogs,
     })
 
-    const names = siteNames(config.domain)
+    const names = siteNames(config.stackSlug)
     this.alerts = new sns.Topic(this, 'Alerts', {
       topicName: names.alertsTopic,
       enforceSSL: true,
@@ -140,7 +140,7 @@ export class AppStack extends cdk.Stack {
     const subscribers = [{ subscriptionType: 'EMAIL', address: alertEmail(config) }]
     new budgets.CfnBudget(this, 'MonthlyBudget', {
       budget: {
-        budgetName: siteNames(config.domain).budget,
+        budgetName: siteNames(config.stackSlug).budget,
         budgetType: 'COST',
         timeUnit: 'MONTHLY',
         budgetLimit: { amount: config.limits.monthlyBudgetUsd, unit: 'USD' },

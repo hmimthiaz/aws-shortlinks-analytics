@@ -10,8 +10,6 @@ const image: SiteImage = {
   height: 480,
 }
 const ctx: BlockContext = {
-  domain: 'example.com',
-  appHost: 'app.example.com',
   images: new Map([['a.png', image]]),
 }
 const render = (...blocks: Block[]) => renderBlocks(blocks, ctx)

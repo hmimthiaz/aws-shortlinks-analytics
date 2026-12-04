@@ -31,7 +31,7 @@ export class RecheckJob extends Construct {
   constructor(scope: Construct, id: string, props: RecheckJobProps) {
     super(scope, id)
     const { config, table, fetcher, alerts } = props
-    const names = siteNames(config.domain)
+    const names = siteNames(config.stackSlug)
     const functionName = names.recheckFunction
     const hosts = siteHosts(config.domain, config.subdomains)
     const stack = cdk.Stack.of(this)
@@ -66,7 +66,7 @@ export class RecheckJob extends Construct {
         FETCHER_FUNCTION: names.fetcherFunction,
         WEB_RISK_SECRET: names.webRiskSecret,
         SETTINGS: JSON.stringify(settingsFromConfig(config, hosts)),
-        MAIL_CONFIG_SET: siteNames(config.domain).mailConfigSet,
+        MAIL_CONFIG_SET: siteNames(config.stackSlug).mailConfigSet,
         ALERT_EMAIL: alertEmail(config),
       },
       bundling: {

@@ -20,6 +20,7 @@
   "emailsEnabled": false,
   "redirectWww": true,
   "passUtmTags": true,
+  "appPricingPlan": "free",
   "recaptcha": null,
   "limits": {
     "linksPerUserPerDay": 20,

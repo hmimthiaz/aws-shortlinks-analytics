@@ -1,8 +1,10 @@
 import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
+import type { DeployConfig } from '../config/schema.js'
 import { AppSiteStack } from '../lib/app-site-stack.js'
 import { EdgeStack } from '../lib/edge-stack.js'
+import { CLOUDFRONT_LOGGING_V2 } from '../lib/nag.js'
 import { testApp } from './helpers/app.js'
 
 const CACHING_OPTIMIZED = '658327ea-f89d-4fab-a63d-7e88639e58f6'
@@ -11,18 +13,30 @@ const ALL_VIEWER_EXCEPT_HOST_HEADER = 'b689b0a8-53d0-40ab-baf2-68738e2966ac'
 const SECURITY_HEADERS = '67f7725c-6f97-4210-82d7-5512b31e9d03'
 
 const config = loadConfig('test/fixtures/deploy.json')
-const app = testApp()
-const edge = new EdgeStack(app, 'Edge', {
-  config,
-  env: { account: '111111111111', region: 'us-east-1' },
-})
-const appSite = new AppSiteStack(app, 'Admin', {
-  config,
-  env: { account: '111111111111', region: 'eu-west-1' },
-  appCertificate: edge.appCertificate,
-  authCertificate: edge.authCertificate,
-  webAclArn: edge.appWebAclArn,
-})
+
+function buildAppSite(stackConfig: DeployConfig): AppSiteStack {
+  const app = testApp()
+  const edge = new EdgeStack(app, 'Edge', {
+    config: stackConfig,
+    env: { account: '111111111111', region: 'us-east-1' },
+  })
+  return new AppSiteStack(app, 'Admin', {
+    config: stackConfig,
+    env: { account: '111111111111', region: 'eu-west-1' },
+    appCertificate: edge.appCertificate,
+    authCertificate: edge.authCertificate,
+    webAclArn: edge.appWebAclArn,
+  })
+}
+
+function cfr3Reason(stack: AppSiteStack): string | undefined {
+  return stack.distribution.node.metadata
+    .filter((m) => m.type === 'aws:cdk:acknowledged-rules')
+    .map((m) => (m.data as Record<string, string>)['Annotation::AwsSolutions-CFR3'])
+    .find((reason) => reason !== undefined)
+}
+
+const appSite = buildAppSite(config)
 const template = Template.fromStack(appSite)
 
 interface Behavior {
@@ -294,5 +308,14 @@ describe('cleanup schedule', () => {
         }),
       },
     })
+  })
+
+  it('acknowledges CFR3 on the Free plan with the setting that turns access logs on', () => {
+    expect(cfr3Reason(appSite)).toMatch(/Free plan.*access logs.*appPricingPlan/)
+  })
+
+  it('acknowledges CFR3 as logging v2 when the plan supports access logs', () => {
+    const pro = buildAppSite({ ...config, appPricingPlan: 'pro' })
+    expect(cfr3Reason(pro)).toBe(CLOUDFRONT_LOGGING_V2.reason)
   })
 })

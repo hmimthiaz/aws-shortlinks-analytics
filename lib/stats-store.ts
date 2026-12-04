@@ -22,7 +22,7 @@ export class StatsStore extends Construct {
 
   constructor(scope: Construct, id: string, props: StatsStoreProps) {
     super(scope, id)
-    const names = siteNames(props.config.domain)
+    const names = siteNames(props.config.stackSlug)
 
     this.statsTable = new dynamodb.Table(this, 'Totals', {
       tableName: names.statsTable,

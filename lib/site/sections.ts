@@ -1,4 +1,4 @@
-import type { SiteValues } from '../site-bucket.js'
+import type { HtmlValues, SiteValues } from '../site-bucket.js'
 import { renderAboutBuilt, renderAboutPrinciples, renderAboutStory } from './about.js'
 import { renderFooter, renderHeader } from './chrome.js'
 import { renderContactForm } from './contact.js'
@@ -12,7 +12,6 @@ import {
   renderOperatorName,
   renderPrivacyContact,
   renderPrivacyRetention,
-  renderPrivacyToc,
   renderPrivacyExtra,
   renderTermsExtra,
   renderTermsIndependenceExtra,
@@ -23,9 +22,8 @@ export interface PageContext {
   file: string
   values: SiteValues
   link: LinkContext
-  appUrl: string
+  html: HtmlValues
   sourceUrl: string
-  readmeUrl: string
   indexed: boolean
 }
 
@@ -51,5 +49,4 @@ export const SECTIONS: Readonly<Record<string, Section>> = {
   'privacy-extra': renderPrivacyExtra,
   'privacy-retention': renderPrivacyRetention,
   'privacy-contact': renderPrivacyContact,
-  'privacy-toc': renderPrivacyToc,
 }

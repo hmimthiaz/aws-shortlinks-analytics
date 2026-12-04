@@ -7,7 +7,7 @@ import { mailNotify } from '../../src/mail/mail-notify.js'
 import { liveSesSend, sesMailer } from '../../src/mail/ses-mailer.js'
 import { createAddressKeyLoader } from '../../src/shared/address-key.js'
 import { errorName } from '../../src/shared/error-name.js'
-import { parseSettings } from '../../src/shared/settings.js'
+import { contactApiEnabled, parseSettings } from '../../src/shared/settings.js'
 import { memberBlocker } from './account-routes.js'
 import { createActorResolver, type ResolveActor } from './actor.js'
 import { createApi, type ApiRequest } from './api.js'
@@ -30,6 +30,7 @@ import { dynamoLinkStore } from './link-store.js'
 import { dynamoMemberQuota } from './member-quota.js'
 import { dynamoInviteStore } from './invite-store.js'
 import { dynamoMemberStore } from './member-store.js'
+import { dynamoMessageStore } from './message-store.js'
 import { createProfileRefresher } from './profile-refresh.js'
 import { dynamoRequestStore } from './request-store.js'
 import { createTokenClient, type OAuthConfig } from './oauth.js'
@@ -177,12 +178,6 @@ function liveDeps(): AppDeps {
     },
     liveSesSend(),
   )
-  const contacts = dynamoContactStore({
-    tableName: requireEnv('TABLE_NAME'),
-    send,
-    timeZone: requireEnv('TIME_ZONE'),
-    limits: settings.limits,
-  })
   const notify = mailNotify(mailer, requireEnv('ALERT_EMAIL'), settings.domain)
   return {
     verifyIdToken,
@@ -226,7 +221,7 @@ function liveDeps(): AppDeps {
       blocklist: dynamoBlocklistStore(requireEnv('TABLE_NAME'), send),
       startJob: lambdaStartJob(requireEnv('JOBS_FUNCTION')),
       requests,
-      contacts,
+      messages: dynamoMessageStore(requireEnv('TABLE_NAME'), send),
       invites,
       members,
       tableName: requireEnv('TABLE_NAME'),
@@ -240,12 +235,17 @@ function liveDeps(): AppDeps {
       timeZone: requireEnv('TIME_ZONE'),
       now,
     }),
-    ...(settings.contactForm && {
+    ...(contactApiEnabled(settings) && {
       contact: createContactRoute({
         settings,
-        store: contacts,
+        store: dynamoContactStore({
+          tableName: requireEnv('TABLE_NAME'),
+          send,
+          timeZone: requireEnv('TIME_ZONE'),
+          limits: settings.limits,
+        }),
         recaptcha: createRecaptcha({
-          ...settings.contactForm,
+          ...settings.recaptcha,
           hostname: settings.domain,
           apiKey: secretApiKey(requireEnv('RECAPTCHA_SECRET'), 3000),
         }),

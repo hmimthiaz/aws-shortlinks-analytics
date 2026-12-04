@@ -7,7 +7,7 @@ import type { LoadAddressKey } from '../../src/shared/address-key.js'
 import { DestinationError, parseDestination } from '../../src/shared/destination.js'
 import type { Mailer } from '../../src/shared/mailer.js'
 import { isValidCode, isValidCustomCode, normalizeCode } from '../../src/shared/link-code.js'
-import type { RuntimeSettings } from '../../src/shared/settings.js'
+import { contactFormPublished, type RuntimeSettings } from '../../src/shared/settings.js'
 import { linkIndexKey } from '../../src/shared/table-keys.js'
 import { DAY_MS, HOUR_MS } from '../../src/shared/time.js'
 import { createAccountRoutes } from './account-routes.js'
@@ -40,8 +40,8 @@ import { linksToday } from './member-activity.js'
 import type { MemberStore } from './member-store.js'
 import { ACCEPT_PATH, createInviteRoutes, inviteSlots, invitesOpen } from './invite-routes.js'
 import type { InviteStore } from './invite-store.js'
-import type { ContactStore } from './contact-store.js'
 import { createMessageRoutes } from './message-routes.js'
+import type { MessageStore } from './message-store.js'
 import { createRequestRoutes } from './request-routes.js'
 import type { RequestStore } from './request-store.js'
 import { parseRange, summarize, type ReadDays } from './stats-reader.js'
@@ -54,7 +54,7 @@ export interface ApiDeps {
   blocklist: BlocklistStore
   startJob: StartJob
   requests: RequestStore
-  contacts: ContactStore
+  messages: MessageStore
   invites: InviteStore
   members: MemberStore
   // Table and client for the member transactions (block, unblock).
@@ -164,10 +164,15 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
     return { ...link, restoreUntil: new Date(until).toISOString() }
   }
 
-  function page<K>(result: { links: LinkView[]; nextKey?: K }, encode: (key: K) => string): Result {
+  function page<K>(
+    result: { links: LinkView[]; nextKey?: K },
+    encode: (key: K) => string,
+    counts?: Record<string, number>,
+  ): Result {
     return json(200, {
       items: result.links.map(present),
       nextCursor: result.nextKey ? encode(result.nextKey) : null,
+      ...(counts ? { counts } : {}),
     })
   }
 
@@ -220,12 +225,19 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
         return errorResult(400, 'invalid_cursor')
       }
     }
-    const result = await links.ownerLinks(
-      sub,
-      { ...(status ? { status } : {}), ...(q ? { q } : {}), ...(deleted ? { deleted: true } : {}) },
-      startKey,
-    )
-    return page(result, encodeIndexCursor)
+    const [result, counts] = await Promise.all([
+      links.ownerLinks(
+        sub,
+        {
+          ...(status ? { status } : {}),
+          ...(q ? { q } : {}),
+          ...(deleted ? { deleted: true } : {}),
+        },
+        startKey,
+      ),
+      startKey || q || status ? undefined : links.ownerCounts(sub),
+    ])
+    return page(result, encodeIndexCursor, counts)
   }
 
   // A link the actor may see: missing, another member's, or a tombstone answer undefined.
@@ -433,7 +445,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       ? { pendingRequests: await deps.requests.countByState('pending', deps.now()) }
       : {}
     const unread = actor.isAdmin
-      ? { unreadMessages: await deps.contacts.countUnread(deps.now()) }
+      ? { unreadMessages: await deps.messages.countUnread(deps.now()) }
       : {}
     const { limits } = settings
     const adminSetup =
@@ -449,7 +461,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       contactEmail: settings.contactEmail,
       requestReasonMaxChars: settings.limits.requestReasonMaxChars,
       requestsOpen: settings.invitesEnabled,
-      contactForm: settings.contactForm?.publishForm === true,
+      contactForm: contactFormPublished(settings),
       ...(actor.state === 'member'
         ? {
             settings: {
@@ -472,6 +484,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       ...pending,
       ...unread,
       ...(actor.state === 'member' ? { invitesOpen: invitesOpen(settings, actor) } : {}),
+      ...(actor.state === 'member' && actor.member ? { joinedAt: actor.member.joinedAt } : {}),
       ...(actor.retryAfter === undefined ? {} : { retryAfter: iso(actor.retryAfter) }),
       ...(actor.restoreUntil === undefined ? {} : { restoreUntil: iso(actor.restoreUntil) }),
       ...(adminSetup ? { adminSetup: true } : {}),

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import { DeleteCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import type { DocSend } from '../../functions/app/dynamo.js'
-import { localDate } from '../../functions/stats/day-window.js'
+import { localDate } from '../shared/time.js'
 import type { Notify } from '../shared/notify.js'
 import { checkLeaseKey, memberDayKey, siteChecksKey, type ItemKey } from '../shared/table-keys.js'
 

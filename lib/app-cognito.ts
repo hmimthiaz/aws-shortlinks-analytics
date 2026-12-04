@@ -22,7 +22,7 @@ export class AppCognito extends Construct {
   constructor(scope: Construct, id: string, props: AppCognitoProps) {
     super(scope, id)
     const { config, certificate } = props
-    const names = siteNames(config.domain)
+    const names = siteNames(config.stackSlug)
     const hosts = siteHosts(config.domain, config.subdomains)
 
     this.userPool = new cognito.UserPool(this, 'Users', {

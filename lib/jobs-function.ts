@@ -29,7 +29,7 @@ export class JobsFunction extends Construct {
   constructor(scope: Construct, id: string, props: JobsFunctionProps) {
     super(scope, id)
     const { config, linkTable, statsTable, userPool } = props
-    const names = siteNames(config.domain)
+    const names = siteNames(config.stackSlug)
     const functionName = names.jobsFunction
     const hosts = siteHosts(config.domain, config.subdomains)
 

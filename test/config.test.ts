@@ -48,6 +48,13 @@ describe('loadConfig', () => {
     expect(() => load({ passUtmTags: 1 })).toThrow('passUtmTags')
   })
 
+  it('puts the app distribution on the free plan by default and accepts only known plans', () => {
+    expect(load({}).appPricingPlan).toBe('free')
+    expect(load({ appPricingPlan: 'pro' }).appPricingPlan).toBe('pro')
+    expect(load({ appPricingPlan: 'payAsYouGo' }).appPricingPlan).toBe('payAsYouGo')
+    expect(() => load({ appPricingPlan: 'business' })).toThrow('appPricingPlan')
+  })
+
   describe('recaptcha', () => {
     const block = {
       projectId: 'my-project-123',
@@ -369,6 +376,26 @@ describe('loadConfig', () => {
   it('rejects an uppercase domain', () => {
     expect(() => load({ domain: 'Example.com' })).toThrow('domain')
   })
+
+  it('derives the stack slug from the domain when stackSlug is unset', () => {
+    expect(load({}).stackSlug).toBe('example-com')
+    expect(load({ domain: 'a.b.example.com' }).stackSlug).toBe('a-b-example-com')
+  })
+
+  it('keeps a derived stack slug longer than 15 characters', () => {
+    expect(load({ domain: 'long-domain.example.com' }).stackSlug).toBe('long-domain-example-com')
+  })
+
+  it.each(['x', 'shortlinks', 'my-links-2', 'a'.repeat(15)])('accepts stackSlug %s', (slug) => {
+    expect(load({ stackSlug: slug }).stackSlug).toBe(slug)
+  })
+
+  it.each(['a'.repeat(16), 'MyLinks', 'my_links', '-links', 'links-', '', 'my.links'])(
+    'rejects stackSlug %j',
+    (slug) => {
+      expect(() => load({ stackSlug: slug })).toThrow('stackSlug')
+    },
+  )
 
   it('points at the example file when the config is missing', () => {
     expect(() => loadConfig(join(dir, 'missing.json'))).toThrow('config/deploy.example.json')

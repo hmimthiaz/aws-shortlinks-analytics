@@ -77,6 +77,15 @@ describe('renderAccount', () => {
     expect(button(root, 'Delete my account')).toBeUndefined()
   })
 
+  it('shows when a member joined, and nothing without a date', async () => {
+    const joined = ctx({ name: 'account' })
+    joined.me.joinedAt = '2026-11-20T08:00:00.000Z'
+    await renderAccount(asElement(root), joined)
+    expect(text(root)).toContain('Member since 20 Nov 2026')
+    await renderAccount(asElement(root), ctx({ name: 'account' }))
+    expect(text(root)).not.toContain('Member since')
+  })
+
   it('deletes a member account after typing the word', async () => {
     await renderAccount(asElement(root), ctx({ name: 'account' }))
     expect(text(root)).toContain('sam@example.com')
@@ -122,6 +131,17 @@ describe('renderLinks', () => {
     await flush()
     expect(writeText).toHaveBeenCalledWith('https://example.com/abc')
     expect(toastMock).toHaveBeenCalledWith('Copied')
+  })
+
+  it('shows active and deleted counts on the tabs', async () => {
+    apiMock.mockResolvedValueOnce({
+      status: 200,
+      body: { items: [], nextCursor: null, counts: { active: 12, deleted: 3 } },
+    })
+    await renderLinks(asElement(root), ctx({ name: 'list' }))
+    await flush()
+    const tabs = byTag(root, 'a').filter((a) => ['#/', '#/deleted'].includes(String(a.attrs.href)))
+    expect(tabs.map((a) => text(a))).toEqual(['Active12', 'Deleted3'])
   })
 
   it('reports a failed copy and shows the empty state', async () => {

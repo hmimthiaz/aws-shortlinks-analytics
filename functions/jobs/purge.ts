@@ -167,6 +167,7 @@ async function purgeLink(
     TableName: deps.statsTable,
     KeyConditionExpression: 'pk = :pk',
     ProjectionExpression: 'pk, sk',
+    ConsistentRead: true,
     ExpressionAttributeValues: { ':pk': linkKey(code).pk },
   })
   await deleteKeys(deps, deps.statsTable, stats.map(keyOf))

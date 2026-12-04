@@ -49,8 +49,6 @@ function render(
   return renderSite(dir, values(more, content)).get(file) ?? ''
 }
 
-const link = { domain: 'example.com', appHost: 'app.example.com' }
-
 describe('site chrome', () => {
   it('marks the current page in the nav on About only', () => {
     const about = render('about.html')
@@ -113,17 +111,17 @@ describe('site chrome', () => {
 
 describe('renderFooterNote', () => {
   it('renders text, heart and flag parts', () => {
-    const html = renderFooterNote('Made with {heart} in Dubai, UAE {flag:ae}', link)
+    const html = renderFooterNote('Made with {heart} in Dubai, UAE {flag:ae}')
     expect(html).toContain('Made with ')
     expect(html).toContain('aria-label="love"')
     expect(html).toContain('<svg')
   })
 
   it('formats inline text around tokens', () => {
-    expect(renderFooterNote('a **b** {heart}', link)).toContain('<strong>b</strong>')
+    expect(renderFooterNote('a **b** {heart}')).toContain('<strong>b</strong>')
   })
 
   it('names the field on an unknown flag', () => {
-    expect(() => renderFooterNote('x {flag:zz}', link)).toThrow('footerNote: Unknown flag code: zz')
+    expect(() => renderFooterNote('x {flag:zz}')).toThrow('footerNote: Unknown flag code: zz')
   })
 })

@@ -39,7 +39,7 @@ export class EdgeStack extends cdk.Stack {
     })
 
     const acl = new wafv2.CfnWebACL(this, 'RedirectAcl', {
-      name: siteNames(config.domain).webAcl,
+      name: siteNames(config.stackSlug).webAcl,
       scope: 'CLOUDFRONT',
       defaultAction: { allow: {} },
       visibilityConfig: {
@@ -69,7 +69,7 @@ export class EdgeStack extends cdk.Stack {
     })
     this.webAclArn = acl.attrArn
 
-    const names = siteNames(config.domain)
+    const names = siteNames(config.stackSlug)
     const hosts = siteHosts(config.domain, config.subdomains)
 
     this.appCertificate = new acm.Certificate(this, 'AppCertificate', {

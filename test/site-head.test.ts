@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { NEUTRAL_SITE, type LoadedSite } from '../config/site-load.js'
 import { PAGE_META, renderHead } from '../lib/site/head.js'
 import type { PageContext } from '../lib/site/sections.js'
-import type { SiteValues } from '../lib/site-bucket.js'
+import type { HtmlValues, SiteValues } from '../lib/site-bucket.js'
 import { canonicalPath, type SitePageFile } from '../src/shared/site-pages.js'
 
 const values = (site: LoadedSite = NEUTRAL_SITE, gaId?: string): SiteValues =>
@@ -17,9 +17,8 @@ function head(file: SitePageFile, site?: LoadedSite, gaId?: string): string {
     file,
     values: values(site, gaId),
     link: { domain: 'example.com', appHost: 'app.example.com' },
-    appUrl: '',
+    html: {} as HtmlValues,
     sourceUrl: '',
-    readmeUrl: '',
     indexed: canonicalPath(file) !== undefined,
   }
   return renderHead(ctx)

@@ -24,7 +24,7 @@ import {
 } from '../../src/shared/table-keys.js'
 import { searchText } from '../../src/shared/search.js'
 import { DAY_MS } from '../../src/shared/time.js'
-import type { DocSend } from './dynamo.js'
+import { ignoreConditionFailed, type DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
 import { PAGE_ITEMS } from './link-store.js'
 import { andFilters, queryBatch, searchFilter, type Filter } from './list-query.js'
@@ -507,7 +507,7 @@ export function dynamoInviteStore(
         await send(releaseCommand(addr, inviteId, item, memoryFrom))
         return
       } catch (error) {
-        if (!(error instanceof ConditionalCheckFailedException)) throw error
+        ignoreConditionFailed(error)
       }
     }
   }

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { icons } from 'lucide'
 import type { SocialNetwork } from '../../config/site-schema.js'
+import { escapeHtml } from './html.js'
 
 export const SOCIAL_LABELS: Record<SocialNetwork, string> = {
   linkedin: 'LinkedIn',
@@ -19,8 +20,6 @@ export const SOCIAL_LABELS: Record<SocialNetwork, string> = {
 const vendorFile = (path: string): string =>
   readFileSync(new URL(`../../vendor/${path}`, import.meta.url), 'utf8')
 
-const escapeAttr = (value: string): string => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
-
 const pascalName = (name: string): string =>
   name
     .split('-')
@@ -35,19 +34,12 @@ export function lucideIcon(name: string, className = 'size-4'): string {
   const children = node
     .map(([tag, attrs]) => {
       const rendered = Object.entries(attrs)
-        .map(([key, value]) => `${key}="${escapeAttr(String(value))}"`)
+        .map(([key, value]) => `${key}="${escapeHtml(String(value))}"`)
         .join(' ')
       return `<${tag} ${rendered}/>`
     })
     .join('')
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="${escapeAttr(className)}" aria-hidden="true">${children}</svg>`
-}
-
-export function fillIcons(html: string): string {
-  return html.replace(
-    /\{\{ICON:([a-z0-9-]+)(?:\|([^}]+))?\}\}/g,
-    (_match, name: string, classes?: string) => lucideIcon(name, classes),
-  )
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="${escapeHtml(className)}" aria-hidden="true">${children}</svg>`
 }
 
 const BRAND_FILES: Record<Exclude<SocialNetwork, 'website'>, string> = {
@@ -71,7 +63,7 @@ export function socialIcon(network: SocialNetwork, className = 'size-4'): string
   const paths = [...source.matchAll(/<path\b[^>]*?\sd="([^"]+)"/g)]
     .map((match) => `<path d="${match[1]}"/>`)
     .join('')
-  return `<svg viewBox="${viewBox}" fill="currentColor" class="${escapeAttr(className)}" aria-hidden="true">${paths}</svg>`
+  return `<svg viewBox="${viewBox}" fill="currentColor" class="${escapeHtml(className)}" aria-hidden="true">${paths}</svg>`
 }
 
 export const githubMark = (className?: string): string => socialIcon('github', className)
@@ -93,6 +85,6 @@ export function flagSvg(code: string): string {
   const body = source.replace(/<\?xml[^>]*\?>/g, '').trim()
   return body.replace(/<svg\b([^>]*)>/, (_match, attrs: string) => {
     const kept = attrs.replace(/\s(?:id|width|height)="[^"]*"/g, '')
-    return `<svg${kept} class="inline-block h-3 w-4 align-[-1px] rounded-[2px]" role="img" aria-label="${escapeAttr(name)}">`
+    return `<svg${kept} class="inline-block h-3 w-4 align-[-1px] rounded-[2px]" role="img" aria-label="${escapeHtml(name)}">`
   })
 }

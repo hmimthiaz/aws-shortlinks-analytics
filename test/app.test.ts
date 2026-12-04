@@ -22,6 +22,22 @@ describe('buildApp', () => {
     expect(main.stackName).toBe('shortlinks-example-com-app')
   })
 
+  it('names stacks and resources from stackSlug but keeps hostnames on the domain', () => {
+    const built = buildApp(
+      { ...loadConfig('test/fixtures/deploy.json'), stackSlug: 'my-links' },
+      testApp(),
+    )
+    expect(built.main.stackName).toBe('shortlinks-my-links-app')
+    expect(built.appSite.stackName).toBe('shortlinks-my-links-admin')
+    const edgeTemplate = Template.fromStack(built.edge)
+    edgeTemplate.hasResourceProperties('AWS::WAFv2::WebACL', {
+      Name: 'shortlinks-my-links-redirect-acl',
+    })
+    edgeTemplate.hasResourceProperties('AWS::CertificateManager::Certificate', {
+      DomainName: 'example.com',
+    })
+  })
+
   it('tags the edge certificate', () => {
     Template.fromStack(edge).hasResourceProperties('AWS::CertificateManager::Certificate', {
       Tags: Match.arrayWith([
@@ -53,5 +69,16 @@ describe('buildApp', () => {
     expect(appSite.stackName).toBe('shortlinks-example-com-admin')
     expect(appSite.region).toBe('eu-west-1')
     expect(appSite.dependencies).toContain(main)
+  })
+
+  it('orders the logs stack after the app site stack only when app access logs are on', () => {
+    app.synth()
+    expect(logs.dependencies).not.toContain(appSite)
+    const pro = buildApp(
+      { ...loadConfig('test/fixtures/deploy.json'), appPricingPlan: 'pro' },
+      testApp(),
+    )
+    pro.app.synth()
+    expect(pro.logs.dependencies).toContain(pro.appSite)
   })
 })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { NEUTRAL_SITE } from '../config/site-load.js'
 import { renderSite, SITE_DIR, type SiteValues } from '../lib/site-bucket.js'
-import { fillIcons } from '../lib/site/icons.js'
+import { lucideIcon } from '../lib/site/icons.js'
 
 const values = (more: Partial<SiteValues> = {}): SiteValues => ({
   domain: 'example.com',
@@ -85,7 +85,7 @@ describe('error pages', () => {
         expect(html.match(/<h1[\s>]/g)).toHaveLength(1)
         expect(squashed).toContain(
           squash(
-            `<div class="icon-tile !size-16 !rounded-2xl" aria-hidden="true">${fillIcons(`{{ICON:${page.icon}|size-8 text-base-content/60}}`)}</div>`,
+            `<div class="icon-tile !size-16 !rounded-2xl" aria-hidden="true">${lucideIcon(page.icon, 'size-8 text-base-content/60')}</div>`,
           ),
         )
       })

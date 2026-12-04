@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NEUTRAL_SITE, type LoadedSite } from '../config/site-load.js'
-import { renderSite, SITE_DIR, type SiteValues } from '../lib/site-bucket.js'
+import { pageContext, renderSite, SITE_DIR, type SiteValues } from '../lib/site-bucket.js'
 import { faqItems } from '../lib/site/faq.js'
 import type { PageContext } from '../lib/site/sections.js'
 
@@ -42,15 +42,8 @@ const section = (html: string, id: string): string => {
   return html.slice(start, html.indexOf('</section>', start))
 }
 
-const context = (content: LoadedSite['content'] = {}): PageContext => ({
-  file: 'index.html',
-  values: values({}, content),
-  link: { domain: 'example.com', appHost: 'app.example.com' },
-  appUrl: 'https://app.example.com/',
-  sourceUrl: 'https://github.com/example/project',
-  readmeUrl: 'https://github.com/example/project/blob/main/README.md',
-  indexed: true,
-})
+const context = (content: LoadedSite['content'] = {}): PageContext =>
+  pageContext('index.html', values({}, content))
 
 describe('how to join', () => {
   it('has four steps with invites on and fills the day counts', () => {
@@ -119,11 +112,20 @@ describe('faq', () => {
     expect(items[4]?.text).toContain('works & is free.')
   })
 
-  it('keeps the screen-reader note out of the plain text answer', () => {
+  it('leaves link decoration to the page and keeps the plain text answer clean', () => {
     const items = faqItems(
       context({ home: { extraFaq: [{ q: 'Docs?', a: 'See [docs](https://other.org/docs).' }] } }),
     )
-    expect(items[4]?.html).toContain('(opens in a new tab)')
+    expect(items[4]?.html).not.toContain('(opens in a new tab)')
     expect(items[4]?.text).toBe('See docs.')
+    expect(
+      section(
+        home(
+          {},
+          { home: { extraFaq: [{ q: 'Docs?', a: 'See [docs](https://other.org/docs).' }] } },
+        ),
+        'faq',
+      ).match(/href="https:\/\/other\.org\/docs" rel="noopener noreferrer" target="_blank"/g),
+    ).toHaveLength(1)
   })
 })
