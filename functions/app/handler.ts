@@ -1,6 +1,8 @@
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import { dynamoBlocklistStore } from '../../src/check/blocklist.js'
 import { liveLinkChecker } from '../../src/check/live-checker.js'
+import { createRecaptcha } from '../../src/check/recaptcha.js'
+import { secretApiKey } from '../../src/check/web-risk.js'
 import { mailNotify } from '../../src/mail/mail-notify.js'
 import { liveSesSend, sesMailer } from '../../src/mail/ses-mailer.js'
 import { createAddressKeyLoader } from '../../src/shared/address-key.js'
@@ -10,6 +12,8 @@ import { memberBlocker } from './account-routes.js'
 import { createActorResolver, type ResolveActor } from './actor.js'
 import { createApi, type ApiRequest } from './api.js'
 import { createAuthRoutes, type AuthRoutes } from './auth.js'
+import { CONTACT_PATH, createContactRoute } from './contact-route.js'
+import { dynamoContactStore } from './contact-store.js'
 import { liveDocSend } from './dynamo.js'
 import {
   errorResult,
@@ -36,6 +40,7 @@ export interface AppDeps {
   resolveActor: ResolveActor
   auth: AuthRoutes
   api: (req: ApiRequest) => Promise<Result>
+  contact?: (event: APIGatewayProxyEventV2) => Promise<Result>
 }
 
 type Handler = (event: APIGatewayProxyEventV2) => Promise<Result>
@@ -70,6 +75,7 @@ const ROUTE_WORDS = new Set([
   'blocklist',
   'confirm',
   'reenable',
+  'contact',
 ])
 
 function routeTemplate(path: string): string {
@@ -99,6 +105,8 @@ function authRoute(
 
 export function createHandler(deps: AppDeps): Handler {
   async function dispatch(event: APIGatewayProxyEventV2, method: string, path: string) {
+    if (path === CONTACT_PATH)
+      return deps.contact ? deps.contact(event) : errorResult(404, 'not_found')
     if (method !== 'GET' && !hasCsrfHeader(event)) return errorResult(403, 'csrf_header_missing')
     if (path.startsWith(AUTH_PREFIX)) return authRoute(deps.auth, method, path, event)
     if (!path.startsWith('/api/')) return errorResult(404, 'not_found')
@@ -223,6 +231,24 @@ function liveDeps(): AppDeps {
       maxRedirectHops: settings.limits.maxRedirectHops,
       timeZone: requireEnv('TIME_ZONE'),
       now,
+    }),
+    ...(settings.contactForm && {
+      contact: createContactRoute({
+        settings,
+        store: dynamoContactStore({
+          tableName: requireEnv('TABLE_NAME'),
+          send,
+          timeZone: requireEnv('TIME_ZONE'),
+          limits: settings.limits,
+        }),
+        recaptcha: createRecaptcha({
+          ...settings.contactForm,
+          hostname: settings.domain,
+          apiKey: secretApiKey(requireEnv('RECAPTCHA_SECRET'), 3000),
+        }),
+        mailer,
+        now,
+      }),
     }),
   }
 }

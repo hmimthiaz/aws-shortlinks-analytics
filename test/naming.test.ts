@@ -57,6 +57,7 @@ describe('siteNames', () => {
       googleOAuthSecret: 'shortlinks-example-com/google-oauth',
       addressKeySecret: 'shortlinks-example-com/address-key',
       webRiskSecret: 'shortlinks-example-com/web-risk',
+      recaptchaSecret: 'shortlinks-example-com/recaptcha',
       accessLogGroup: '/aws/vendedlogs/shortlinks-example-com/redirect-access',
       statsLogGroup: '/aws/vendedlogs/states/shortlinks-example-com-stats',
       recheckFailedAlarm: 'shortlinks-example-com-recheck-failed',
