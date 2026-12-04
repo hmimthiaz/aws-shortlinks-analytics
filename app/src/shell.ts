@@ -57,6 +57,20 @@ function navItem(href: string, name: IconName, label: string, extra?: Node): HTM
   return h('li', {}, link)
 }
 
+let messagesBadge: HTMLElement | undefined
+
+function showUnread(count: number): void {
+  if (!messagesBadge) return
+  messagesBadge.hidden = count <= 0
+  messagesBadge.replaceChildren(count <= 0 ? '' : count > 99 ? '99+' : String(count))
+}
+
+export async function refreshMessagesBadge(): Promise<void> {
+  const res = await api('/api/me')
+  const unread = (res.body as { unreadMessages?: unknown } | null)?.unreadMessages
+  if (res.status === 200 && typeof unread === 'number') showUnread(unread)
+}
+
 function navMenu(me: Me): HTMLElement {
   const nav = h(
     'nav',
@@ -74,15 +88,8 @@ function navMenu(me: Me): HTMLElement {
       pending > 0
         ? h('span', { class: 'badge badge-sm badge-primary ml-auto' }, String(pending))
         : undefined
-    const unread = me.unreadMessages
-    const messagesBadge =
-      unread !== undefined && unread > 0
-        ? h(
-            'span',
-            { class: 'badge badge-sm badge-primary ml-auto' },
-            unread > 99 ? '99+' : String(unread),
-          )
-        : undefined
+    messagesBadge = h('span', { class: 'badge badge-sm badge-primary ml-auto' })
+    showUnread(me.unreadMessages ?? 0)
     nav.append(
       h(
         'ul',

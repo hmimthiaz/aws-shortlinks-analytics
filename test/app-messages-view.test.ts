@@ -11,8 +11,11 @@ import {
 
 const apiMock = vi.hoisted(() => vi.fn())
 const toastMock = vi.hoisted(() => vi.fn())
+const refreshMock = vi.hoisted(() => vi.fn())
 vi.mock('../app/src/api.js', () => ({ api: apiMock }))
 vi.mock('../app/src/ui/toast.js', () => ({ toast: toastMock }))
+
+vi.mock('../app/src/shell.js', () => ({ refreshMessagesBadge: refreshMock }))
 
 const { renderAdminMessages } = await import('../app/src/admin-messages-view.js')
 
@@ -72,6 +75,7 @@ beforeEach(() => {
   ;({ root, body } = installFakeDom('#/admin/messages'))
   apiMock.mockReset()
   toastMock.mockReset()
+  refreshMock.mockReset()
   onSignedOut.mockReset()
 })
 
@@ -98,6 +102,7 @@ describe('renderAdminMessages', () => {
     expect(dialog.all().some((n) => n.attrs.href === 'mailto:sam@example.com')).toBe(true)
     const patches = methodCalls('PATCH')
     expect(patches).toEqual([['/api/admin/messages/m1', { method: 'PATCH', body: { read: true } }]])
+    expect(refreshMock).toHaveBeenCalledTimes(1)
   })
 
   it('links a harmful-link report to its page', async () => {
@@ -121,6 +126,7 @@ describe('renderAdminMessages', () => {
       method: 'PATCH',
       body: { read: false },
     })
+    expect(refreshMock).toHaveBeenCalledTimes(1)
   })
 
   it('deletes only after confirmation', async () => {
@@ -135,5 +141,6 @@ describe('renderAdminMessages', () => {
     await flush()
     expect(apiMock).toHaveBeenCalledWith('/api/admin/messages/m2', { method: 'DELETE' })
     expect(toastMock).toHaveBeenCalledWith('Message deleted.', 'success')
+    expect(refreshMock).toHaveBeenCalledTimes(1)
   })
 })

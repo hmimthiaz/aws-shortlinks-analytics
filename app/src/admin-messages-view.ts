@@ -7,6 +7,7 @@ import { api } from './api.js'
 import { clear, h } from './dom.js'
 import { errorText, formatDate } from './format.js'
 import { memberSettings } from './me.js'
+import { refreshMessagesBadge } from './shell.js'
 import { confirmDialog } from './ui/confirm.js'
 import { openDialog } from './ui/dialog.js'
 import { mountList } from './ui/list.js'
@@ -50,7 +51,10 @@ export async function renderAdminMessages(root: HTMLElement, ctx: ViewContext): 
       onSignedOut()
       return false
     }
-    if (res.status >= 200 && res.status < 300) return true
+    if (res.status >= 200 && res.status < 300) {
+      void refreshMessagesBadge()
+      return true
+    }
     toast(errorText(res.body), 'error')
     return false
   }
