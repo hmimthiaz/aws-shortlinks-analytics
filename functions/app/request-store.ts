@@ -11,7 +11,7 @@ import {
   requestKey,
   type RequestState,
 } from '../../src/shared/table-keys.js'
-import type { DocSend } from './dynamo.js'
+import { ignoreConditionFailed, type DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
 import {
   memberMark,
@@ -295,7 +295,7 @@ export function dynamoRequestStore(tableName: string, send: DocSend): RequestSto
           }),
         )
       } catch (error) {
-        if (!(error instanceof ConditionalCheckFailedException)) throw error
+        ignoreConditionFailed(error)
       }
     },
   }

@@ -2,6 +2,20 @@ export const CONTACT_TOPICS = ['question', 'harm', 'data', 'invite', 'other'] as
 
 export type ContactTopic = (typeof CONTACT_TOPICS)[number]
 
+/** A contact message as the admin messages API sends it. */
+export interface MessageView {
+  id: string
+  receivedAt: string
+  topic: ContactTopic
+  name: string
+  email: string
+  message: string
+  shortLink?: string
+  score?: number
+  read: boolean
+  expiresAt: string
+}
+
 export const CONTACT_TOPIC_LABELS: Readonly<Record<ContactTopic, string>> = {
   question: 'Question',
   harm: 'Harmful link',

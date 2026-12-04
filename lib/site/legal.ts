@@ -1,3 +1,4 @@
+import type { Block } from '../../config/site-schema.js'
 import { renderBlocks } from './blocks.js'
 import { escapeHtml } from './html.js'
 import { formatInline } from './inline.js'
@@ -19,16 +20,21 @@ export function renderTermsIndependenceExtra(ctx: PageContext): string {
   return extra ? `<p>${formatInline(extra, ctx.link)}</p>` : ''
 }
 
-export function renderTermsExtra(ctx: PageContext): string {
-  const blocks = ctx.values.site.content.legal?.terms?.extraBlocks
+function renderExtraBlocks(
+  ctx: PageContext,
+  blocks: Block[] | undefined,
+  headingIds: boolean,
+): string {
   if (!blocks) return ''
-  return renderBlocks(blocks, { ...ctx.link, images: ctx.values.site.images })
+  return renderBlocks(blocks, { ...ctx.link, images: ctx.values.site.images, headingIds })
+}
+
+export function renderTermsExtra(ctx: PageContext): string {
+  return renderExtraBlocks(ctx, ctx.values.site.content.legal?.terms?.extraBlocks, false)
 }
 
 export function renderPrivacyExtra(ctx: PageContext): string {
-  const blocks = ctx.values.site.content.legal?.privacy?.extraBlocks
-  if (!blocks) return ''
-  return renderBlocks(blocks, { ...ctx.link, images: ctx.values.site.images, headingIds: true })
+  return renderExtraBlocks(ctx, ctx.values.site.content.legal?.privacy?.extraBlocks, true)
 }
 
 export function renderPrivacyRetention(ctx: PageContext): string {

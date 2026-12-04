@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CONTACT_TOPICS, type ContactTopic } from '../../src/shared/contact.js'
+import { CONTACT_TOPICS, type ContactTopic, type MessageView } from '../../src/shared/contact.js'
 import { MESSAGES_INDEX_PK } from '../../src/shared/table-keys.js'
 import type { ApiDeps, ApiRequest, Routes } from './api.js'
 import type { ContactStore, MessageItem } from './contact-store.js'
@@ -15,7 +15,7 @@ const methodNotAllowed = (): Result => errorResult(405, 'method_not_allowed')
 const invalidRequest = (): Result => errorResult(400, 'invalid_request')
 const patchBody = z.strictObject({ read: z.boolean() })
 
-function view(message: MessageItem) {
+function view(message: MessageItem): MessageView {
   return {
     id: message.id,
     receivedAt: message.receivedAt,

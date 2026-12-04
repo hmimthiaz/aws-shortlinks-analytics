@@ -1,8 +1,5 @@
-import {
-  CONTACT_TOPIC_LABELS,
-  CONTACT_TOPICS,
-  type ContactTopic,
-} from '../../src/shared/contact.js'
+import { CONTACT_TOPIC_LABELS, CONTACT_TOPICS, type MessageView } from '../../src/shared/contact.js'
+import { codeFromPath } from '../../src/shared/link-code-rules.js'
 import { api } from './api.js'
 import { clear, h } from './dom.js'
 import { errorText, formatDate } from './format.js'
@@ -16,25 +13,8 @@ import { emptyState, row } from './ui/rows.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
 
-interface MessageItem {
-  id: string
-  receivedAt: string
-  topic: ContactTopic
-  name: string
-  email: string
-  message: string
-  shortLink?: string
-  score?: number
-  read: boolean
-  expiresAt: string
-}
-
-function messagePath(item: MessageItem): string {
+function messagePath(item: MessageView): string {
   return `/api/admin/messages/${encodeURIComponent(item.id)}`
-}
-
-function linkCode(shortLink: string): string {
-  return shortLink.split('/').filter(Boolean).pop() ?? ''
 }
 
 export async function renderAdminMessages(root: HTMLElement, ctx: ViewContext): Promise<void> {
@@ -43,7 +23,7 @@ export async function renderAdminMessages(root: HTMLElement, ctx: ViewContext): 
   clear(root)
 
   async function send(
-    item: MessageItem,
+    item: MessageView,
     options: { method: 'PATCH' | 'DELETE'; body?: unknown },
   ): Promise<boolean> {
     const res = await api(messagePath(item), options)
@@ -56,7 +36,7 @@ export async function renderAdminMessages(root: HTMLElement, ctx: ViewContext): 
     return false
   }
 
-  function showMessage(item: MessageItem, reload: () => void): void {
+  function showMessage(item: MessageView, reload: () => void): void {
     const details = [
       item.email,
       CONTACT_TOPIC_LABELS[item.topic],
@@ -80,8 +60,8 @@ export async function renderAdminMessages(root: HTMLElement, ctx: ViewContext): 
       h('div', { class: 'text-xs text-base-content/60 mt-1' }, details.join(' · ')),
       h('p', { class: 'mt-3 whitespace-pre-wrap break-words' }, item.message),
     ]
-    if (item.topic === 'harm' && item.shortLink) {
-      const code = linkCode(item.shortLink)
+    const code = item.shortLink ? codeFromPath(new URL(item.shortLink).pathname) : null
+    if (item.topic === 'harm' && item.shortLink && code !== null) {
       content.push(
         h(
           'div',
@@ -122,7 +102,7 @@ export async function renderAdminMessages(root: HTMLElement, ctx: ViewContext): 
     })
   }
 
-  function open(item: MessageItem, reload: () => void): void {
+  function open(item: MessageView, reload: () => void): void {
     showMessage(item, reload)
     if (!item.read)
       void send(item, { method: 'PATCH', body: { read: true } }).then((ok) => {
@@ -130,7 +110,7 @@ export async function renderAdminMessages(root: HTMLElement, ctx: ViewContext): 
       })
   }
 
-  function renderRow(item: MessageItem, reload: () => void): HTMLElement {
+  function renderRow(item: MessageView, reload: () => void): HTMLElement {
     const body = h(
       'button',
       { type: 'button', class: 'text-left line-clamp-2 hover:underline', title: 'Read in full' },
@@ -159,7 +139,7 @@ export async function renderAdminMessages(root: HTMLElement, ctx: ViewContext): 
     }),
     listRoot,
   )
-  mountList<MessageItem>(listRoot, {
+  mountList<MessageView>(listRoot, {
     endpoint: '/api/admin/messages',
     searchPlaceholder: 'Search name, email or short link',
     filter: {

@@ -11,7 +11,7 @@ import {
 } from '../../src/shared/table-keys.js'
 import { searchText } from '../../src/shared/search.js'
 import { DAY_MS } from '../../src/shared/time.js'
-import type { DocSend } from './dynamo.js'
+import { ignoreConditionFailed, type DocSend } from './dynamo.js'
 import type { AllLinksPageKey, IndexPageKey } from './index-cursor.js'
 import { andFilters, queryBatch, searchFilter, type Filter } from './list-query.js'
 
@@ -319,7 +319,7 @@ export function dynamoLinkStore(
       const out = await send(new UpdateCommand(input))
       return { ok: true, link: toView(out.Attributes ?? {}) }
     } catch (error) {
-      if (!(error instanceof ConditionalCheckFailedException)) throw error
+      ignoreConditionFailed(error)
       const current = await get(code)
       if (!current) return { ok: false, reason: 'not_found' }
       if (current.status === 'removed') return { ok: false, reason: 'link_removed' }

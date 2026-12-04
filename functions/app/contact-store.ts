@@ -1,5 +1,4 @@
 import {
-  ConditionalCheckFailedException,
   TransactionCanceledException,
   TransactionConflictException,
 } from '@aws-sdk/client-dynamodb'
@@ -13,6 +12,7 @@ import {
 } from '@aws-sdk/lib-dynamodb'
 import type { ContactTopic } from '../../src/shared/contact.js'
 import { searchText } from '../../src/shared/search.js'
+import { DAY_MS } from '../../src/shared/time.js'
 import {
   contactCountKey,
   INDEX_NAME,
@@ -22,12 +22,11 @@ import {
   submissionKey,
 } from '../../src/shared/table-keys.js'
 import { localDate } from '../stats/day-window.js'
-import type { DocSend } from './dynamo.js'
+import { ignoreConditionFailed, type DocSend } from './dynamo.js'
 import type { IndexPageKey } from './index-cursor.js'
 import { andFilters, queryBatch, searchFilter, type BaseQuery, type Filter } from './list-query.js'
 
 const DAY_SECONDS = 86_400
-const DAY_MS = DAY_SECONDS * 1000
 const COUNTER_TTL_SECONDS = 3 * DAY_SECONDS
 const STALE_CLAIM_MS = 60_000
 const CCF = 'ConditionalCheckFailed'
@@ -168,7 +167,7 @@ export function dynamoContactStore(deps: ContactStoreDeps): ContactStore {
         )
         return 'new'
       } catch (error) {
-        if (!(error instanceof ConditionalCheckFailedException)) throw error
+        ignoreConditionFailed(error)
       }
       const result = await send(
         new GetCommand({ TableName: tableName, Key: submissionKey(id), ConsistentRead: true }),
@@ -188,7 +187,7 @@ export function dynamoContactStore(deps: ContactStoreDeps): ContactStore {
           }),
         )
       } catch (error) {
-        if (!(error instanceof ConditionalCheckFailedException)) throw error
+        ignoreConditionFailed(error)
       }
     },
 
@@ -196,7 +195,7 @@ export function dynamoContactStore(deps: ContactStoreDeps): ContactStore {
       try {
         await send(new UpdateCommand(markDone(id, now)))
       } catch (error) {
-        if (!(error instanceof ConditionalCheckFailedException)) throw error
+        ignoreConditionFailed(error)
       }
     },
 
@@ -217,8 +216,8 @@ export function dynamoContactStore(deps: ContactStoreDeps): ContactStore {
         await retryConflicts(() => send(command))
         return true
       } catch (error) {
-        if (error instanceof ConditionalCheckFailedException) return false
-        throw error
+        ignoreConditionFailed(error)
+        return false
       }
     },
 
@@ -346,8 +345,8 @@ export function dynamoContactStore(deps: ContactStoreDeps): ContactStore {
         )
         return true
       } catch (error) {
-        if (error instanceof ConditionalCheckFailedException) return false
-        throw error
+        ignoreConditionFailed(error)
+        return false
       }
     },
 

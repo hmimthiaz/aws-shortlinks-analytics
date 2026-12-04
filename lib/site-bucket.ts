@@ -99,11 +99,15 @@ function isBinaryKey(key: string): boolean {
   return BINARY_DIRS.some((binaryDir) => key.startsWith(binaryDir))
 }
 
+function walkFiles(root: string): { name: string; path: string }[] {
+  return readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => ({ name: entry.name, path: join(entry.parentPath, entry.name) }))
+}
+
 function readSiteFiles(dir: string): Map<string, string> {
   const files = new Map<string, string>()
-  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue
-    const path = join(entry.parentPath, entry.name)
+  for (const { path } of walkFiles(dir)) {
     const key = siteKey(dir, path)
     if (isBinaryKey(key)) continue
     if (!TEXT_EXTENSIONS.has(extname(path))) {
@@ -147,10 +151,8 @@ export function siteBinaryFiles(dir: string, values: SiteValues): Map<string, Bu
   for (const binaryDir of BINARY_DIRS) {
     const root = join(dir, binaryDir)
     if (!existsSync(root)) continue
-    for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
-      if (!entry.isFile() || entry.name.startsWith('.')) continue
-      const path = join(entry.parentPath, entry.name)
-      files.set(siteKey(dir, path), readFileSync(path))
+    for (const { name, path } of walkFiles(root)) {
+      if (!name.startsWith('.')) files.set(siteKey(dir, path), readFileSync(path))
     }
   }
   for (const image of values.site.images.values()) {
