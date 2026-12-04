@@ -18,6 +18,9 @@ import {
 import type { Limits } from '../../config/schema.js'
 import {
   addrKey,
+  GRANT_SLOT_PREFIX,
+  grantIndexKey,
+  grantKey,
   INDEX_NAME,
   linkKey,
   memberKey,
@@ -271,6 +274,30 @@ async function deletePartition(
   await deps.send(new DeleteCommand({ TableName: deps.table, Key: requestKey(googleSub) }))
 }
 
+async function deleteGrants(deps: PurgeDeps, googleSub: string): Promise<void> {
+  const slots = await queryAll(deps, {
+    TableName: deps.table,
+    KeyConditionExpression: 'pk = :pk AND begins_with(sk, :slot)',
+    ExpressionAttributeValues: { ':pk': memberPartition(googleSub), ':slot': GRANT_SLOT_PREFIX },
+    ConsistentRead: true,
+    ProjectionExpression: 'grantId',
+  })
+  const indexed = await queryAll(deps, {
+    TableName: deps.table,
+    IndexName: INDEX_NAME,
+    KeyConditionExpression: 'gsi1pk = :pk',
+    ExpressionAttributeValues: { ':pk': grantIndexKey(googleSub, '', '').gsi1pk },
+    ProjectionExpression: 'pk, sk',
+  })
+  const keys = new Map<string, ItemKey>()
+  for (const slot of slots) {
+    const key = grantKey(String(slot.grantId))
+    keys.set(key.pk, key)
+  }
+  for (const item of indexed) keys.set(String(item.pk), keyOf(item))
+  await deleteKeys(deps, deps.table, [...keys.values()])
+}
+
 async function purgeAccount(
   deps: PurgeDeps,
   googleSub: string,
@@ -294,6 +321,7 @@ async function purgeAccount(
     for (const link of links) await purgeLink(deps, String(link.code), now)
     await deleteUsers(deps, usernames)
   }
+  await deleteGrants(deps, googleSub)
   const addr = typeof member.Item?.addr === 'string' ? member.Item.addr : undefined
   await deletePartition(deps, googleSub, seenDeletedAt, addr, now)
 }
