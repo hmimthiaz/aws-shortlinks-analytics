@@ -108,8 +108,6 @@ const LINK_PATH = /^\/api\/links\/([^/]+)$/
 const LINK_ACTION_PATH = /^\/api\/links\/([^/]+)\/(stats|restore)$/
 const ADMIN_LINKS_PATH = '/api/admin/links'
 const RESTORE_PATH = '/api/account/restore'
-// Owners counted as the admin's own: links the seed script still writes.
-const SEED_OWNER = 'seed-script'
 
 const notFound = (): Result => errorResult(404, 'not_found')
 const invalidRequest = (): Result => errorResult(400, 'invalid_request')
@@ -351,9 +349,9 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
     }
     if (link.deletedAt !== undefined) return linkDeleted()
     if (!actor.isAdmin && isLocked(link)) return linkLocked()
-    const owners = actor.isAdmin ? [actor.googleSub, SEED_OWNER] : [actor.googleSub]
+    const owners = [actor.googleSub]
     const ownerOnly = link.ownerDisabled !== undefined && link.adminDisabled === undefined
-    if (parsed.data.disabled === false && ownerOnly && !owners.includes(link.ownerId ?? '')) {
+    if (parsed.data.disabled === false && ownerOnly && link.ownerId !== actor.googleSub) {
       return errorResult(409, 'owner_disabled', 'The owner switched this link off.')
     }
     const change: LinkPatch = {}

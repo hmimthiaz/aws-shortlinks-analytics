@@ -84,7 +84,7 @@ const principles = (sourceUrl: string) => [
   {
     icon: 'hand-heart',
     title: 'Invite-only, on purpose',
-    text: 'Everyone who can make a link was invited or approved. That keeps the domain clean and trusted.',
+    text: 'Everyone who can make a link was invited or approved.',
   },
   {
     icon: 'eye-off',

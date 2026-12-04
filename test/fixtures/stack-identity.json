@@ -6,16 +6,16 @@
         "Name": "shortlinks-example-com-admin-acl"
       }
     },
+    "AppCertificateE0EB6E86": {
+      "Type": "AWS::CertificateManager::Certificate",
+      "names": {
+        "DomainName": "app.example.com"
+      }
+    },
     "AuthCertificateC5D33BF2": {
       "Type": "AWS::CertificateManager::Certificate",
       "names": {
         "DomainName": "auth.example.com"
-      }
-    },
-    "Certificate4E7ABB08": {
-      "Type": "AWS::CertificateManager::Certificate",
-      "names": {
-        "DomainName": "example.com"
       }
     },
     "EdgeAlertsF9B2A836": {
@@ -23,6 +23,10 @@
       "names": {
         "TopicName": "shortlinks-example-com-edge-alerts"
       }
+    },
+    "EdgeAlertsPolicyFD244E22": {
+      "Type": "AWS::SNS::TopicPolicy",
+      "names": {}
     },
     "EdgeAlertsopsexamplecomDAD6C364": {
       "Type": "AWS::SNS::Subscription",
@@ -32,6 +36,12 @@
       "Type": "AWS::WAFv2::WebACL",
       "names": {
         "Name": "shortlinks-example-com-redirect-acl"
+      }
+    },
+    "SiteCertificate38C247F6": {
+      "Type": "AWS::CertificateManager::Certificate",
+      "names": {
+        "DomainName": "example.com"
       }
     },
     "WafBlockedAlarmDCED7EEA": {
@@ -88,6 +98,10 @@
         "TopicName": "shortlinks-example-com-alerts"
       }
     },
+    "AlertsPolicy425C338D": {
+      "Type": "AWS::SNS::TopicPolicy",
+      "names": {}
+    },
     "Alertsopsexamplecom487C7FF2": {
       "Type": "AWS::SNS::Subscription",
       "names": {}
@@ -118,9 +132,105 @@
         "TableName": "shortlinks-example-com-data"
       }
     },
+    "FetcherFunctionDA449882": {
+      "Type": "AWS::Lambda::Function",
+      "names": {
+        "FunctionName": "shortlinks-example-com-fetcher"
+      }
+    },
+    "FetcherLogs7C04D0EF": {
+      "Type": "AWS::Logs::LogGroup",
+      "names": {
+        "LogGroupName": "/aws/lambda/shortlinks-example-com-fetcher"
+      }
+    },
+    "FetcherRoleCB172EC2": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "FetcherRoleDefaultPolicy4CB3D8B7": {
+      "Type": "AWS::IAM::Policy",
+      "names": {}
+    },
+    "MailBounceRateAlarm097D5817": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "names": {
+        "AlarmName": "shortlinks-example-com-mail-bounces"
+      }
+    },
+    "MailComplaintRateAlarm90E8FAF7": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "names": {
+        "AlarmName": "shortlinks-example-com-mail-complaints"
+      }
+    },
+    "MailConfigSetC846309B": {
+      "Type": "AWS::SES::ConfigurationSet",
+      "names": {
+        "Name": "shortlinks-example-com-mail"
+      }
+    },
+    "MailConfigSetEvents2C349B8D": {
+      "Type": "AWS::SES::ConfigurationSetEventDestination",
+      "names": {}
+    },
+    "MailDkimRecord1523D1070": {
+      "Type": "AWS::Route53::RecordSet",
+      "names": {
+        "Name": "<token>"
+      }
+    },
+    "MailDkimRecord26232ECD4": {
+      "Type": "AWS::Route53::RecordSet",
+      "names": {
+        "Name": "<token>"
+      }
+    },
+    "MailDkimRecord31D29CABA": {
+      "Type": "AWS::Route53::RecordSet",
+      "names": {
+        "Name": "<token>"
+      }
+    },
+    "MailIdentity4EC7C521": {
+      "Type": "AWS::SES::EmailIdentity",
+      "names": {}
+    },
     "MonthlyBudget": {
       "Type": "AWS::Budgets::Budget",
       "names": {}
+    },
+    "RecheckFailedAlarm0853A8BF": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "names": {
+        "AlarmName": "shortlinks-example-com-recheck-failed"
+      }
+    },
+    "RecheckFunction93231C6B": {
+      "Type": "AWS::Lambda::Function",
+      "names": {
+        "FunctionName": "shortlinks-example-com-recheck"
+      }
+    },
+    "RecheckLogsF31B203B": {
+      "Type": "AWS::Logs::LogGroup",
+      "names": {
+        "LogGroupName": "/aws/lambda/shortlinks-example-com-recheck"
+      }
+    },
+    "RecheckRole62824609": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "RecheckRoleDefaultPolicyA22E19EC": {
+      "Type": "AWS::IAM::Policy",
+      "names": {}
+    },
+    "RecheckSchedule7CD51386": {
+      "Type": "AWS::Scheduler::Schedule",
+      "names": {
+        "Name": "shortlinks-example-com-recheck"
+      }
     },
     "RedirectCdnApexFED7D949": {
       "Type": "AWS::Route53::RecordSet",
@@ -137,7 +247,7 @@
     "RedirectCdnDistribution2D2901CD": {
       "Type": "AWS::CloudFront::Distribution",
       "names": {
-        "DistributionConfig.Aliases": ["example.com"]
+        "DistributionConfig.Aliases": ["example.com", "www.example.com"]
       }
     },
     "RedirectCdnDistributionOrigin1FunctionUrlOriginAccessControlC25C1C7B": {
@@ -166,6 +276,86 @@
         "Name": "shortlinks-example-com-referrer-host"
       }
     },
+    "RedirectCdnSiteBinaryAvifAwsCliLayer633B5E4F": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryAvifCustomResource4C19C198": {
+      "Type": "Custom::CDKBucketDeployment",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryIcoAwsCliLayerBA429497": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryIcoCustomResource844E0A4D": {
+      "Type": "Custom::CDKBucketDeployment",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryJpegAwsCliLayer05AE29CF": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryJpegCustomResource58D515D7": {
+      "Type": "Custom::CDKBucketDeployment",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryJpgAwsCliLayer7624F19F": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryJpgCustomResource4BED57E9": {
+      "Type": "Custom::CDKBucketDeployment",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryPngAwsCliLayer7156B855": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryPngCustomResource0890EA92": {
+      "Type": "Custom::CDKBucketDeployment",
+      "names": {}
+    },
+    "RedirectCdnSiteBinarySvgAwsCliLayer8D8CAA7C": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "RedirectCdnSiteBinarySvgCustomResource06967ECE": {
+      "Type": "Custom::CDKBucketDeployment",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryTxtAwsCliLayerC1F79919": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryTxtCustomResource9B516BED": {
+      "Type": "Custom::CDKBucketDeployment",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryWebmanifestAwsCliLayer0E47D2C7": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryWebmanifestCustomResource515EDCC9": {
+      "Type": "Custom::CDKBucketDeployment",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryWebpAwsCliLayer9A6BA0AB": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryWebpCustomResource144BF542": {
+      "Type": "Custom::CDKBucketDeployment",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryWoff2AwsCliLayerFDB16BC0": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "RedirectCdnSiteBinaryWoff2CustomResource89171501": {
+      "Type": "Custom::CDKBucketDeployment",
+      "names": {}
+    },
     "RedirectCdnSiteFilesAwsCliLayer111DEF47": {
       "Type": "AWS::Lambda::LayerVersion",
       "names": {}
@@ -182,6 +372,24 @@
       "Type": "AWS::CloudFront::Function",
       "names": {
         "Name": "shortlinks-example-com-site-index"
+      }
+    },
+    "RedirectCdnUtmPassthroughD8986F22": {
+      "Type": "AWS::CloudFront::Function",
+      "names": {
+        "Name": "shortlinks-example-com-utm-tags"
+      }
+    },
+    "RedirectCdnWwwRecordCB8B4261": {
+      "Type": "AWS::Route53::RecordSet",
+      "names": {
+        "Name": "www.example.com."
+      }
+    },
+    "RedirectCdnWwwRecordIpv6728847A9": {
+      "Type": "AWS::Route53::RecordSet",
+      "names": {
+        "Name": "www.example.com."
       }
     },
     "RedirectFunction4F1A8025": {
@@ -207,6 +415,14 @@
       "names": {
         "LogGroupName": "/aws/lambda/shortlinks-example-com-redirect"
       }
+    },
+    "SchedulerRoleForTarget8f1275C2529032": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "SchedulerRoleForTarget8f1275DefaultPolicyFD1AE212": {
+      "Type": "AWS::IAM::Policy",
+      "names": {}
     },
     "SchedulerRoleForTargetb460fa6639D19A": {
       "Type": "AWS::IAM::Role",
@@ -277,6 +493,12 @@
     "StatsFunctionsWriteTotalsServiceRoleDefaultPolicyC777C6A4": {
       "Type": "AWS::IAM::Policy",
       "names": {}
+    },
+    "StatsLogsD60AC7D6": {
+      "Type": "AWS::Logs::LogGroup",
+      "names": {
+        "LogGroupName": "/aws/vendedlogs/states/shortlinks-example-com-stats"
+      }
     },
     "StatsShortSchedule2B425330": {
       "Type": "AWS::Scheduler::Schedule",
@@ -380,16 +602,22 @@
     }
   },
   "Admin": {
+    "AddressKey1F8FD90D": {
+      "Type": "AWS::SecretsManager::Secret",
+      "names": {
+        "Name": "shortlinks-example-com/address-key"
+      }
+    },
     "AdminRecord89D45872": {
       "Type": "AWS::Route53::RecordSet",
       "names": {
-        "Name": "admin.example.com."
+        "Name": "app.example.com."
       }
     },
     "AdminRecordIpv6644EAA13": {
       "Type": "AWS::Route53::RecordSet",
       "names": {
-        "Name": "admin.example.com."
+        "Name": "app.example.com."
       }
     },
     "ApiFunction6BF808ED": {
@@ -414,6 +642,30 @@
     },
     "ApiRoleDefaultPolicyEAA3579A": {
       "Type": "AWS::IAM::Policy",
+      "names": {}
+    },
+    "AppFontsWoff2AwsCliLayer58DFE39A": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "AppFontsWoff2CustomResource76CDBEC0": {
+      "Type": "Custom::CDKBucketDeployment",
+      "names": {}
+    },
+    "AppIconsIcoAwsCliLayerC4465DFC": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "AppIconsIcoCustomResourceE76104CE": {
+      "Type": "Custom::CDKBucketDeployment",
+      "names": {}
+    },
+    "AppIconsPngAwsCliLayer5538F52F": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "names": {}
+    },
+    "AppIconsPngCustomResourceA95D39CC": {
+      "Type": "Custom::CDKBucketDeployment",
       "names": {}
     },
     "AuthAuthRecordF95740A0": {
@@ -444,6 +696,12 @@
         "UserPoolName": "shortlinks-example-com-users"
       }
     },
+    "CleanupSchedule42CE35AB": {
+      "Type": "AWS::Scheduler::Schedule",
+      "names": {
+        "Name": "shortlinks-example-com-cleanup"
+      }
+    },
     "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C81C01536": {
       "Type": "AWS::Lambda::Function",
       "names": {}
@@ -464,10 +722,16 @@
       "Type": "AWS::IAM::Role",
       "names": {}
     },
+    "DigestSchedule04981770": {
+      "Type": "AWS::Scheduler::Schedule",
+      "names": {
+        "Name": "shortlinks-example-com-digest"
+      }
+    },
     "Distribution830FAC52": {
       "Type": "AWS::CloudFront::Distribution",
       "names": {
-        "DistributionConfig.Aliases": ["admin.example.com"]
+        "DistributionConfig.Aliases": ["app.example.com"]
       }
     },
     "DistributionOrigin1S3OriginAccessControlEB606076": {
@@ -489,6 +753,38 @@
       "names": {
         "FunctionName": "<token>"
       }
+    },
+    "JobsFunction0F6DA2A5": {
+      "Type": "AWS::Lambda::Function",
+      "names": {
+        "FunctionName": "shortlinks-example-com-jobs"
+      }
+    },
+    "JobsLogs6D40247A": {
+      "Type": "AWS::Logs::LogGroup",
+      "names": {
+        "LogGroupName": "/aws/lambda/shortlinks-example-com-jobs"
+      }
+    },
+    "JobsMailEventsAllowEventRuleAdminJobsFunction4A33C301FA48E462": {
+      "Type": "AWS::Lambda::Permission",
+      "names": {
+        "FunctionName": "<token>"
+      }
+    },
+    "JobsMailEventsF71BA2EA": {
+      "Type": "AWS::Events::Rule",
+      "names": {
+        "Name": "shortlinks-example-com-mail-events"
+      }
+    },
+    "JobsRole621A81E5": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "JobsRoleDefaultPolicyBB6452F2": {
+      "Type": "AWS::IAM::Policy",
+      "names": {}
     },
     "PageFilesAwsCliLayerA4ACE679": {
       "Type": "AWS::Lambda::LayerVersion",
@@ -514,6 +810,14 @@
     },
     "PagesBucketPolicyE71365C6": {
       "Type": "AWS::S3::BucketPolicy",
+      "names": {}
+    },
+    "SchedulerRoleForTargetdc1178B478632B": {
+      "Type": "AWS::IAM::Role",
+      "names": {}
+    },
+    "SchedulerRoleForTargetdc1178DefaultPolicy35C61F34": {
+      "Type": "AWS::IAM::Policy",
       "names": {}
     }
   }

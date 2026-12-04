@@ -50,7 +50,7 @@ function analyticsCard(siteName: string): string {
   return card(
     'md:col-span-4',
     art,
-    'Click analytics that tell the truth',
+    'Click stats per link',
     "Human clicks by day, country, referrer and device. Recognized bots and link previews are counted separately. Pick 7, 30 or 90 days or a custom range of up to 400 days; days follow the site's time zone. Stats update four times a day.",
   )
 }
@@ -67,7 +67,7 @@ function privacyCard(): string {
   return card(
     'md:col-span-2',
     art,
-    'Private by design',
+    'No IP addresses stored',
     "No IP addresses, only the referring site's domain, and no cookies on redirects.",
   )
 }

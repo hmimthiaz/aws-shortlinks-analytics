@@ -197,7 +197,6 @@ describe('EdgeStack', () => {
 
   it('keeps certificate logical ids stable', () => {
     const certs = Object.keys(template.findResources('AWS::CertificateManager::Certificate'))
-    expect(certs.filter((id) => id.startsWith('AdminCertificate'))).toHaveLength(0)
     for (const prefix of ['SiteCertificate', 'AppCertificate', 'AuthCertificate']) {
       expect(certs.filter((id) => id.startsWith(prefix))).toHaveLength(1)
     }

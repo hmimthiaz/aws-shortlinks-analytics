@@ -44,8 +44,8 @@ describe('home features', () => {
   it('renders the six cards with UTM pass-through on', () => {
     const html = features()
     expect(html).toContain('Everything a short link should do. Nothing creepy.')
-    expect(html).toContain('Click analytics that tell the truth')
-    expect(html).toContain('Private by design')
+    expect(html).toContain('Click stats per link')
+    expect(html).toContain('No IP addresses stored')
     expect(html).toContain('Campaign-ready')
     expect(html).toContain('example.com/m3xw9pe')
     expect(html).toContain('restore it within 7 days')

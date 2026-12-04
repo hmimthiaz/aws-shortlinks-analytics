@@ -16,6 +16,7 @@ vi.mock('../app/src/api.js', () => ({ api: apiMock }))
 vi.mock('../app/src/ui/toast.js', () => ({ toast: toastMock }))
 
 const { renderAccount } = await import('../app/src/account-view.js')
+const { renderAdminMembers } = await import('../app/src/admin-members-view.js')
 const { renderInvites } = await import('../app/src/invites-view.js')
 const { renderLinks } = await import('../app/src/links-view.js')
 const { renderStats } = await import('../app/src/stats-view.js')
@@ -202,6 +203,18 @@ const invite = (state: string, extra: Record<string, unknown> = {}) => ({
   sentAt: '2026-11-20T10:00:00Z',
   expiresAt: '2026-11-27T10:00:00Z',
   ...extra,
+})
+
+describe('renderAdminMembers', () => {
+  it('filters by invite, request or admin, and no longer by migration', async () => {
+    apiMock.mockResolvedValueOnce(page([]))
+    await renderAdminMembers(asElement(root), ctx({ name: 'adminMembers', status: 'active' }, true))
+    await flush()
+    const values = byTag(root, 'option').map((o) => String(o.attrs.value))
+    expect(values).toEqual(expect.arrayContaining(['invite', 'request', 'admin']))
+    expect(values).not.toContain('migration')
+    expect(text(root)).not.toContain('Migrated')
+  })
 })
 
 describe('inviteTitle', () => {

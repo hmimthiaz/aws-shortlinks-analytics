@@ -61,6 +61,7 @@ function member(over: Partial<MemberItem> = {}): MemberItem {
     status: 'active',
     joinedAt: '2026-11-01T00:00:00.000Z',
     via: 'invite',
+    addr: 'dig',
     ...over,
   }
 }
@@ -227,7 +228,7 @@ describe('member account routes', () => {
     const actor = memberActor({
       state: 'deleted',
       restoreUntil: NOW + 4 * DAY,
-      member: member({ googleSub: '555', status: 'deleted', deletedAt }),
+      member: member({ googleSub: '555', status: 'deleted', deletedAt, deletedBy: 'self' }),
     })
     const res = await call('POST', '/api/account/restore', { actor })
     expect(outcome(res)).toEqual([409, 'cannot_restore'])
@@ -313,7 +314,7 @@ describe('admin block and unblock', () => {
 
   it('blocks a deleted account without changing its status, so the purge still runs', async () => {
     const { members, invites, send, call, transactItems } = setup()
-    const deleted = member({ status: 'deleted', deletedAt: NOW_ISO })
+    const deleted = member({ status: 'deleted', deletedAt: NOW_ISO, deletedBy: 'self' })
     members.get.mockResolvedValue(deleted)
     invites.listByInviter.mockResolvedValue({ invites: [invite('i1', 'open')] })
     const res = await call('POST', '/api/admin/members/111/block')
@@ -338,7 +339,7 @@ describe('admin block and unblock', () => {
 
   it('unblocks a deleted account by removing the block records only', async () => {
     const { members, send, call } = setup()
-    const deleted = member({ status: 'deleted', deletedAt: NOW_ISO })
+    const deleted = member({ status: 'deleted', deletedAt: NOW_ISO, deletedBy: 'self' })
     members.get.mockResolvedValue(deleted)
     const res = await call('POST', '/api/admin/members/111/unblock')
     expect(res.statusCode).toBe(200)

@@ -14,18 +14,6 @@
     '^(https?://)?(www\\.)?' + domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/[A-Za-z0-9_-]+$',
     'i',
   )
-  var HAS_LIMITS = [
-    'nameMax',
-    'emailMax',
-    'messageMin',
-    'messageMax',
-    'errorTopic',
-    'errorName',
-    'errorEmail',
-    'errorMessage',
-  ].every(function (key) {
-    return form.dataset[key]
-  })
   var NAME_MAX = Number(form.dataset.nameMax)
   var EMAIL_MAX = Number(form.dataset.emailMax)
   var MESSAGE_MIN = Number(form.dataset.messageMin)
@@ -85,7 +73,6 @@
 
   function validate(values) {
     var errors = {}
-    if (!HAS_LIMITS) return errors
     if (!values.topic) errors.topic = MESSAGES.topic
     if (values.name.length < 1 || values.name.length > NAME_MAX) errors.name = MESSAGES.name
     if (values.email.length > EMAIL_MAX || !EMAIL_PATTERN.test(values.email)) {
@@ -260,11 +247,9 @@
     showFormError(FAILED)
   }
 
-  if (HAS_LIMITS) {
-    control('message').addEventListener('input', function (event) {
-      counter.textContent = event.target.value.length.toLocaleString('en-US') + COUNTER_MAX
-    })
-  }
+  control('message').addEventListener('input', function (event) {
+    counter.textContent = event.target.value.length.toLocaleString('en-US') + COUNTER_MAX
+  })
 
   form.addEventListener('submit', function (event) {
     event.preventDefault()

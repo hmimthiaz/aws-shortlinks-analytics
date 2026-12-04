@@ -140,10 +140,8 @@ function toInvite(item: Record<string, unknown>): InviteItem {
   return invite as unknown as InviteItem
 }
 
-export function inviteSearchFields(invite: Pick<InviteItem, 'sentTo' | 'email'>): {
-  search: string
-} {
-  return { search: searchText(invite.sentTo ?? invite.email) }
+export function inviteSearchFields(invite: Pick<InviteItem, 'sentTo'>): { search: string } {
+  return { search: searchText(invite.sentTo) }
 }
 
 function slotBusy(item: SlotItem, now: number): boolean {

@@ -23,7 +23,6 @@ interface MemberItem {
 const VIA_TEXT: Record<string, string> = {
   request: 'joined by request',
   admin: 'admin',
-  migration: 'migrated',
 }
 
 function joinedVia(member: MemberItem): Node | string | undefined {
@@ -74,7 +73,6 @@ export function renderAdminMembers(root: HTMLElement, ctx: ViewContext): Promise
         ['invite', 'By invite'],
         ['request', 'By request'],
         ['admin', 'Admin'],
-        ['migration', 'Migrated'],
       ],
     },
     noun: ['member', 'members'],

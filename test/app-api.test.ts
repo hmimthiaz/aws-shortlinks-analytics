@@ -550,7 +550,7 @@ describe('app api', () => {
     expect(links.update).toHaveBeenCalledWith(
       'abc',
       { destination: 'https://example.net/', redirectChain: ['example.org/'], lastCheckedAt: NOW },
-      ['1234567890', 'seed-script'],
+      ['1234567890'],
       NOW,
     )
     links.update.mockClear()
@@ -600,12 +600,7 @@ describe('app api', () => {
     links.update.mockResolvedValue({ ok: true, link: view('abc') })
     res = await patch({ disabled: true })
     expect(res.statusCode).toBe(200)
-    expect(links.update).toHaveBeenCalledWith(
-      'abc',
-      { disabled: true },
-      ['1234567890', 'seed-script'],
-      NOW,
-    )
+    expect(links.update).toHaveBeenCalledWith('abc', { disabled: true }, ['1234567890'], NOW)
     links.update.mockResolvedValue({ ok: false, reason: 'link_removed' })
     res = await patch({ disabled: false })
     expect([res.statusCode, parse(res).error]).toEqual([409, 'link_removed'])

@@ -320,10 +320,6 @@ describe('www redirect', () => {
       ),
     ).toHaveLength(0)
   })
-
-  it('no longer outputs the old redirect certificate', () => {
-    expect(Object.keys(template.findOutputs('*'))).not.toContain('LegacyRedirectCertificateArn')
-  })
 })
 
 describe('site-index function', () => {

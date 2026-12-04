@@ -51,10 +51,6 @@ describe('deriveStatus', () => {
 })
 
 describe('flagsOf and hasFlags', () => {
-  it('reads a legacy disabled item as ownerDisabled', () => {
-    expect(flagsOf(link({ status: 'disabled' }))).toEqual({ ownerDisabled: true })
-  })
-
   it('returns no flags for an active item', () => {
     expect(flagsOf(link())).toEqual({})
   })
@@ -78,7 +74,6 @@ describe('linkOutcome', () => {
   it.each<[string, Partial<LinkItem>, object]>([
     ['removed status', { status: 'removed' }, removed],
     ['active, no flags', {}, redirect],
-    ['legacy disabled', { status: 'disabled' }, disabled],
     ['ownerDisabled', { status: 'disabled', ownerDisabled: true }, disabled],
     ['adminDisabled', { status: 'disabled', adminDisabled: true }, removed],
     ['safetyDisabled', { status: 'disabled', safetyDisabled: hold }, removed],
@@ -97,7 +92,6 @@ describe('linkOutcome', () => {
     ['active link, active owner', {}, 'active', redirect],
     ['active link, blocked owner', {}, 'blocked', removed],
     ['active link, deleted owner', {}, 'deleted', removed],
-    ['legacy disabled, blocked owner', { status: 'disabled' }, 'blocked', removed],
     [
       'ownerDisabled, active owner',
       { status: 'disabled', ownerDisabled: true },

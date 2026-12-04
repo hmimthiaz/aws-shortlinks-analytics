@@ -53,7 +53,6 @@ const VIA: Record<string, Look> = {
   invite: { cls: 'badge badge-sm gap-1 badge-ghost', icon: 'mail-plus', label: 'Invite' },
   request: { cls: 'badge badge-sm gap-1 badge-ghost', icon: 'inbox', label: 'Request' },
   admin: { cls: 'badge badge-sm gap-1 badge-ghost', icon: 'badge-check', label: 'Admin' },
-  migration: { cls: 'badge badge-sm gap-1 badge-ghost', icon: 'archive', label: 'Migration' },
 }
 
 const ENTRY: Record<string, Look> = {
@@ -93,7 +92,7 @@ export function linkState(link: LinkLike): LinkState {
   if (link.safetyDisabled) return 'hold'
   if (link.adminDisabled) return 'admin'
   if (link.status === 'removed') return 'removed'
-  if (link.ownerDisabled || link.status === 'disabled') return 'paused'
+  if (link.ownerDisabled) return 'paused'
   return 'active'
 }
 

@@ -26,7 +26,7 @@ import type { IndexPageKey } from './index-cursor.js'
 import { PAGE_ITEMS } from './link-store.js'
 import { andFilters, countQuery, queryBatch, searchFilter } from './list-query.js'
 
-export const MEMBER_VIAS = ['invite', 'request', 'admin', 'migration'] as const
+export const MEMBER_VIAS = ['invite', 'request', 'admin'] as const
 export interface MemberListOptions {
   via?: (typeof MEMBER_VIAS)[number]
   q?: string
@@ -38,18 +38,17 @@ export interface MemberItem {
   emailNorm: string
   status: MemberStatus
   joinedAt: string
-  via: 'invite' | 'request' | 'admin' | 'migration'
+  via: (typeof MEMBER_VIAS)[number]
   invitedBy?: string
   invitesOff?: 'admin' | 'bounce'
   extraInvites?: number
   deletedAt?: string
-  // Absent on accounts deleted before it was recorded; those count as self.
   deletedBy?: DeletedBy
   blockedAt?: string
   // The blocked email that blocked this member at sign-in, when it is not emailNorm.
   blockedEmailNorm?: string
   // Keyed hash of emailNorm; its address record names this member (memberSub).
-  addr?: string
+  addr: string
   name?: string
   picture?: string
   // Seconds: the sign-in the name and picture came from.
@@ -346,7 +345,7 @@ export function dynamoMemberStore(tableName: string, send: DocSend): MemberStore
           new UpdateCommand({
             TableName: tableName,
             ...input,
-            ConditionExpression: `${input.ConditionExpression} AND deletedAt = :seen AND (attribute_not_exists(deletedBy) OR deletedBy <> :admin) AND deletedAt > :cutoff`,
+            ConditionExpression: `${input.ConditionExpression} AND deletedAt = :seen AND deletedBy <> :admin AND deletedAt > :cutoff`,
             ExpressionAttributeValues: {
               ...input.ExpressionAttributeValues,
               ':seen': seenDeletedAt,

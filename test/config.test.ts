@@ -189,10 +189,6 @@ describe('loadConfig', () => {
     expect(() => load({ subdomains: { foo: 'x' } })).toThrow('subdomains')
   })
 
-  it('rejects the old admin subdomain key', () => {
-    expect(() => load({ subdomains: { admin: 'admin' } })).toThrow('subdomains')
-  })
-
   it('applies limit defaults', () => {
     expect(load({ limits: {} }).limits).toEqual({
       linksPerUserPerDay: 20,

@@ -139,7 +139,7 @@ describe('get', () => {
 })
 
 describe('update', () => {
-  const OWNERS = ['g1', 's1', 'seed-script']
+  const OWNERS = ['g1']
   const ALL_ABSENT =
     'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(ownerDisabled) AND ' +
     'attribute_not_exists(adminDisabled) AND attribute_not_exists(safetyDisabled) AND ' +
@@ -205,7 +205,7 @@ describe('update', () => {
     })
   })
 
-  it('owner disables an own active legacy link', async () => {
+  it('owner disables an own active link', async () => {
     const { send, store, input } = flagUpdate({ ...item('abc'), ownerId: 'g1' })
     await store.update('abc', { disabled: true }, OWNERS, NOW)
     expect(send.mock.calls[0]![0]).toBeInstanceOf(GetCommand)
@@ -213,8 +213,7 @@ describe('update', () => {
     expect(input()).toEqual({
       TableName: 'links',
       Key: linkKey('abc'),
-      UpdateExpression:
-        'SET updatedAt = :now, #s = :status, ownerDisabled = :true REMOVE disabledReason',
+      UpdateExpression: 'SET updatedAt = :now, #s = :status, ownerDisabled = :true',
       ConditionExpression: `${ALL_ABSENT} AND ownerId = :owner`,
       ExpressionAttributeNames: { '#s': 'status' },
       ExpressionAttributeValues: {
@@ -228,27 +227,6 @@ describe('update', () => {
     })
   })
 
-  it('enables a legacy disabled seed-script link', async () => {
-    const { store, input } = flagUpdate({
-      ...item('abc'),
-      status: 'disabled',
-      ownerId: 'seed-script',
-      disabledReason: 'admin',
-    })
-    await store.update('abc', { disabled: false }, OWNERS, NOW)
-    expect(input()).toMatchObject({
-      UpdateExpression: 'SET updatedAt = :now, #s = :status REMOVE disabledReason',
-      ConditionExpression: `${ALL_ABSENT} AND ownerId = :owner`,
-      ExpressionAttributeValues: {
-        ':now': NOW,
-        ':removed': 'removed',
-        ':status': 'active',
-        ':owner': 'seed-script',
-      },
-    })
-    expect(input().ExpressionAttributeValues).not.toHaveProperty(':true')
-  })
-
   it('owner enables an own owner-disabled link', async () => {
     const { store, input } = flagUpdate({
       ...item('abc'),
@@ -258,7 +236,7 @@ describe('update', () => {
     })
     await store.update('abc', { disabled: false }, OWNERS, NOW)
     expect(input()).toMatchObject({
-      UpdateExpression: 'SET updatedAt = :now, #s = :status REMOVE disabledReason, ownerDisabled',
+      UpdateExpression: 'SET updatedAt = :now, #s = :status REMOVE ownerDisabled',
       ConditionExpression:
         'attribute_exists(pk) AND #s <> :removed AND attribute_exists(ownerDisabled) AND ' +
         'attribute_not_exists(adminDisabled) AND attribute_not_exists(safetyDisabled) AND ' +
@@ -271,8 +249,7 @@ describe('update', () => {
     const { store, input } = flagUpdate({ ...item('abc'), ownerId: 'g9' })
     await store.update('abc', { disabled: true }, OWNERS, NOW)
     expect(input()).toMatchObject({
-      UpdateExpression:
-        'SET updatedAt = :now, #s = :status, adminDisabled = :true REMOVE disabledReason',
+      UpdateExpression: 'SET updatedAt = :now, #s = :status, adminDisabled = :true',
       ExpressionAttributeValues: { ':status': 'disabled', ':true': true, ':owner': 'g9' },
     })
   })
@@ -287,7 +264,7 @@ describe('update', () => {
     })
     await store.update('abc', { disabled: false }, OWNERS, NOW)
     expect(input()).toMatchObject({
-      UpdateExpression: 'SET updatedAt = :now, #s = :status REMOVE disabledReason, adminDisabled',
+      UpdateExpression: 'SET updatedAt = :now, #s = :status REMOVE adminDisabled',
       ConditionExpression:
         'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(ownerDisabled) AND ' +
         'attribute_exists(adminDisabled) AND attribute_exists(safetyDisabled) AND ' +
@@ -295,17 +272,6 @@ describe('update', () => {
       ExpressionAttributeValues: { ':status': 'disabled' },
     })
     expect(input().ExpressionAttributeValues).not.toHaveProperty(':true')
-  })
-
-  it('guards a link without an owner', async () => {
-    const { store, input } = flagUpdate(item('abc'))
-    await store.update('abc', { disabled: true }, OWNERS, NOW)
-    expect(input()).toMatchObject({
-      UpdateExpression:
-        'SET updatedAt = :now, #s = :status, adminDisabled = :true REMOVE disabledReason',
-      ConditionExpression: `${ALL_ABSENT} AND attribute_not_exists(ownerId)`,
-    })
-    expect(input().ExpressionAttributeValues).not.toHaveProperty(':owner')
   })
 
   it('reports not_found without an update', async () => {
@@ -376,7 +342,7 @@ describe('update', () => {
     expect(input()).toMatchObject({
       UpdateExpression:
         'SET updatedAt = :now, destination = :destination, destinationEditedAt = :now, #search = :search, ' +
-        '#s = :status, ownerDisabled = :true REMOVE disabledReason',
+        '#s = :status, ownerDisabled = :true',
       ConditionExpression:
         `${ALL_ABSENT} AND ownerId = :owner AND (attribute_not_exists(destinationEditedAt) OR ` +
         'destinationEditedAt <= :cutoff)',

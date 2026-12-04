@@ -38,6 +38,7 @@ const LINK_A = {
   code: 'a',
   status: 'active',
   destination: 'https://x.evil.test/',
+  redirectChain: [],
 }
 const LINK_B = {
   pk: 'LINK#b',
@@ -139,7 +140,7 @@ const LINK_SCAN = {
   ExpressionAttributeValues: { ':link': 'LINK', ':removed': 'removed' },
 }
 
-function disableInput(code: string, destination: string, chain?: string[]) {
+function disableInput(code: string, destination: string, chain: string[]) {
   return {
     TransactItems: [
       {
@@ -149,8 +150,7 @@ function disableInput(code: string, destination: string, chain?: string[]) {
           UpdateExpression: 'SET safetyDisabled = :hold, #s = :disabled, updatedAt = :now',
           ConditionExpression:
             'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(safetyDisabled)' +
-            ' AND destination = :seen AND ' +
-            (chain ? 'redirectChain = :chain' : 'attribute_not_exists(redirectChain)'),
+            ' AND destination = :seen AND redirectChain = :chain',
           ExpressionAttributeNames: { '#s': 'status' },
           ExpressionAttributeValues: {
             ':hold': { source: 'blocklist', entryId: ENTRY_ID, at: NOW, notice: NOTICE },
@@ -158,7 +158,7 @@ function disableInput(code: string, destination: string, chain?: string[]) {
             ':removed': 'removed',
             ':now': NOW,
             ':seen': destination,
-            ...(chain ? { ':chain': chain } : {}),
+            ':chain': chain,
           },
         },
       },
@@ -206,9 +206,9 @@ describe('sweepEntry', () => {
     expect(await sweepEntry(d, ENTRY_ID)).toEqual({ disabled: 4 })
 
     expect(fake.transacts).toEqual([
-      disableInput('a', LINK_A.destination),
+      disableInput('a', LINK_A.destination, LINK_A.redirectChain),
       disableInput('b', LINK_B.destination, LINK_B.redirectChain),
-      disableInput('a', LINK_A.destination),
+      disableInput('a', LINK_A.destination, LINK_A.redirectChain),
       disableInput('b', LINK_B.destination, LINK_B.redirectChain),
     ])
     expect(fake.scans).toEqual([

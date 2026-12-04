@@ -89,14 +89,10 @@ function transactItems(command: DocCommand) {
 }
 
 describe('invite search fields', () => {
-  it('lowercases the address as typed, preferring sentTo', () => {
-    expect(
-      inviteSearchFields({ sentTo: 'Promo.Team1@Gmail.com', email: 'promo.team1@gmail.com' }),
-    ).toEqual({ search: 'promo.team1@gmail.com' })
-  })
-
-  it('falls back to email when there is no sentTo', () => {
-    expect(inviteSearchFields({ email: 'a@x.test' })).toEqual({ search: 'a@x.test' })
+  it('lowercases the address as typed', () => {
+    expect(inviteSearchFields({ sentTo: 'Promo.Team1@Gmail.com' })).toEqual({
+      search: 'promo.team1@gmail.com',
+    })
   })
 })
 

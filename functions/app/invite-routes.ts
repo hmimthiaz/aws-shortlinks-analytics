@@ -88,7 +88,7 @@ export function inviteView(invite: InviteItem, now: number) {
   const expired = invite.state === 'open' && invite.expiresAt <= now
   return {
     inviteId: invite.inviteId,
-    ...(invite.email === undefined ? {} : { email: invite.sentTo ?? invite.email }),
+    ...(invite.sentTo === undefined ? {} : { email: invite.sentTo }),
     state: expired ? 'expired' : invite.state,
     sentAt: invite.sentAt,
     expiresAt: new Date(invite.expiresAt).toISOString(),

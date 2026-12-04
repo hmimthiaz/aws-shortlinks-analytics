@@ -44,7 +44,6 @@ const TOMBSTONE_REMOVE = [
   'lastCheckedAt',
   'lastClickedOn',
   'destinationEditedAt',
-  'disabledReason',
   'gsi1pk',
   'gsi1sk',
   'clicks',
@@ -193,29 +192,22 @@ async function deleteUsers(deps: PurgeDeps, usernames: string[]): Promise<void> 
   }
 }
 
-// Deletes the profile still as purge saw it (addr included, so a concurrent backfill makes this
-// wait for the next run) and frees the member's address in the same write. True if it changed.
+// Deletes the profile still as purge saw it (addr included) and frees the member's
+// address in the same write. True if it changed.
 async function deleteProfile(
   deps: PurgeDeps,
   googleSub: string,
   seenDeletedAt: string,
-  addr: string | undefined,
+  addr: string,
   now: number,
 ): Promise<boolean> {
   const profileDelete = {
     TableName: deps.table,
     Key: memberKey(googleSub),
-    ConditionExpression: `#s = :deleted AND deletedAt = :seen AND ${
-      addr === undefined ? 'attribute_not_exists(addr)' : 'addr = :addr'
-    }`,
+    ConditionExpression: '#s = :deleted AND deletedAt = :seen AND addr = :addr',
     ExpressionAttributeNames: { '#s': 'status' },
-    ExpressionAttributeValues: {
-      ':deleted': 'deleted',
-      ':seen': seenDeletedAt,
-      ...(addr === undefined ? {} : { ':addr': addr }),
-    },
+    ExpressionAttributeValues: { ':deleted': 'deleted', ':seen': seenDeletedAt, ':addr': addr },
   }
-  if (addr === undefined) return conflicts(deps.send(new DeleteCommand(profileDelete)))
   const item = (
     await deps.send(
       new GetCommand({ TableName: deps.table, Key: addrKey(addr), ConsistentRead: true }),
@@ -272,6 +264,8 @@ async function deletePartition(
     keys.filter((k) => k.sk !== 'PROFILE'),
   )
   if (keys.some((k) => k.sk === 'PROFILE')) {
+    // A profile purge did not read was written since; leave it and the request.
+    if (addr === undefined) return
     if (await deleteProfile(deps, googleSub, seenDeletedAt, addr, now)) return
   }
   await deps.send(new DeleteCommand({ TableName: deps.table, Key: requestKey(googleSub) }))

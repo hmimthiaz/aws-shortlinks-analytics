@@ -316,14 +316,22 @@ describe('edit cooldown', () => {
 })
 
 describe('admin flags', () => {
-  it('disables its own link with the admin owners and no Cognito sub', async () => {
+  it('disables its own link with the admin owner and no Cognito sub', async () => {
     const h = harness({ abc: { ownerId: ADMIN_SUB } })
     const update = vi.spyOn(h.links, 'update')
     expect((await h.call(ADMIN_SUB, 'PATCH', '/api/links/abc', { disabled: true })).status).toBe(
       200,
     )
-    expect(update).toHaveBeenCalledWith('abc', { disabled: true }, [ADMIN_SUB, 'seed-script'], NOW)
+    expect(update).toHaveBeenCalledWith('abc', { disabled: true }, [ADMIN_SUB], NOW)
     expect(h.inputs('link')[0]!.UpdateExpression).toContain('ownerDisabled = :true')
+  })
+
+  it("disables a member's link as an admin hold", async () => {
+    const h = harness({ abc: { ownerId: A } })
+    expect((await h.call(ADMIN_SUB, 'PATCH', '/api/links/abc', { disabled: true })).status).toBe(
+      200,
+    )
+    expect(h.inputs('link')[0]!.UpdateExpression).toContain('adminDisabled = :true')
   })
 
   it('clears a Web Risk hold and re-derives the status', async () => {

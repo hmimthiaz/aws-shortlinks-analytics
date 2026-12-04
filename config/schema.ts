@@ -195,7 +195,7 @@ export const deployConfigSchema = z
       .transform((v) => v ?? undefined),
     limits: limitsSchema,
   })
-  // Unset, the slug is the domain with dots as dashes, the name every deployment had before stackSlug.
+  // Unset, the slug is the domain with dots as dashes.
   .transform((c) => ({ ...c, stackSlug: c.stackSlug ?? c.domain.replaceAll('.', '-') }))
 
 export type DeployConfig = z.infer<typeof deployConfigSchema>
