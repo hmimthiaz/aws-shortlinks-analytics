@@ -374,7 +374,6 @@ describe('MCP sign-in flow against a stateful table', () => {
     expect(parse(shown)).toMatchObject({
       clientName: 'Agent',
       clientDomain: 'agent.example.org',
-      redirectHost: 'agent.example.org',
     })
 
     const approved = await w.consent(id)

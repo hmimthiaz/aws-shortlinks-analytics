@@ -3,8 +3,8 @@ import { clientDocKey, clientKey, pendingRequestKey } from '../../src/shared/mcp
 import type { PendingRequest } from '../../src/shared/mcp-oauth.js'
 import { ignoreConditionFailed, type DocCommand, type DocSend } from '../app/dynamo.js'
 import { busyOnThrottle } from './limits.js'
+import { DAY_MS } from '../../src/shared/time.js'
 
-const DAY_MS = 86_400_000
 const CLIENT_LIFE_MS = 30 * DAY_MS
 const CLIENT_DOC_LIFE_MS = DAY_MS
 

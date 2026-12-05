@@ -208,10 +208,6 @@ describe('GET /api/connect/<id>', () => {
     expect(parse(res)).toEqual({
       clientName: 'Agent',
       clientDomain: 'agent.example.org',
-      redirectHost: 'app.example.org',
-      domain: settings.domain,
-      email: 'Me@x.test',
-      connectionsPerMember: settings.limits.mcpConnectionsPerMember,
     })
   })
 

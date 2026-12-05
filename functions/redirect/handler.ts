@@ -21,7 +21,6 @@ import { TtlCache } from './cache.js'
 
 export type GetLink = (code: string) => Promise<LinkItem | undefined>
 export type GetOwner = (ownerId: string) => Promise<OwnerState>
-export type PageName = string
 export type GetPage = (key: string) => Promise<string | undefined>
 
 type Result = APIGatewayProxyStructuredResultV2
@@ -165,7 +164,7 @@ async function routeResponse(route: SiteRoute, deps: RedirectDeps): Promise<Resu
 async function htmlPage(
   getPage: GetPage,
   statusCode: number,
-  name: PageName,
+  name: string,
   cacheControl: string,
 ): Promise<Result> {
   const body = await getPage(name)

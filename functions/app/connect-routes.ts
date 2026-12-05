@@ -375,20 +375,13 @@ export function createConnectRoutes(deps: ConnectDeps): Routes {
     return json(200, { redirectTo })
   }
 
-  async function show(id: string, req: ApiRequest): Promise<Result> {
+  async function show(id: string): Promise<Result> {
     const pending = await readPending(id)
-    return json(200, {
-      clientName: pending.clientName,
-      clientDomain: pending.clientDomain,
-      redirectHost: new URL(pending.redirectUri).host,
-      domain: settings.domain,
-      email: req.claims.email,
-      connectionsPerMember: limit,
-    })
+    return json(200, { clientName: pending.clientName, clientDomain: pending.clientDomain })
   }
 
   async function route(id: string, req: ApiRequest): Promise<Result> {
-    if (req.method === 'GET') return show(id, req)
+    if (req.method === 'GET') return show(id)
     const parsed = approveBody.safeParse(req.body)
     if (!parsed.success) return errorResult(400, 'invalid_request')
     if (!req.actor.member) return notApproved()
