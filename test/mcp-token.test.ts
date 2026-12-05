@@ -685,6 +685,29 @@ describe('token: refresh_token', () => {
     expect(d.updates).toHaveLength(0)
   })
 
+  it('revokes a replay after the grace window without counting any cap', async () => {
+    const d = refreshDeps({ grant: afterFirst() })
+    d.grantHour.mockResolvedValue({ ok: false, message: 'Too many.', resetAt: RNOW })
+    d.capSite.mockResolvedValue({ ok: false, message: 'Too many.', resetAt: RNOW })
+    d.setNow(RNOW + 10_001)
+    await expectInvalidGrant(token(refreshForm(), d.value))
+    expect(d.revoke).toHaveBeenCalledWith(G, '42')
+    expect(d.grantHour).not.toHaveBeenCalled()
+    expect(d.capSite).not.toHaveBeenCalled()
+    expect(d.updates).toHaveLength(0)
+  })
+
+  it('refuses a grace retry with 429 when the caps are used up', async () => {
+    const d = refreshDeps({ grant: afterFirst() })
+    d.grantHour.mockResolvedValue({ ok: false, message: 'Too many.', resetAt: RNOW })
+    d.setNow(RNOW + 5_000)
+    const result = await token(refreshForm(), d.value)
+    expect(result.statusCode).toBe(429)
+    expect(d.grantHour).toHaveBeenCalledWith(G)
+    expect(d.revoke).not.toHaveBeenCalled()
+    expect(d.updates).toHaveLength(0)
+  })
+
   it.each([
     [
       'two generations back',

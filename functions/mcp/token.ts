@@ -342,6 +342,18 @@ async function revoked(deps: TokenDeps, grant: GrantItem): Promise<McpResult> {
   return invalidGrant()
 }
 
+function graceRetry(
+  grant: GrantItem,
+  h: string,
+  now: number,
+): grant is GrantItem & { rotatedAt: number } {
+  return (
+    h === grant.pastRefreshHashes?.[0] &&
+    grant.rotatedAt !== undefined &&
+    now - grant.rotatedAt <= REFRESH_GRACE_MS
+  )
+}
+
 async function settle(
   deps: TokenDeps,
   req: RefreshForm,
@@ -374,7 +386,7 @@ async function settle(
     if (!usable(fresh, req.clientId, now)) return invalidGrant()
     return settle(deps, req, fresh, key, now, false)
   }
-  if (h === past[0] && grant.rotatedAt !== undefined && now - grant.rotatedAt <= REFRESH_GRACE_MS) {
+  if (graceRetry(grant, h, now)) {
     return issue(deriveNextSecret(key, grant.grantId, gen, req.secret), gen, grant.rotatedAt)
   }
   return past.includes(h) ? revoked(deps, grant) : invalidGrant()
@@ -385,6 +397,11 @@ function knownSecret(grant: GrantItem, secret: string): boolean {
   return h === grant.refreshHash || (grant.pastRefreshHashes ?? []).includes(h)
 }
 
+function replayed(grant: GrantItem, secret: string, now: number): boolean {
+  const h = hashSecret(secret)
+  return h !== grant.refreshHash && !graceRetry(grant, h, now)
+}
+
 async function refresh(req: RefreshForm, deps: TokenDeps): Promise<McpResult> {
   const warm = deps.caps.warm(req.grantId)
   if (warm && !warm.ok) return capRefused(warm)
@@ -392,6 +409,7 @@ async function refresh(req: RefreshForm, deps: TokenDeps): Promise<McpResult> {
   const grant = await busyOnThrottle(deps.grants.get(req.grantId))
   const now = deps.now()
   if (!usable(grant, req.clientId, now) || !knownSecret(grant, req.secret)) return invalidGrant()
+  if (replayed(grant, req.secret, now)) return revoked(deps, grant)
   const grantCap = await deps.caps.grantHour(req.grantId)
   if (!grantCap.ok) return capRefused(grantCap)
   const siteCap = await deps.caps.site('TOKEN')
