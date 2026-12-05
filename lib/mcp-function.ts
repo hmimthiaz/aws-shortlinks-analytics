@@ -18,6 +18,21 @@ const packageJson = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
 ) as { version: string }
 
+const DATA_PARTITIONS = [
+  'LINK#*',
+  'MEMBER#*',
+  'MCPGRANT#*',
+  'MCPCODE#*',
+  'BLOCK#*',
+  'COUNT#*',
+  'BLOCKLIST',
+]
+const INDEX_PARTITIONS = ['OWNER#*', 'MCPGRANTS#*']
+
+const leadingKeys = (partitions: string[]) => ({
+  'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': partitions },
+})
+
 export interface McpFunctionProps {
   config: DeployConfig
   mcpTable: dynamodb.ITable
@@ -101,12 +116,14 @@ export class McpFunction extends Construct {
           'dynamodb:ConditionCheckItem',
         ],
         resources: [linkTable.tableArn],
+        conditions: leadingKeys(DATA_PARTITIONS),
       }),
     )
     this.role.addToPolicy(
       new iam.PolicyStatement({
         actions: ['dynamodb:Query'],
         resources: [`${linkTable.tableArn}/index/${INDEX_NAME}`],
+        conditions: leadingKeys(INDEX_PARTITIONS),
       }),
     )
     this.role.addToPolicy(

@@ -28,6 +28,7 @@ const template = synth()
 interface Statement {
   Action: string | string[]
   Resource: unknown
+  Condition?: Record<string, Record<string, string[]>>
 }
 
 interface Props {
@@ -149,6 +150,31 @@ describe('McpFunction', () => {
       new Set(['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem']),
     )
     expect(JSON.stringify(statements())).not.toContain('gsi2')
+  })
+
+  it('limits data table and index access to the partitions MCP uses', () => {
+    const on = (fragment: string) =>
+      statements().filter((st) =>
+        list(st.Resource).some((r) => JSON.stringify(r).includes(fragment)),
+      )
+    const leading = (st: Statement) =>
+      st.Condition?.['ForAllValues:StringLike']?.['dynamodb:LeadingKeys']
+    const table = on('table/shortlinks-example-com-data"')
+    expect(table.length).toBeGreaterThan(0)
+    for (const st of table) {
+      expect(leading(st)).toEqual([
+        'LINK#*',
+        'MEMBER#*',
+        'MCPGRANT#*',
+        'MCPCODE#*',
+        'BLOCK#*',
+        'COUNT#*',
+        'BLOCKLIST',
+      ])
+    }
+    const index = on('table/shortlinks-example-com-data/index/gsi1')
+    expect(index.length).toBeGreaterThan(0)
+    for (const st of index) expect(leading(st)).toEqual(['OWNER#*', 'MCPGRANTS#*'])
   })
 
   it('grants SES SendEmail only', () => {
