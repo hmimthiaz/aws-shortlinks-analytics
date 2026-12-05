@@ -6,6 +6,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-05
+
 ### Added
 
 - Operations notes for the MCP connector: alarms, pausing, rotating its token key and origin secret, and turning it off.
@@ -119,6 +121,7 @@ First release: an invite-only URL shortener with click analytics, deployed to yo
 - A security policy in `SECURITY.md` with private reporting, and contribution notes in `CONTRIBUTING.md`.
 - CI runs typecheck, lint, the test suite and a CDK synth; Gitleaks and CodeQL scan every change.
 
-[Unreleased]: https://github.com/hmimthiaz/aws-shortlinks-analytics/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/hmimthiaz/aws-shortlinks-analytics/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/hmimthiaz/aws-shortlinks-analytics/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/hmimthiaz/aws-shortlinks-analytics/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/hmimthiaz/aws-shortlinks-analytics/releases/tag/v1.0.0
