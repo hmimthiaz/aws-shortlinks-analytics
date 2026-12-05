@@ -130,7 +130,7 @@ export function renderNewLink(root: HTMLElement, ctx: ViewContext): Promise<void
     id: 'code',
     label: 'Custom code',
     optional: true,
-    help: 'Leave blank for a random 7-character code. 3–50 lowercase letters or digits; - or _ between them.',
+    help: 'Leave blank for a random 7-character code. 3–50 letters or digits; - or _ between them. Codes are not case sensitive.',
     control: codeInput,
     validate: codeError,
   })
@@ -146,13 +146,12 @@ export function renderNewLink(root: HTMLElement, ctx: ViewContext): Promise<void
   const previewCode = h('span', { class: 'text-base-content/40' }, 'a random code')
   const preview = h('div', { class: 'mono font-medium text-base' }, `${me.domain}/`, previewCode)
   codeInput.addEventListener('input', () => {
-    codeInput.value = codeInput.value.toLowerCase()
-    previewCode.textContent = codeInput.value || 'a random code'
+    previewCode.textContent = codeInput.value.toLowerCase() || 'a random code'
     previewCode.setAttribute('class', codeInput.value ? '' : 'text-base-content/40')
   })
 
   const alert = formAlert()
-  const fields = me.isAdmin ? [destination, code] : [destination]
+  const fields = [destination, code]
   const submit = h(
     'button',
     { type: 'submit', class: 'btn btn-primary btn-sm' },
@@ -167,7 +166,7 @@ export function renderNewLink(root: HTMLElement, ctx: ViewContext): Promise<void
       'div',
       { class: 'card-body gap-2' },
       destination.root,
-      ...(me.isAdmin ? [code.root] : []),
+      code.root,
       h(
         'div',
         { class: 'bg-base-200 rounded-box p-4 mt-2' },
@@ -206,7 +205,7 @@ export function renderNewLink(root: HTMLElement, ctx: ViewContext): Promise<void
     void (async () => {
       const restore = busy(submit, 'Checking destination…')
       const payload: { destination: string; code?: string } = { destination: destInput.value }
-      if (me.isAdmin && codeInput.value) payload.code = codeInput.value
+      if (codeInput.value) payload.code = codeInput.value
       const res = await api('/api/links', { method: 'POST', body: payload })
       restore()
       if (res.status === 401) {
@@ -223,6 +222,7 @@ export function renderNewLink(root: HTMLElement, ctx: ViewContext): Promise<void
       const mapped = applyServerError(res.body, {
         invalid_destination: { field: destination },
         invalid_code: { field: code },
+        code_unavailable: { field: code },
         code_taken: {
           field: code,
           text: 'That code is taken. Codes are never reused, even after deletion.',

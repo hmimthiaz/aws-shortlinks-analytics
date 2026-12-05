@@ -18,6 +18,7 @@ vi.mock('../app/src/ui/toast.js', () => ({ toast: toastMock }))
 const { renderAccount } = await import('../app/src/account-view.js')
 const { renderAdminMembers } = await import('../app/src/admin-members-view.js')
 const { renderInvites } = await import('../app/src/invites-view.js')
+const { renderNewLink } = await import('../app/src/link-form-view.js')
 const { renderLinks } = await import('../app/src/links-view.js')
 const { renderStats } = await import('../app/src/stats-view.js')
 const { inviteTitle } = await import('../app/src/ui/rows.js')
@@ -69,6 +70,45 @@ afterEach(() => {
 })
 
 const text = (node: FakeNode) => node.textContent
+
+describe('renderNewLink', () => {
+  async function open(isAdmin: boolean) {
+    await renderNewLink(asElement(root), ctx({ name: 'new' }, isAdmin))
+    const [dest, code] = byTag(root, 'input') as [FakeNode, FakeNode]
+    return { dest, code }
+  }
+
+  it('shows the custom code field to a member and sends the code as typed', async () => {
+    const { dest, code } = await open(false)
+    expect(text(root)).toContain('Custom code')
+    dest.value = 'https://example.org'
+    code.value = 'My-Name'
+    code.fire('input')
+    expect(code.value).toBe('My-Name')
+    expect(text(root)).toContain('my-name')
+    apiMock.mockResolvedValueOnce({ status: 201, body: { link: { code: 'my-name' } } })
+    byTag(root, 'form')[0]?.fire('submit')
+    await flush()
+    expect(apiMock).toHaveBeenCalledWith('/api/links', {
+      method: 'POST',
+      body: { destination: 'https://example.org', code: 'My-Name' },
+    })
+  })
+
+  it('shows the server refusal on the code field', async () => {
+    const { dest, code } = await open(false)
+    dest.value = 'https://example.org'
+    code.value = 'something'
+    apiMock.mockResolvedValueOnce({
+      status: 400,
+      body: { error: 'code_unavailable', message: "This code isn't available." },
+    })
+    byTag(root, 'form')[0]?.fire('submit')
+    await flush()
+    expect(text(root)).toContain("This code isn't available.")
+    expect(text(root)).not.toContain('Something went wrong')
+  })
+})
 
 describe('renderAccount', () => {
   it('tells the admin the account is set in config', async () => {
