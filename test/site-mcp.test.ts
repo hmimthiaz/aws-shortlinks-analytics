@@ -128,6 +128,27 @@ describe('public MCP page', () => {
     expect(steps.match(/OAuth/g)?.length).toBe(steps.match(/<strong>OAuth<\/strong>/g)?.length)
   })
 
+  it('gives the address and the Claude Code command a Copy button that starts hidden', () => {
+    const html = mcpPage(values({ mcp: MCP }))
+    const copied = [
+      ...html.matchAll(
+        /<pre[^>]*><code>([^<]+)<\/code><\/pre>\s*<button type="button" class="btn btn-ghost btn-xs[^"]*" data-copy hidden>Copy<\/button>/g,
+      ),
+    ].map((m) => m[1])
+    expect(copied).toEqual([
+      'https://mcp.example.com/mcp',
+      'claude mcp add --transport http example https://mcp.example.com/mcp',
+    ])
+    expect(html.match(/<[^>]+ data-copy-status[^>]*>/g)).toEqual([
+      '<p class="sr-only" role="status" data-copy-status>',
+    ])
+    expect(html.match(/<script src="\/site\/assets\/copy\.js" defer><\/script>/g)).toHaveLength(1)
+  })
+
+  it('keeps the Copy buttons out of the Markdown copy', () => {
+    expect(renderSite(SITE_DIR, values({ mcp: MCP })).get('mcp.md')).not.toContain('Copy</')
+  })
+
   it('puts what it can and cannot do side by side', () => {
     const html = mcpPage(values({ mcp: MCP }))
     expect(html).toMatch(/sm:grid-cols-2[^>]*>\s*<div[^>]*>\s*<h3[^>]*>It can<\/h3>/)

@@ -9,6 +9,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Added
 
 - Once MCP is published, the public site's top navigation and phone menu link AI apps (`/mcp`) between Features and About.
+- The `/mcp` page has a Copy button on the connector address and on the Claude Code command (`site/assets/copy.js`, loaded only there). Without JavaScript the button stays hidden; if the clipboard refuses, the text is selected to copy by hand.
 
 ### Changed
 

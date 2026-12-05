@@ -98,6 +98,7 @@ describe('renderSite', () => {
       'about.md',
       'assets/consent.js',
       'assets/contact.js',
+      'assets/copy.js',
       'assets/menu.js',
       'assets/site.css',
       'contact.html',

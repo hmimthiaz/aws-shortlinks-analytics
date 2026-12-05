@@ -57,7 +57,10 @@ function appSteps(ctx: PageContext, address: string): AppSteps[] {
 }
 
 function codeBox(code: string): string {
-  return `<pre class="mt-2 overflow-x-auto rounded-xl border border-base-300 bg-base-200 px-4 py-3 text-sm"><code>${code}</code></pre>`
+  return `<div class="mt-2 flex items-center gap-2 rounded-xl border border-base-300 bg-base-200 pr-2">
+          <pre class="min-w-0 flex-1 overflow-x-auto py-3 pl-4 text-sm"><code>${code}</code></pre>
+          <button type="button" class="btn btn-ghost btn-xs shrink-0" data-copy hidden>Copy</button>
+        </div>`
 }
 
 function pausedAlert(ctx: PageContext): string {
@@ -181,7 +184,9 @@ export function renderMcpPage(ctx: PageContext): string {
         ${privacy()}
         </div>
       </div>
-    </section>`
+      <p class="sr-only" role="status" data-copy-status></p>
+    </section>
+    <script src="/site/assets/copy.js" defer></script>`
 }
 
 export function renderTermsMcp(ctx: PageContext): string {
