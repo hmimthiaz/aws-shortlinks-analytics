@@ -115,6 +115,14 @@ describe('renderAdminMessages', () => {
     expect(meCalls()).toHaveLength(0)
   })
 
+  it('links an offensive or fake name report to its page', async () => {
+    await mount([{ ...HARM, topic: 'misuse' }])
+    rowButton()?.fire('click')
+    const dialog = byTag(body, 'dialog')[0] as FakeNode
+    const link = byTag(dialog, 'a').find((a) => a.textContent === 'Open link page')
+    expect(link?.attrs.href).toBe('#/links/k7f2qax')
+  })
+
   it('links a harmful-link report to its page', async () => {
     await mount([HARM])
     rowButton()?.fire('click')

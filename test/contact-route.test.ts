@@ -254,6 +254,23 @@ describe('contact route: request and field rules', () => {
     expect(calls).toEqual([])
   })
 
+  it('refuses the offensive or fake name topic without a short link', async () => {
+    const { route, calls } = setup()
+    const result = await route(event({ body: { ...valid, topic: 'misuse' } }))
+    expect(bodyOf(result)).toEqual({ error: 'invalid_fields', fields: { shortLink: linkError } })
+    expect(calls).toEqual([])
+  })
+
+  it('stores the offensive or fake name topic with its short link', async () => {
+    const { route, stored } = setup()
+    const result = await route(
+      event({ body: { ...valid, topic: 'misuse', shortLink: 'example.com/k7f2qax' } }),
+    )
+    expect(result.statusCode).toBe(200)
+    expect(stored[0]?.topic).toBe('misuse')
+    expect(stored[0]?.shortLink).toBe('https://example.com/k7f2qax')
+  })
+
   it.each([
     'example.com/K7F2QAX',
     'https://example.com/k7f2qax',

@@ -55,6 +55,7 @@ describe('contact page with the form on', () => {
     expect(html).toContain('data-endpoint="https://app.example.com/api/contact"')
     expect(html).toContain('data-site-key="key&quot;&lt;1&gt;"')
     expect(html).toContain('data-domain="example.com"')
+    expect(html).toContain('data-link-topics="harm misuse"')
     expect(html).toContain('<script src="/site/assets/contact.js" defer></script>')
   })
 
@@ -77,8 +78,13 @@ describe('contact page with the form on', () => {
     }
   })
 
+  it('offers the Offensive or fake name topic as a radio', () => {
+    expect(html).toContain('<input type="radio" name="topic" value="misuse" />')
+    expect(html).toContain('>Offensive or fake name</span>')
+  })
+
   it('uses real radios with only Question checked', () => {
-    expect(html.match(/<input type="radio"/g)).toHaveLength(5)
+    expect(html.match(/<input type="radio"/g)).toHaveLength(6)
     expect(html.match(/ checked /g)).toHaveLength(1)
     expect(html).toContain('value="question" checked')
   })

@@ -9,6 +9,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Added
 
 - `limits.requestDigestEveryHours` (`false`, 2, 4 or 6): repeat the join-request email every that many hours from `requestDigestHourLocal`. The default `false` keeps one email a day.
+- A contact topic, "Offensive or fake name", that asks for the short link like "Harmful link" and shows the same quick action in the admin Messages screen.
 
 ### Security
 

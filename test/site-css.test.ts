@@ -71,6 +71,11 @@ describe('site.css', () => {
     expect(css).toMatch(/--color-primary:\s*#0a0a0a/)
   })
 
+  it('shows the short link field for the harm and misuse topics', () => {
+    expect(css).toContain('input[value=harm]:checked')
+    expect(css).toContain('input[value=misuse]:checked')
+  })
+
   it('styles inline code in legal text as a chip, never code inside a pre', () => {
     expect(css).toMatch(/\.legal :not\(pre\) ?> ?code\s*\{/)
     expect(css).not.toMatch(/\.legal code\s*\{/)

@@ -800,7 +800,7 @@ body.has-page-top > *:not(.page-top):not(.sticky):not(.consent) {
 .shortlink-field {
   display: none;
 }
-form:has(input[value='harm']:checked) .shortlink-field {
+form:has(input[value='harm']:checked, input[value='misuse']:checked) .shortlink-field {
   display: block;
 }
 .sent {
