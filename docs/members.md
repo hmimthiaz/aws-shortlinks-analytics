@@ -104,6 +104,17 @@ Settings are named in backticks with their defaults; every limit is listed in [C
 - Then cleanup purges it: destination, owner and all stats go. The code stays as a tombstone and is never reused.
 - The admin sees every link under All links (`/api/admin/links`).
 
+## Connected apps
+
+With the MCP connector published, a member can let an AI app manage their links. See [MCP connector](mcp.md).
+
+- Connecting: paste `https://mcp.<domain>/mcp` into the app, sign in with Google, check the app's name and domain, and choose Allow.
+- The app can create, list, look up, change, pause, delete and restore the member's own links, see the last 7 days of clicks and make QR codes. It never sees other people's links or does admin work.
+- Limits are in [MCP connector](mcp.md#limits). Link limits apply as in the app, to the admin too.
+- Disconnecting: the member opens Account and chooses Disconnect on the app. The app loses access within about a minute.
+- The admin can disconnect any app from the member's page, under Connected apps.
+- Blocking or deleting an account disconnects every app.
+
 ## Accounts
 
 | Setting | Default | Rule |
@@ -117,6 +128,7 @@ Settings are named in backticks with their defaults; every limit is listed in [C
 - The admin can delete a member's account too. An admin deletion cannot be restored by the member.
 - After `deletedAccountRecoveryDays`, cleanup purges the account: links and their stats, sign-in records and the member record.
 - After the purge the person can be invited again as a new member.
+- Every connected app is disconnected when the account is deleted.
 
 ### Blocking
 
@@ -127,6 +139,7 @@ Settings are named in backticks with their defaults; every limit is listed in [C
 - A member an email block missed is blocked in full at their next request to the app. Examples: they had joined moments before, or their Google email changed.
 - Blocking an account its owner deleted keeps the deletion: the account is still purged, and the block stays after the purge.
 - Removing that block never restores the account.
+- Blocking disconnects every connected app.
 
 ## Cleanup
 

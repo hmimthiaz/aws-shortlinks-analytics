@@ -75,6 +75,15 @@ Section names: `head`, `header`, `footer`, `home-hero`, `features`, `how-to-join
 - An unknown section or icon name fails the deploy.
 - Two `<h2>` headings with the same `id` on a page fail the deploy when `{{TOC}}` is used.
 
+## Agent-ready pages
+
+- With `mcpEnabled` and `mcpPublished`, the site also serves `/mcp`, the public page for the MCP connector. Its code `mcp` is reserved, so no short link can use it. See [MCP connector](mcp.md).
+- Every page has a Markdown copy at its path plus `.md`: `/about.md`, `/privacy.md`, and `/index.md` for the home page.
+- An agent that asks for a page with `Accept: text/markdown` gets that page's Markdown copy at the same address. Responses carry `Vary: Accept`.
+- Each page sends `Link` headers for the sitemap and its Markdown copy. When published, they also point to the API catalog and `/mcp`.
+- When published, discovery files are served: `/.well-known/api-catalog`, `/.well-known/mcp/server-card.json`, `/.well-known/agent-skills/index.json` and the skill file under `/.well-known/agent-skills/`.
+- `robots.txt` carries `Content-Signal: search=yes, ai-input=yes, ai-train=no`. The setting `allowAiTraining` turns `ai-train` to `yes`.
+
 ## Changing the pages
 
 1. Edit the files in `site/`, or your site content.

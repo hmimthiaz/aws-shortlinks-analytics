@@ -46,6 +46,7 @@ Start at the [deploy guide](deploy/README.md) to go from an empty AWS account to
 - [Website](website.md): how the public pages are built and served.
 - [App](app.md): sign-in, sessions and what the app shows.
 - [Members](members.md): join requests, invites, blocking and cleanup.
+- [MCP connector](mcp.md): let members manage links from AI apps.
 - [Link safety](link-safety.md): how destinations are checked.
 - [Click analytics](click-analytics.md): raw logs, daily totals and recounts.
 - [Email](email.md): what the app sends and how to control it.
