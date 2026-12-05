@@ -79,6 +79,77 @@ describe('public MCP page', () => {
     expect(site.get('mcp.html')).toContain('The same limits apply to everyone.')
   })
 
+  it('numbers the two setup steps and heads the rest What it does and Limits', () => {
+    const html = mcpPage(values({ mcp: MCP }))
+    const headings = [...html.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g)].map((m) => m[2])
+    expect(headings).toEqual([
+      '1. Copy the address',
+      '2. Add it to your app',
+      'What it does',
+      'Limits',
+      'Privacy',
+    ])
+    expect(html).toContain('id="fair-use">Limits</h2>')
+  })
+
+  it('shows the address in one code box with no chip inside', () => {
+    const html = mcpPage(values({ mcp: MCP }))
+    expect(
+      html.match(/<pre[^>]*><code>https:\/\/mcp\.example\.com\/mcp<\/code><\/pre>/g),
+    ).toHaveLength(1)
+  })
+
+  it('shows one app at a time with radio tabs that need no script, the first checked', () => {
+    const html = mcpPage(values({ mcp: MCP }))
+    const radios = [...html.matchAll(/<input type="radio" name="app" id="(app-\d)"( checked)?/g)]
+    expect(radios.map((m) => m[1])).toEqual(['app-1', 'app-2', 'app-3', 'app-4', 'app-5'])
+    expect(radios.map((m) => Boolean(m[2]))).toEqual([true, false, false, false, false])
+    const labels = [...html.matchAll(/<label for="(app-\d)"[^>]*>([^<]+)<\/label>/g)]
+    expect(labels.map((m) => [m[1], m[2]])).toEqual([
+      ['app-1', 'Claude'],
+      ['app-2', 'ChatGPT'],
+      ['app-3', 'Claude Code'],
+      ['app-4', 'VS Code'],
+      ['app-5', 'Other apps'],
+    ])
+    expect(html.match(/class="app-panel"/g)).toHaveLength(5)
+    const tabs = /class="app-tabs[\s\S]*?<h2/.exec(html)?.[0] ?? ''
+    expect(tabs).toContain('class="app-panels')
+    expect(tabs).not.toMatch(/<script|\son[a-z]+=/)
+  })
+
+  it('gives the Claude Code command its own code block and bolds OAuth everywhere', () => {
+    const html = mcpPage(values({ mcp: MCP }))
+    expect(html).toMatch(
+      /<pre[^>]*><code>claude mcp add --transport http example https:\/\/mcp\.example\.com\/mcp<\/code><\/pre>/,
+    )
+    const steps = /class="app-panels[\s\S]*?<h2/.exec(html)?.[0] ?? ''
+    expect(steps.match(/OAuth/g)?.length).toBeGreaterThanOrEqual(3)
+    expect(steps.match(/OAuth/g)?.length).toBe(steps.match(/<strong>OAuth<\/strong>/g)?.length)
+  })
+
+  it('puts what it can and cannot do side by side', () => {
+    const html = mcpPage(values({ mcp: MCP }))
+    expect(html).toMatch(/sm:grid-cols-2[^>]*>\s*<div[^>]*>\s*<h3[^>]*>It can<\/h3>/)
+    expect(html).toContain(">It can't</h3>")
+  })
+
+  it('ends the limits with who they apply to and where to disconnect', () => {
+    const html = mcpPage(values({ mcp: MCP }))
+    const limits = /id="fair-use"[\s\S]*?<h2/.exec(html)?.[0] ?? ''
+    expect(limits).toMatch(/<\/table>[\s\S]*The same limits apply to everyone\./)
+    expect(limits).toContain('Account → Connected apps')
+  })
+
+  it('compiles the radio tab rules for every app into the site CSS', () => {
+    const css = renderSite(SITE_DIR, values({ mcp: MCP })).get('assets/site.css') ?? ''
+    expect(css).toMatch(/\.app-panel[,{][^}]*display:none/)
+    expect(css).toContain('input:first-of-type:checked~.app-panels>:first-child')
+    for (const n of [2, 3, 4, 5]) {
+      expect(css).toContain(`input:nth-of-type(${n}):checked~.app-panels>:nth-child(${n})`)
+    }
+  })
+
   it('shows the paused alert while MCP is paused', () => {
     const html = mcpPage(values({ mcp: { ...MCP, paused: true } }))
     expect(html).toContain('The connector is paused right now. Your links keep working.')

@@ -12,6 +12,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 
+- The `/mcp` page is laid out as two numbered steps: copy the address, then add it to your app with one tab per app (radio tabs, no script; all steps print). What it can and can't do sit side by side, and Limits ends with where to disconnect.
 - The `/connect` screen, the `/mcp` page and the MCP docs no longer mention admin work; they say an app only sees and changes the member's own links.
 
 ### Fixed

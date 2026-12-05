@@ -9,52 +9,55 @@ interface AppSteps {
 const count = (value: number): string => escapeHtml(value.toLocaleString('en-US'))
 
 function appSteps(ctx: PageContext, address: string): AppSteps[] {
-  const site = ctx.html.SITE_NAME
   const label = ctx.html.SITE_LABEL
-  const signIn = `Sign in with Google as your ${site} account and approve the app.`
+  const signIn = `Sign in with Google as your ${ctx.html.SITE_NAME} account and approve the app.`
   return [
     {
       name: 'Claude',
       steps: [
         'Open <strong>Customize</strong>, then <strong>Connectors</strong>.',
-        'Choose <strong>Add</strong>, then <strong>Add custom connector</strong>, paste the address and continue.',
-        `Keep <strong>OAuth</strong> as the sign-in method, then connect. ${signIn}`,
+        'Choose <strong>Add</strong>, then <strong>Add custom connector</strong>, and paste the address.',
+        `Keep <strong>OAuth</strong> as the sign-in method and connect. ${signIn}`,
       ],
     },
     {
       name: 'ChatGPT',
       steps: [
-        'Open <strong>Plugins</strong> (custom servers depend on your ChatGPT plan).',
-        'Choose <strong>+</strong>, then <strong>Add custom MCP server</strong>, and paste the address under Connection.',
-        'Choose OAuth for authentication, accept the warning and create it.',
+        'Open <strong>Plugins</strong>. Custom servers depend on your ChatGPT plan.',
+        'Choose <strong>+</strong>, then <strong>Add custom MCP server</strong>, and paste the address under <strong>Connection</strong>.',
+        'Choose <strong>OAuth</strong>, accept the warning and create it.',
         `Connect it. ${signIn}`,
+      ],
+    },
+    {
+      name: 'Claude Code',
+      steps: [
+        `Run this in a terminal:${codeBox(`claude mcp add --transport http ${label} ${address}`)}`,
+        'In a session, run <code>/mcp</code> and pick the server.',
+        `Choose to sign in. ${signIn}`,
       ],
     },
     {
       name: 'VS Code',
       steps: [
         'Run <strong>MCP: Add Server</strong> from the Command Palette.',
-        `Choose <strong>HTTP</strong>, paste the address and give it an ID such as <code>${label}</code>.`,
+        `Choose <strong>HTTP</strong>, paste the address and name it <code>${label}</code>.`,
         `Trust the server when asked. ${signIn}`,
       ],
     },
     {
-      name: 'Claude Code',
+      name: 'Other apps',
       steps: [
-        `Run <code>claude mcp add --transport http ${label} ${address}</code>.`,
-        'In a session, run <code>/mcp</code> and pick the server.',
-        `Choose sign in. ${signIn}`,
-      ],
-    },
-    {
-      name: 'Any app that supports MCP with sign-in',
-      steps: [
-        'Add a remote MCP server (HTTP, also called Streamable HTTP) with the address.',
-        'Choose OAuth if the app asks how to sign in; it finds the rest on its own.',
+        'Add a remote MCP server (<strong>HTTP</strong>, also called Streamable HTTP) with the address.',
+        'Choose <strong>OAuth</strong> if the app asks how to sign in. It finds the rest on its own.',
         signIn,
       ],
     },
   ]
+}
+
+function codeBox(code: string): string {
+  return `<pre class="mt-2 overflow-x-auto rounded-xl border border-base-300 bg-base-200 px-4 py-3 text-sm"><code>${code}</code></pre>`
 }
 
 function pausedAlert(ctx: PageContext): string {
@@ -62,35 +65,70 @@ function pausedAlert(ctx: PageContext): string {
   return `<div role="status" class="alert alert-warning mt-6">The connector is paused right now. Your links keep working.</div>`
 }
 
-function setup(ctx: PageContext, address: string): string {
-  const apps = appSteps(ctx, address)
+function address(value: string): string {
+  return `<h2 id="address">1. Copy the address</h2>
+        ${codeBox(value)}`
+}
+
+function appTabs(ctx: PageContext, value: string): string {
+  const apps = appSteps(ctx, value)
+  const radios = apps
     .map(
-      ({ name, steps }) => `<div class="card-soft p-5">
-            <h3 class="font-bold">${name}</h3>
-            <ol class="mt-2 list-decimal space-y-1 pl-5 text-sm text-base-content/75">${steps.map((step) => `<li>${step}</li>`).join('')}</ol>
-          </div>`,
+      (_, i) => `<input type="radio" name="app" id="app-${i + 1}"${i === 0 ? ' checked' : ''} />`,
     )
-    .join('\n          ')
-  return `<h2 id="add-it">Add it to your app</h2>
-        <p>Use this address:</p>
-        <pre class="overflow-x-auto rounded-xl border border-base-300 bg-base-200 px-4 py-3 text-sm"><code>${address}</code></pre>
-        <p>Apps that run inside a web page (browser-based MCP clients) are refused, because the connector only accepts requests that don't come from another website. Desktop, command-line and hosted apps work.</p>
-        <div class="mt-4 grid gap-4 sm:grid-cols-2">
-          ${apps}
-        </div>`
+    .join('')
+  const labels = apps
+    .map(
+      ({ name }, i) =>
+        `<label for="app-${i + 1}" class="rounded-full px-3.5 py-1.5 text-sm font-medium">${name}</label>`,
+    )
+    .join('')
+  const panels = apps
+    .map(
+      ({ name, steps }) => `<div class="app-panel">
+              <h3 class="app-panel-name font-bold">${name}</h3>
+              <ol class="list-decimal space-y-2 pl-5">${steps.map((step) => `<li>${step}</li>`).join('')}</ol>
+            </div>`,
+    )
+    .join('\n            ')
+  return `<h2 id="add-it">2. Add it to your app</h2>
+        <div class="app-tabs relative mt-4 rounded-2xl border border-base-300 bg-white p-4 sm:p-5">
+          ${radios}
+          <div class="app-tablist flex w-max max-w-full gap-1 overflow-x-auto rounded-full border border-base-300 bg-base-200 p-1" data-md="skip">${labels}</div>
+          <div class="app-panels mt-4">
+            ${panels}
+          </div>
+        </div>
+        <p>Apps that run inside a web page (browser-based MCP clients) are refused, because the connector only accepts requests that don't come from another website. Desktop, command-line and hosted apps work.</p>`
+}
+
+function box(title: string, items: string[]): string {
+  return `<div class="rounded-2xl border border-base-300 bg-white px-5 py-4">
+            <h3 class="font-bold text-base-content">${title}</h3>
+            <ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>
+          </div>`
 }
 
 function capabilities(ctx: PageContext): string {
-  return `<h2 id="what-it-can-do">What it can do</h2>
-        <ul>
-          <li>Create a short link.</li>
-          <li>List your links and look one up.</li>
-          <li>Change where a link goes, or pause and resume it.</li>
-          <li>Delete a link, and restore it within ${ctx.html.DELETED_LINK_RECOVERY_DAYS}.</li>
-          <li>Show a link's clicks for the last 7 days.</li>
-          <li>Make a QR code file for a link.</li>
-        </ul>
-        <p>What it can't do: choose custom short codes, see or change anyone else's links, or show stats older than 7 days. The <a href="${ctx.html.APP_URL}">app</a> does the rest.</p>`
+  const can = [
+    'Create short links',
+    'List your links and look one up',
+    'Change where a link goes, or pause and resume it',
+    `Delete a link, and restore it within ${ctx.html.DELETED_LINK_RECOVERY_DAYS}`,
+    "Show a link's clicks for the last 7 days",
+    'Make a QR code file for a link',
+  ]
+  const cannot = [
+    'Choose custom short codes',
+    "See or change anyone else's links",
+    'Show stats older than 7 days',
+  ]
+  return `<h2 id="what-it-can-do">What it does</h2>
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+          ${box('It can', can)}
+          ${box("It can't", cannot)}
+        </div>
+        <p>The <a href="${ctx.html.APP_URL}">app</a> does the rest.</p>`
 }
 
 function fairUse(ctx: PageContext): string {
@@ -107,32 +145,27 @@ function fairUse(ctx: PageContext): string {
   const body = rows
     .map(([label, value]) => `<tr><th scope="row">${label}</th><td>${count(value)}</td></tr>`)
     .join('')
-  return `<h2 id="fair-use">Fair use</h2>
-        <p>Each member has these limits:</p>
-        <div class="overflow-x-auto rounded-xl border border-base-300">
+  return `<h2 id="fair-use">Limits</h2>
+        <div class="mt-4 overflow-x-auto rounded-xl border border-base-300">
           <table class="table">
             <thead><tr><th scope="col">Limit</th><th scope="col">Per member</th></tr></thead>
             <tbody>${body}</tbody>
           </table>
         </div>
-        <ul>
-          <li>It's for personal use through an AI app.</li>
-          <li>No bulk automation or scraping.</li>
-          <li>The same limits apply to everyone.</li>
-          <li>Abuse leads to losing access.</li>
-        </ul>`
+        <p>The same limits apply to everyone. Disconnect an app any time from Account → Connected apps in the <a href="${ctx.html.APP_URL}">app</a>.</p>
+        <p>It's for personal use through an AI app: no bulk automation or scraping. Abuse leads to losing access.</p>`
 }
 
-function privacy(ctx: PageContext): string {
+function privacy(): string {
   return `<h2 id="privacy">Privacy</h2>
         <p>For each connected app we keep a hash of its tokens (never the tokens themselves), the app's name and domain, and when it was connected and last used. We don't keep IP addresses.</p>
-        <p>You can disconnect an app any time in Account in the <a href="${ctx.html.APP_URL}">app</a>. Blocking or deleting an account disconnects all its apps. More in the <a href="/privacy">privacy policy</a>.</p>`
+        <p>Blocking or deleting an account disconnects all its apps. More in the <a href="/privacy">privacy policy</a>.</p>`
 }
 
 export function renderMcpPage(ctx: PageContext): string {
   const { mcp } = ctx.values
   if (!mcp) throw new Error('mcp.html needs MCP to be published')
-  const address = escapeHtml(`https://${mcp.host}/mcp`)
+  const mcpAddress = escapeHtml(`https://${mcp.host}/mcp`)
   const site = ctx.html.SITE_NAME
   return `<section class="mx-auto mb-20 max-w-6xl px-4 pt-16">
       <div class="mx-auto max-w-3xl">
@@ -141,10 +174,11 @@ export function renderMcpPage(ctx: PageContext): string {
         ${pausedAlert(ctx)}
         <div class="legal mt-6">
         <p class="text-lg">Connect your AI app to your ${site} account to create links, manage them and see clicks from the last 7 days. It only sees your own links, and new links get the same safety checks as in the app.</p>
-        ${setup(ctx, address)}
+        ${address(mcpAddress)}
+        ${appTabs(ctx, mcpAddress)}
         ${capabilities(ctx)}
         ${fairUse(ctx)}
-        ${privacy(ctx)}
+        ${privacy()}
         </div>
       </div>
     </section>`
