@@ -107,6 +107,31 @@ describe('createClientMetadataFetcher', () => {
     expect(h.puts).toHaveLength(1)
   })
 
+  it("accepts Codex's document, whose loopback addresses carry no port", async () => {
+    const codexId = 'https://chatgpt.com/oauth/codex/client.json'
+    const codex = {
+      client_id: codexId,
+      client_uri: 'https://chatgpt.com/codex',
+      application_type: 'native',
+      redirect_uris: ['http://127.0.0.1/callback', 'http://localhost/callback'],
+      token_endpoint_auth_method: 'none',
+      token_endpoint_auth_methods_supported: ['none'],
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      client_name: 'Codex',
+      logo_uri: 'https://persistent.oaistatic.com/sonic/misc/openai-logo.png',
+    }
+    const h = harness({ status: 200, body: JSON.stringify(codex) })
+    expect(await h.fetchDoc(codexId)).toEqual({
+      ok: true,
+      doc: {
+        clientId: codexId,
+        clientName: 'Codex',
+        redirectUris: ['http://127.0.0.1/callback', 'http://localhost/callback'],
+      },
+    })
+  })
+
   it('gives up within 2 s when the DNS lookup never answers', async () => {
     vi.useFakeTimers()
     try {

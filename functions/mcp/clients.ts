@@ -11,7 +11,7 @@ const MAX_URI_LENGTH = 2048
 const MAX_REDIRECT_URIS = 5
 const MAX_NAME_LENGTH = 80
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1'])
-const LOOPBACK_URI = /^http:\/\/(localhost|127\.0\.0\.1):(\d+)([/?].*)?$/
+const LOOPBACK_URI = /^http:\/\/(localhost|127\.0\.0\.1)(?::\d+)?([/?].*)?$/
 const GRANT_TYPES = ['authorization_code', 'refresh_token']
 const RESPONSE_TYPES = ['code']
 
@@ -34,7 +34,7 @@ function loopbackMatches(registered: string, presented: string): boolean {
   const want = LOOPBACK_URI.exec(registered)
   const got = LOOPBACK_URI.exec(presented)
   if (!want || !got) return false
-  return want[1] === got[1] && (want[3] ?? '') === (got[3] ?? '')
+  return want[1] === got[1] && (want[2] ?? '') === (got[2] ?? '')
 }
 
 export function redirectMatches(registered: readonly string[], presented: string): boolean {

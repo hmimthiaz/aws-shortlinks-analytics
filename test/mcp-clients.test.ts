@@ -34,13 +34,19 @@ describe('redirectUriAllowed', () => {
     'https://claude.example/api/callback',
     'http://127.0.0.1:33418/callback',
     'http://localhost:6274/oauth/callback',
+    'http://localhost/cb',
+    'http://127.0.0.1/callback',
   ])('allows %s', (uri) => {
     expect(redirectUriAllowed(uri)).toBe(true)
   })
 
   it.each([
     'http://example.com/cb',
-    'http://localhost/cb',
+    'http://example.com:8080/cb',
+    'http://localhost.example.com/cb',
+    'http://localhost:/cb',
+    'http://u@localhost/cb',
+    'http://localhost/cb#x',
     'https://u:p@example.com/cb',
     'https://example.com/cb#x',
     'javascript:alert(1)',
@@ -70,6 +76,17 @@ describe('redirectMatches', () => {
     expect(redirectMatches(registered, 'http://localhost:2000/cb')).toBe(false)
     expect(redirectMatches(registered, 'http://127.0.0.1:2000/cb?x=1')).toBe(false)
     expect(redirectMatches(registered, 'https://127.0.0.1:2000/cb')).toBe(false)
+  })
+
+  it('matches a loopback address registered without a port at any port, same path only', () => {
+    const registered = ['http://127.0.0.1/callback', 'http://localhost/callback']
+    expect(redirectMatches(registered, 'http://127.0.0.1:61646/callback')).toBe(true)
+    expect(redirectMatches(registered, 'http://localhost:61646/callback')).toBe(true)
+    expect(redirectMatches(registered, 'http://127.0.0.1/callback')).toBe(true)
+    expect(redirectMatches(registered, 'http://127.0.0.1:61646/other')).toBe(false)
+    expect(redirectMatches(registered, 'http://127.0.0.1:61646/callback?x=1')).toBe(false)
+    expect(redirectMatches(registered, 'http://example.com:61646/callback')).toBe(false)
+    expect(redirectMatches(['http://127.0.0.1:1000/cb'], 'http://127.0.0.1/cb')).toBe(true)
   })
 })
 
