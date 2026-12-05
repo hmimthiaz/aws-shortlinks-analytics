@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   createClientMetadataFetcher,
   liveMetadataDeps,
@@ -107,6 +107,25 @@ describe('createClientMetadataFetcher', () => {
     expect(h.puts).toHaveLength(1)
   })
 
+  it('gives up within 2 s when the DNS lookup never answers', async () => {
+    vi.useFakeTimers()
+    try {
+      const request = vi.fn()
+      const fetcher = createClientMetadataFetcher({
+        store: { getClientDoc: () => Promise.resolve(undefined), putClientDoc: vi.fn() },
+        now: () => 1_000,
+        resolve: () => new Promise(() => {}),
+        request,
+      })
+      const result = fetcher(URL_ID, () => Promise.resolve(true))
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(await result).toEqual({ ok: false, reason: 'unreachable' })
+      expect(request).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     'http://app.example.com/oauth/client.json',
     'https://app.example.com:8443/x.json',
@@ -198,7 +217,12 @@ describe('liveMetadataDeps', () => {
     expect(typeof deps.now()).toBe('number')
     expect(await deps.resolve('127.0.0.1')).toEqual([{ address: '127.0.0.1', family: 4 }])
     await expect(
-      deps.request(new URL('https://127.0.0.1:1/x.json'), '127.0.0.1', 4),
+      deps.request(
+        new URL('https://127.0.0.1:1/x.json'),
+        '127.0.0.1',
+        4,
+        AbortSignal.timeout(2_000),
+      ),
     ).rejects.toThrow()
   })
 })

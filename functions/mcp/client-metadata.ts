@@ -20,6 +20,7 @@ export interface MetadataDeps {
     url: URL,
     address: string,
     family: 4 | 6,
+    signal: AbortSignal,
   ) => Promise<{ status: number; body: string } | 'too_large'>
 }
 
@@ -69,6 +70,33 @@ function parseDocument(body: string, clientId: string, host: string): ClientDoc 
   }
 }
 
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('timed out')), { once: true })
+    work.then(resolve, reject)
+  })
+}
+
+async function download(
+  deps: MetadataDeps,
+  url: URL,
+  host: string,
+): Promise<{ status: number; body: string } | FailReason> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  try {
+    const answers = await untilAborted(deps.resolve(host), controller.signal)
+    if (answers.some((a) => !isPublicAddress(a.address))) return 'not_public'
+    const target = answers[0]
+    if (!target) return 'unreachable'
+    return await deps.request(url, target.address, target.family, controller.signal)
+  } catch {
+    return 'unreachable'
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** beforeFetch runs only on a cache miss, before any outbound lookup; false stops the fetch. */
 export type ClientDocFetcher = (
   clientId: string,
@@ -87,23 +115,8 @@ export function createClientMetadataFetcher(deps: MetadataDeps): ClientDocFetche
     if (!(await beforeFetch())) return fail('refused')
 
     const host = url.hostname.replace(/^\[(.*)\]$/, '$1')
-    let answers: { address: string; family: 4 | 6 }[]
-    try {
-      answers = await deps.resolve(host)
-    } catch {
-      return fail('unreachable')
-    }
-    if (answers.some((a) => !isPublicAddress(a.address))) return fail('not_public')
-    const target = answers[0]
-    if (!target) return fail('unreachable')
-
-    let response: Awaited<ReturnType<MetadataDeps['request']>>
-    try {
-      response = await deps.request(url, target.address, target.family)
-    } catch {
-      return fail('unreachable')
-    }
-    if (response === 'too_large') return fail('too_large')
+    const response = await download(deps, url, host)
+    if (typeof response === 'string') return fail(response)
     if (response.status !== 200) return fail('bad_status')
 
     const doc = parseDocument(response.body, clientId, host)
@@ -122,6 +135,7 @@ function liveRequest(
   url: URL,
   address: string,
   family: 4 | 6,
+  signal: AbortSignal,
 ): Promise<{ status: number; body: string } | 'too_large'> {
   return new Promise((resolve, reject) => {
     const req = https.request({
@@ -133,7 +147,7 @@ function liveRequest(
       headers: { accept: 'application/json' },
       agent: false,
       lookup: pinnedLookup(address, family),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal,
     })
     req.on('response', (res) => {
       const status = res.statusCode ?? 0
