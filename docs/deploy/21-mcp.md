@@ -58,13 +58,14 @@ The connector speaks MCP version 2026-07-28 and the older handshakes for 2025-11
    ```sh
    curl -s https://mcp.example.com/.well-known/oauth-protected-resource
    curl -si -X POST https://mcp.example.com/mcp
-   curl -si -X POST -H 'authorization: Bearer AAAAAAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' https://mcp.example.com/mcp
+   payload=$(printf '{"aud":"https://mcp.example.com/mcp","exp":4102444800}' | base64 | tr '+/' '-_' | tr -d '=\n')
+   curl -si -X POST -H "authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6ImF0K2p3dCJ9.$payload.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" https://mcp.example.com/mcp
    ```
    - The first shows `"resource":"https://mcp.example.com/mcp"`.
    - The second answers 401 with a `www-authenticate` header.
-   - Pro: the third (a forged token) answers 401.
+   - The third sends a forged token: the right header, `aud` and a future `exp`, but a wrong signature. Pro: 401 with `x-cache: FunctionGeneratedResponse`. Free: 401 from the Lambda.
 
-   Prove the edge function answered both 401s, not the Lambda. Each response's `x-cache` header contains `FunctionGeneratedResponse`. AWS documents no exact value, so match the word, not the whole line:
+   Prove the edge function answered the second 401 (on Pro also the third), not the Lambda. Its `x-cache` header contains `FunctionGeneratedResponse`. AWS documents no exact value, so match the word, not the whole line:
    ```sh
    curl -si -X POST https://mcp.example.com/mcp | grep -i '^x-cache:.*FunctionGeneratedResponse'
    ```

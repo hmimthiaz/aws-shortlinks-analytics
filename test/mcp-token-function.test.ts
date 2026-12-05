@@ -1,4 +1,5 @@
 import nodeCrypto from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import { signAccessToken, type AccessClaims } from '../functions/mcp/tokens.js'
@@ -180,6 +181,28 @@ describe('mcp-token function, shape mode', () => {
     const code = mcpTokenFunctionCode(host, 'shape')
     expect(code).not.toContain('cloudfront')
     expect(code).not.toContain('kvs')
+  })
+})
+
+describe('the forged token in deploy step 21', () => {
+  const guide = readFileSync('docs/deploy/21-mcp.md', 'utf8')
+  const payloadJson = /payload=\$\(printf '([^']+)'/.exec(guide)?.[1] ?? ''
+  const [head, sig] = /Bearer ([A-Za-z0-9_-]+)\.\$payload\.([A-Za-z0-9_-]+)"/.exec(guide)!.slice(1)
+  const forged = `Bearer ${head}.${Buffer.from(payloadJson).toString('base64url')}.${sig}`
+
+  it('is refused on Pro only by the signature check', async () => {
+    const gets: string[] = []
+    const handler = load('signature', (name) => {
+      gets.push(name)
+      return storedKey(name)
+    })
+    expectUnauthorized(await handler({ request: request(forged) }))
+    expect(gets).toEqual(['token-key'])
+  })
+
+  it('passes the Free shape check', () => {
+    const req = request(forged)
+    expect(load('shape', storedKey)({ request: req })).toBe(req)
   })
 })
 
