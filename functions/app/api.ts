@@ -9,6 +9,7 @@ import { contactFormPublished, type RuntimeSettings } from '../../src/shared/set
 import { createAccountRoutes } from './account-routes.js'
 import type { Actor } from './actor.js'
 import { blocklistRoutes } from './blocklist-routes.js'
+import { createConnectRoutes } from './connect-routes.js'
 import type { DocSend } from './dynamo.js'
 import { errorResult, json, type Result } from './http.js'
 import { adminEmailMatches, type AdminIdentity, type IdClaims } from './id-token.js'
@@ -42,6 +43,8 @@ export interface ApiDeps {
   // Table and client for the member transactions (block, unblock).
   tableName: string
   send: DocSend
+  // The MCP table (pending sign-in requests); present only when MCP is deployed.
+  mcpTableName?: string
   mailer: Mailer
   loadAddressKey: LoadAddressKey
   admin: AdminIdentity
@@ -253,6 +256,19 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
   }
 
   const groups: Routes[] = [linkRoutes, inviteRoutes, accountRoutes, adminRoutes]
+  const { mcp } = deps.settings
+  if (mcp && deps.mcpTableName) {
+    groups.push(
+      createConnectRoutes({
+        settings: { ...deps.settings, mcp },
+        members,
+        tableName: deps.tableName,
+        mcpTableName: deps.mcpTableName,
+        send: deps.send,
+        now: deps.now,
+      }),
+    )
+  }
 
   return async (req) => {
     if (req.path === '/api/me') return req.method === 'GET' ? me(req) : methodNotAllowed()

@@ -237,6 +237,7 @@ function liveDeps(): AppDeps {
       members,
       tableName: requireEnv('TABLE_NAME'),
       send,
+      mcpTableName: process.env.MCP_TABLE_NAME,
       mailer,
       loadAddressKey,
       admin,
