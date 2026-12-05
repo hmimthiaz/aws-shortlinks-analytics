@@ -17,6 +17,7 @@ Step Functions, Athena). Open source (MIT).
 - Renames never change deployed identity: `test/stack-identity.test.ts` pins every stack's logical IDs and physical names; list a planned change in its `PLANNED_CHANGES` (a deliberate removal in `PLANNED_REMOVALS`); re-record its fixture (`UPDATE_STACK_IDENTITY=1`) only right after a release whose `pnpm run diff` against production is empty.
 - Person records (members, requests, blocks, invites) are keyed on the Google account ID from the ID token, never the Cognito sub.
 - Every member route checks ownership on the server; another member's link, stats or invite answers 404, never 403.
+- Limits on unauthenticated or token-bearing requests go in this order: check the request is real with reads only (shape, then the item exists and is owned), then count against limits, then write or consume; an outbound fetch is counted before it is made. A forged request costs one read and no write; a refused request leaves real codes and grants usable. Revoking never counts against a limit.
 - When behaviour, configuration or deployment steps change, update the page in `docs/` and add a line under Unreleased in `CHANGELOG.md`; a new setting also goes in `config/deploy.example.json` (or `config/site.example.json`) and `docs/configuration.md` (or `docs/site-content.md`).
 
 ## Commands
