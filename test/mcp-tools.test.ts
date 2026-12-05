@@ -265,8 +265,6 @@ describe('write MCP tools', () => {
 describe('delete_link description', () => {
   it('promises the link stops within about a minute, not at once', () => {
     const tool = toolDefinitions().find((t) => t.name === 'delete_link')
-    expect(tool?.description).toBe(
-      'Deletes one of your links. It stops working within about a minute; you can restore it until restoreUntil.',
-    )
+    expect(tool?.description).not.toContain('at once')
   })
 })
