@@ -36,9 +36,9 @@ export interface DocOutput {
 
 export type DocSend = (command: DocCommand) => Promise<DocOutput>
 
-export function liveDocSend(): DocSend {
+export function liveDocSend(maxAttempts = 3): DocSend {
   const doc = DynamoDBDocumentClient.from(
-    new DynamoDBClient({ maxAttempts: 3, requestHandler: { requestTimeout: 2000 } }),
+    new DynamoDBClient({ maxAttempts, requestHandler: { requestTimeout: 2000 } }),
   )
   return async (command) => await doc.send(command as GetCommand)
 }
