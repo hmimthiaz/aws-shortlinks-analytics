@@ -638,7 +638,7 @@ describe('MCP sign-in flow against a stateful table', () => {
       expect((await w.exchange(w.codeOf(approved))).statusCode).toBe(429)
     })
 
-    it('per grant per hour, refresh and revoke included', async () => {
+    it('per grant per hour for refresh, while a revoke still goes through', async () => {
       const w = world({ mcpTokenRequestsPerGrantPerHour: CAP })
       let { refresh: rt } = await w.connected()
       for (let i = 1; i < CAP; i++) {
@@ -649,12 +649,11 @@ describe('MCP sign-in flow against a stateful table', () => {
       const refusal = await w.refresh(rt)
       const counterKey = siteCountKey(localDate(w.clock.now, w.site.timeZone), 'TOKEN')
       const counter = w.t.get(MCP, counterKey)
-      let turn = 0
-      const followUp = () =>
-        turn++ % 2 === 0
-          ? w.refresh(rt)
-          : revoke(formEvent({ token: rt, client_id: CLIENT }), w.tokenDeps)
-      await refusedQuietly(w, refusal, followUp)
+      await refusedQuietly(w, refusal, () => w.refresh(rt))
+      expect(w.t.get(MCP, counterKey)).toEqual(counter)
+      const revoked = await revoke(formEvent({ token: rt, client_id: CLIENT }), w.tokenDeps)
+      expect(revoked.statusCode).toBe(200)
+      expect(grantItems(w.t)).toHaveLength(0)
       expect(w.t.get(MCP, counterKey)).toEqual(counter)
     })
   })

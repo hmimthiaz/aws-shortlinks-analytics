@@ -393,11 +393,11 @@ describe('s3GetPage', () => {
     expect(readObject).toHaveBeenCalledTimes(1)
   })
 
-  it('falls back without caching when the read fails', async () => {
+  it('returns nothing and caches nothing when the read fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const readObject = vi.fn<ReadObject>(() => Promise.reject(new Error('nope')))
     const pages = s3GetPage('bucket', readObject, () => 0)
-    expect(await pages('404.html')).toContain('Link not found')
+    expect(await pages('404.html')).toBeUndefined()
     await pages('404.html')
     expect(readObject).toHaveBeenCalledTimes(2)
   })
@@ -426,10 +426,18 @@ describe('page read failures on non-HTML routes', () => {
     },
   )
 
-  it('keeps the HTML fallback for an HTML page', async () => {
+  it('keeps the HTML fallback for an HTML page, without caching it', async () => {
     const res = await failing('/about')
     expect(res.statusCode).toBe(200)
     expect(res.body).toContain('Page not available')
+    expect(res.headers?.['cache-control']).toBe('no-store')
+  })
+
+  it('sends a link error page fallback without caching it', async () => {
+    const res = await failing('/K7HQ3MP')
+    expect(res.statusCode).toBe(404)
+    expect(res.body).toContain('Link not found')
+    expect(res.headers?.['cache-control']).toBe('no-store')
   })
 })
 

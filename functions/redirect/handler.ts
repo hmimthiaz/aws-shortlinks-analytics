@@ -95,6 +95,19 @@ function fallbackText(key: string): string {
   return Object.hasOwn(FALLBACK_TEXT, key) ? FALLBACK_TEXT[key as SitePageFile] : DEFAULT_FALLBACK
 }
 
+function fallbackPage(statusCode: number, key: string): Result {
+  const text = fallbackText(key)
+  return {
+    statusCode,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'no-store',
+    },
+    body: `<!doctype html><title>${text}</title><p>${text}</p>`,
+  }
+}
+
 function pageLinkHeader(route: SiteRoute, mcpPublished: boolean): string {
   const parts = [
     '</sitemap.xml>; rel="sitemap"',
@@ -108,7 +121,8 @@ function pageLinkHeader(route: SiteRoute, mcpPublished: boolean): string {
 
 async function routeResponse(route: SiteRoute, deps: RedirectDeps): Promise<Result> {
   const body = await deps.getPage(route.key)
-  if (body === undefined) return unavailable()
+  if (body === undefined)
+    return route.kind === 'page' ? fallbackPage(200, route.key) : unavailable()
   switch (route.kind) {
     case 'page':
       return {
@@ -155,7 +169,7 @@ async function htmlPage(
   cacheControl: string,
 ): Promise<Result> {
   const body = await getPage(name)
-  if (body === undefined) return unavailable()
+  if (body === undefined) return fallbackPage(statusCode, name)
   return {
     statusCode,
     headers: {
@@ -324,9 +338,7 @@ export function s3GetPage(
       return body
     } catch (error) {
       console.error('Page read failed', { name, error: errorName(error) })
-      if (!name.endsWith('.html')) return undefined
-      const text = fallbackText(name)
-      return `<!doctype html><title>${text}</title><p>${text}</p>`
+      return undefined
     }
   }
 }

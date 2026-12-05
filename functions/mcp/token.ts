@@ -3,7 +3,12 @@ import {
   ConditionalCheckFailedException,
   TransactionCanceledException,
 } from '@aws-sdk/client-dynamodb'
-import { DeleteCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import {
+  DeleteCommand,
+  GetCommand,
+  TransactWriteCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb'
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import {
   ACCESS_TTL_SECONDS,
@@ -180,34 +185,48 @@ async function activate(deps: TokenDeps, command: TransactWriteCommand): Promise
   }
 }
 
-async function consumeCode(deps: TokenDeps, code: string): Promise<AuthCode | undefined> {
+async function readCode(deps: TokenDeps, code: string): Promise<AuthCode | undefined> {
+  const out = await busyOnThrottle(
+    deps.send(
+      new GetCommand({
+        TableName: deps.tableName,
+        Key: authCodeKey(hashSecret(code)),
+        ConsistentRead: true,
+      }),
+    ),
+  )
+  return out.Item as AuthCode | undefined
+}
+
+async function consumeCode(deps: TokenDeps, code: string): Promise<boolean> {
   try {
-    const out = await busyOnThrottle(
+    await busyOnThrottle(
       deps.send(
         new DeleteCommand({
           TableName: deps.tableName,
           Key: authCodeKey(hashSecret(code)),
           ConditionExpression: 'attribute_exists(pk)',
-          ReturnValues: 'ALL_OLD',
         }),
       ),
     )
-    return out.Attributes as AuthCode | undefined
+    return true
   } catch (error) {
-    if (error instanceof ConditionalCheckFailedException) return undefined
+    if (error instanceof ConditionalCheckFailedException) return false
     throw error
   }
 }
 
 async function exchangeCode(form: CodeForm, deps: TokenDeps): Promise<McpResult> {
-  const code = await consumeCode(deps, form.code)
-  if (!code) return invalidGrant()
+  const code = await readCode(deps, form.code)
+  if (!code || code.expiresAt <= deps.now()) return invalidGrant()
 
   const siteCap = await deps.caps.site('TOKEN')
   if (!siteCap.ok) return capRefused(siteCap)
 
   const grantCap = await deps.caps.grantHour(code.grantId)
   if (!grantCap.ok) return capRefused(grantCap)
+
+  if (!(await consumeCode(deps, form.code))) return invalidGrant()
 
   const now = deps.now()
   if (!codeBound(code, form, now)) return invalidGrant()
@@ -363,12 +382,12 @@ async function settle(
 async function refresh(req: RefreshForm, deps: TokenDeps): Promise<McpResult> {
   const warm = deps.caps.warm(req.grantId)
   if (warm && !warm.ok) return capRefused(warm)
-  const grantCap = await deps.caps.grantHour(req.grantId)
-  if (!grantCap.ok) return capRefused(grantCap)
 
   const grant = await busyOnThrottle(deps.grants.get(req.grantId))
   const now = deps.now()
   if (!usable(grant, req.clientId, now)) return invalidGrant()
+  const grantCap = await deps.caps.grantHour(req.grantId)
+  if (!grantCap.ok) return capRefused(grantCap)
   const siteCap = await deps.caps.site('TOKEN')
   if (!siteCap.ok) return capRefused(siteCap)
 

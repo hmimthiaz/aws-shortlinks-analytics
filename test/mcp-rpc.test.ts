@@ -315,7 +315,20 @@ describe('modern invalid params', () => {
   ])('answers 400 -32602 when the body version is %s', (_name, message) => {
     const body = gateError(modernHeaders, message)
     expect(body.id).toBe(9)
-    expect(body.error.code).toBe(-32602)
+    expect(body.error).toEqual({
+      code: -32602,
+      message: '_meta["io.modelcontextprotocol/protocolVersion"] is required and must be a string.',
+    })
+  })
+
+  it('answers an unknown tool with 400 in the modern era and 200 in the legacy era', async () => {
+    const message = modernCall(MODERN, 'nope')
+    const modern = await handleRpc(message, deps(), 'modern')
+    expect(modern.statusCode).toBe(400)
+    expect(parse(modern.body).error).toEqual({ code: -32602, message: 'Unknown tool: nope' })
+    const legacy = await handleRpc(message, deps(), 'legacy')
+    expect(legacy.statusCode).toBe(200)
+    expect(parse(legacy.body).error).toEqual({ code: -32602, message: 'Unknown tool: nope' })
   })
 
   it('answers malformed modern tools/call params with 400 -32602', async () => {

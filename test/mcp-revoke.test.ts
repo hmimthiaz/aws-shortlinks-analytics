@@ -114,35 +114,29 @@ describe('revoke', () => {
     expect(body(r).error).toBe('invalid_request')
   })
 
-  it('answers 429 when the TOKEN cap is refused for a well-formed token', async () => {
-    const t = setup({ siteCap: { ok: false, message: 'Over the cap.' } as CapResult })
+  it('revokes an owned grant even when the TOKEN cap is full', async () => {
+    const full = { ok: false, message: 'Over the cap.', resetAt: NOW } as CapResult
+    const t = setup({ siteCap: full, warm: full })
     const r = await revoke(event({ token: refreshToken(), client_id: CLIENT_C }), t.value)
-    expect(r.statusCode).toBe(429)
-    expect(t.revokeGrant).not.toHaveBeenCalled()
-    const g = await revoke(event({ token: 'garbage' }), t.value)
-    expect(g.statusCode).toBe(200)
-    expect(t.capSite).toHaveBeenCalledTimes(1)
+    expect(r.statusCode).toBe(200)
+    expect(body(r)).toEqual({})
+    expect(t.revokeGrant).toHaveBeenCalledWith(GRANT_ID, '42')
   })
 
-  it('leaves the site cap untouched for an unknown grant or a foreign client', async () => {
+  it('counts nothing for an unknown grant, a foreign client or an owned grant', async () => {
     const missing = setup({ grant: undefined })
     const r = await revoke(event({ token: refreshToken(), client_id: CLIENT_C }), missing.value)
     expect(r.statusCode).toBe(200)
-    expect(missing.capSite).not.toHaveBeenCalled()
+    expect(missing.get).toHaveBeenCalledTimes(1)
     const foreign = setup()
     await revoke(event({ token: refreshToken(), client_id: CLIENT_D }), foreign.value)
     await revoke(event({ token: refreshToken('r'.repeat(43)), client_id: CLIENT_C }), foreign.value)
-    expect(foreign.capSite).not.toHaveBeenCalled()
     expect(foreign.revokeGrant).not.toHaveBeenCalled()
-  })
-
-  it('answers 429 on a warm refusal before any cap write or grant read', async () => {
-    const t = setup({ warm: { ok: false, message: 'Warm refusal.' } as CapResult })
-    const r = await revoke(event({ token: refreshToken(), client_id: CLIENT_C }), t.value)
-    expect(r.statusCode).toBe(429)
-    expect(body(r).error_description).toBe('Warm refusal.')
-    expect(t.capSite).not.toHaveBeenCalled()
-    expect(t.grantHour).not.toHaveBeenCalled()
-    expect(t.get).not.toHaveBeenCalled()
+    const owned = setup()
+    await revoke(event({ token: refreshToken(), client_id: CLIENT_C }), owned.value)
+    for (const t of [missing, foreign, owned]) {
+      expect(t.capSite).not.toHaveBeenCalled()
+      expect(t.grantHour).not.toHaveBeenCalled()
+    }
   })
 })

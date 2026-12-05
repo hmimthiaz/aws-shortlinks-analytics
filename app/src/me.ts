@@ -89,7 +89,10 @@ function validMcp(value: unknown): boolean {
   if (value === undefined) return true
   if (typeof value !== 'object' || value === null) return false
   const mcp = value as Record<string, unknown>
-  return typeof mcp.connectionsPerMember === 'number' && typeof mcp.published === 'boolean'
+  return (
+    typeof mcp.connectionsPerMember === 'number' &&
+    (mcp.published === undefined || typeof mcp.published === 'boolean')
+  )
 }
 
 function optionalText(value: unknown): boolean {
@@ -120,5 +123,10 @@ export function parseMe(body: unknown): Me | undefined {
     !optionalText(b.joinedAt)
   )
     return undefined
-  return { ...b, contactForm: b.contactForm === true } as unknown as Me
+  const mcp = b.mcp as Record<string, unknown> | undefined
+  return {
+    ...b,
+    contactForm: b.contactForm === true,
+    ...(mcp ? { mcp: { ...mcp, published: mcp.published === true } } : {}),
+  } as unknown as Me
 }

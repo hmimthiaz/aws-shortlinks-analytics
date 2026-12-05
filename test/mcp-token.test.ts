@@ -3,7 +3,12 @@ import {
   ConditionalCheckFailedException,
   TransactionCanceledException,
 } from '@aws-sdk/client-dynamodb'
-import type { DeleteCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import type {
+  DeleteCommand,
+  GetCommand,
+  TransactWriteCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb'
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import { describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../config/load.js'
@@ -63,19 +68,21 @@ const cancelled = (codes: string[]) =>
 interface Options {
   code?: AuthCode | 'missing'
   member?: MemberItem | undefined
-  siteCap?: CapResult
-  grantCap?: CapResult
   transact?: Error
 }
 
 function deps(options: Options = {}) {
   const sent: DocCommand[] = []
+  let stored: AuthCode | undefined =
+    options.code === 'missing' ? undefined : (options.code ?? codeItem())
   const send = vi.fn((command: DocCommand): Promise<DocOutput> => {
     sent.push(command)
     const name = command.constructor.name
+    if (name === 'GetCommand') return Promise.resolve({ Item: stored && { ...stored } })
     if (name === 'DeleteCommand') {
-      if (options.code === 'missing') return Promise.reject(conflict())
-      return Promise.resolve({ Attributes: { ...(options.code ?? codeItem()) } })
+      if (!stored) return Promise.reject(conflict())
+      stored = undefined
+      return Promise.resolve({})
     }
     if (name === 'TransactWriteCommand') {
       if (options.transact) return Promise.reject(options.transact)
@@ -85,10 +92,8 @@ function deps(options: Options = {}) {
   })
   const member = 'member' in options ? options.member : activeMember()
   const membersGet = vi.fn(() => Promise.resolve(member))
-  const capSite = vi.fn((): Promise<CapResult> => Promise.resolve(options.siteCap ?? { ok: true }))
-  const grantHour = vi.fn((): Promise<CapResult> =>
-    Promise.resolve(options.grantCap ?? { ok: true }),
-  )
+  const capSite = vi.fn((): Promise<CapResult> => Promise.resolve({ ok: true }))
+  const grantHour = vi.fn((): Promise<CapResult> => Promise.resolve({ ok: true }))
   const value: TokenDeps = {
     site,
     tableName: TABLE,
@@ -106,6 +111,7 @@ function deps(options: Options = {}) {
     capSite,
     grantHour,
     membersGet,
+    gets: () => ofType<GetCommand>('GetCommand'),
     deletes: () => ofType<DeleteCommand>('DeleteCommand'),
     transactions: () => ofType<TransactWriteCommand>('TransactWriteCommand'),
   }
@@ -155,10 +161,12 @@ describe('token: authorization_code', () => {
     expect(claims?.s).toBe('42')
     expect(claims?.g).toBe(GRANT_ID)
 
+    const read = d.gets()[0]!.input
+    expect(read.Key).toEqual(authCodeKey(hashSecret(CODE)))
+    expect(read.ConsistentRead).toBe(true)
     const del = d.deletes()[0]!.input
     expect(del.Key).toEqual(authCodeKey(hashSecret(CODE)))
     expect(del.ConditionExpression).toBe('attribute_exists(pk)')
-    expect(del.ReturnValues).toBe('ALL_OLD')
     expect(d.capSite).toHaveBeenCalledWith('TOKEN')
     expect(d.grantHour).toHaveBeenCalledWith(GRANT_ID)
     expect(d.membersGet).toHaveBeenCalledWith('42')
@@ -183,17 +191,35 @@ describe('token: authorization_code', () => {
     expect(d.transactions()).toHaveLength(0)
   })
 
-  it('refuses an expired code with invalid_grant', async () => {
+  it('refuses an expired code with one read, no write and no count', async () => {
     const d = deps({ code: codeItem({ expiresAt: NOW }) })
     await expectInvalidGrant(token(event(form()), d.value))
-    expect(d.transactions()).toHaveLength(0)
+    expect(d.send).toHaveBeenCalledTimes(1)
+    expect(d.gets()).toHaveLength(1)
+    expect(d.capSite).not.toHaveBeenCalled()
+    expect(d.grantHour).not.toHaveBeenCalled()
   })
 
-  it('refuses a replayed code because the delete condition fails', async () => {
+  it('refuses an unknown code with one read, no delete and no count', async () => {
     const d = deps({ code: 'missing' })
     await expectInvalidGrant(token(event(form()), d.value))
-    expect(d.transactions()).toHaveLength(0)
+    expect(d.send).toHaveBeenCalledTimes(1)
+    expect(d.gets()).toHaveLength(1)
+    expect(d.deletes()).toHaveLength(0)
+    expect(d.capSite).not.toHaveBeenCalled()
     expect(d.grantHour).not.toHaveBeenCalled()
+  })
+
+  it('lets exactly one of two parallel exchanges of one code through', async () => {
+    const d = deps()
+    const results = await Promise.all([
+      token(event(form()), d.value),
+      token(event(form()), d.value),
+    ])
+    const codes = results.map((r) => r.statusCode).sort()
+    expect(codes).toEqual([200, 400])
+    expect(body(results.find((r) => r.statusCode === 400)!).error).toBe('invalid_grant')
+    expect(d.transactions()).toHaveLength(1)
   })
 
   it('activates the grant in one transaction of four items', async () => {
@@ -301,8 +327,13 @@ describe('token: authorization_code', () => {
     expect(d.send).not.toHaveBeenCalled()
   })
 
-  it('answers 429 when the token cap is reached, after burning the code', async () => {
-    const d = deps({ siteCap: { ok: false, message: 'Too many token requests.', resetAt: NOW } })
+  it('answers 429 when the token cap is reached and keeps the code usable', async () => {
+    const d = deps()
+    d.capSite.mockResolvedValueOnce({
+      ok: false,
+      message: 'Too many token requests.',
+      resetAt: NOW,
+    })
     const result = await token(event(form()), d.value)
     expect(result.statusCode).toBe(429)
     expect(body(result)).toEqual({
@@ -310,8 +341,10 @@ describe('token: authorization_code', () => {
       error_description: 'Too many token requests.',
     })
     expect(d.capSite).toHaveBeenCalledWith('TOKEN')
-    expect(d.deletes()).toHaveLength(1)
+    expect(d.grantHour).not.toHaveBeenCalled()
+    expect(d.deletes()).toHaveLength(0)
     expect(d.transactions()).toHaveLength(0)
+    expect((await token(event(form()), d.value)).statusCode).toBe(200)
   })
 
   it('leaves the site cap untouched for unknown codes', async () => {
@@ -322,12 +355,14 @@ describe('token: authorization_code', () => {
     expect(d.capSite).not.toHaveBeenCalled()
   })
 
-  it('answers 429 when the grant hour cap is reached, after burning the code', async () => {
-    const d = deps({ grantCap: { ok: false, message: 'Too many.', resetAt: NOW } })
+  it('answers 429 when the grant hour cap is reached and keeps the code usable', async () => {
+    const d = deps()
+    d.grantHour.mockResolvedValueOnce({ ok: false, message: 'Too many.', resetAt: NOW })
     const result = await token(event(form()), d.value)
     expect(result.statusCode).toBe(429)
-    expect(d.deletes()).toHaveLength(1)
+    expect(d.deletes()).toHaveLength(0)
     expect(d.transactions()).toHaveLength(0)
+    expect((await token(event(form()), d.value)).statusCode).toBe(200)
   })
 })
 
@@ -422,6 +457,7 @@ describe('token: refresh_token', () => {
       get,
       revoke,
       capSite,
+      grantHour,
       updates,
       applied: () => applied,
       setGrant: (grant: GrantItem) => {
@@ -447,15 +483,37 @@ describe('token: refresh_token', () => {
     )
   }
 
-  it('leaves the site cap untouched for an unknown grant or a foreign client', async () => {
+  it('leaves every cap untouched for an unknown grant or a foreign client', async () => {
     const missing = refreshDeps({ grant: undefined })
     await expectInvalidGrant(token(refreshForm(), missing.value))
     expect(missing.capSite).not.toHaveBeenCalled()
+    expect(missing.grantHour).not.toHaveBeenCalled()
     const foreign = refreshDeps()
     await expectInvalidGrant(
       token(refreshForm({ client_id: `dcr_${'b'.repeat(22)}` }), foreign.value),
     )
     expect(foreign.capSite).not.toHaveBeenCalled()
+    expect(foreign.grantHour).not.toHaveBeenCalled()
+  })
+
+  it('writes no counter for a forged grant id', async () => {
+    const counter = vi.fn((): Promise<DocOutput> => Promise.resolve({}))
+    const caps = createPreSignInCaps({
+      tableName: TABLE,
+      send: counter,
+      site: {
+        ...site,
+        timeZone: 'Asia/Dubai',
+        limits: loadConfig('test/fixtures/deploy.json').limits,
+      },
+      now: () => RNOW,
+      notify: vi.fn(async () => {}),
+      memo: new Memo(() => RNOW),
+    })
+    const d = refreshDeps({ grant: undefined, caps, send: counter })
+    for (let i = 0; i < 3; i++) await expectInvalidGrant(token(refreshForm(), d.value))
+    expect(d.get).toHaveBeenCalledTimes(3)
+    expect(counter).not.toHaveBeenCalled()
   })
 
   it('counts the site cap for a real grant and refuses when it is hit', async () => {

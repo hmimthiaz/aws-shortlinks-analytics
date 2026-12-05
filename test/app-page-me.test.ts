@@ -88,7 +88,16 @@ describe('parseMe', () => {
     expect(
       parseMe({ ...stranger, mcp: { connectionsPerMember: 'x', published: true } }),
     ).toBeUndefined()
-    expect(parseMe({ ...stranger, mcp: { connectionsPerMember: 3 } })).toBeUndefined()
+  })
+
+  it('reads a missing published as false and rejects a non-boolean one', () => {
+    expect(parseMe({ ...stranger, mcp: { connectionsPerMember: 3 } })?.mcp).toEqual({
+      connectionsPerMember: 3,
+      published: false,
+    })
+    expect(
+      parseMe({ ...stranger, mcp: { connectionsPerMember: 3, published: 'yes' } }),
+    ).toBeUndefined()
   })
 
   it('parses a full stranger body', () => {
