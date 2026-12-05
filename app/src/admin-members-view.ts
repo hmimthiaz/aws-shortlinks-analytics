@@ -76,7 +76,10 @@ export function renderAdminMembers(root: HTMLElement, ctx: ViewContext): Promise
     },
     noun: ['member', 'members'],
     renderRow: (item) => {
-      const href = `#/admin/members/${encodeURIComponent(item.googleSub)}`
+      const href =
+        item.googleSub === ctx.me.googleSub
+          ? '#/account'
+          : `#/admin/members/${encodeURIComponent(item.googleSub)}`
       return row({
         lead: avatar(item, 'sm'),
         title: [

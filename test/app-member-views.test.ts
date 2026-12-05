@@ -214,6 +214,26 @@ describe('renderAdminMembers', () => {
     expect(values).toEqual(['', 'invite', 'request', 'admin'])
     expect(text(root)).not.toContain('Migrated')
   })
+
+  it("links the admin's own row to Account and every other row to its member page", async () => {
+    const member = (googleSub: string, email: string) => ({
+      googleSub,
+      email,
+      joinedAt: '2026-11-20T08:00:00.000Z',
+      via: 'admin',
+    })
+    apiMock.mockResolvedValueOnce(
+      page([member('sub-1', 'sam@example.com'), member('sub-2', 'ann@example.com')]),
+    )
+    await renderAdminMembers(asElement(root), ctx({ name: 'adminMembers', status: 'active' }, true))
+    await flush()
+    const hrefs = (email: string) =>
+      byTag(root, 'a')
+        .filter((a) => a.textContent === email || a.attrs['aria-label'] === `Open ${email}`)
+        .map((a) => a.attrs.href)
+    expect(hrefs('sam@example.com')).toEqual(['#/account', '#/account'])
+    expect(hrefs('ann@example.com')).toEqual(['#/admin/members/sub-2', '#/admin/members/sub-2'])
+  })
 })
 
 describe('inviteTitle', () => {

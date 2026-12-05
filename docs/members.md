@@ -15,7 +15,7 @@ Settings are named in backticks with their defaults; every limit is listed in [C
 - The admin gets a member record (`via: admin`) at their first sign-in.
 - That record is skipped, with a warning in the log, if the admin's address is already held by another member or an invite.
 - The admin cannot block, delete or invite their own account.
-- Members are listed under Members by how they joined: `invite`, `request` or `admin`.
+- Members are listed under Members by how they joined: `invite`, `request` or `admin`. The admin's own row opens Account; every other row opens that member's page.
 
 ## Switches
 
