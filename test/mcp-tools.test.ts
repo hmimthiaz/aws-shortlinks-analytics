@@ -20,12 +20,29 @@ const LINK: LinkView = {
   redirectChain: ['example.org/'],
 }
 
+const ADMIN_LINK: LinkView = {
+  ...LINK,
+  code: 'own1234',
+  ownerId: '1234567890',
+  destinationEditedAt: new Date(NOW - 60 * 60 * 1000).toISOString(),
+}
+const LOCKED_LINK: LinkView = {
+  ...LINK,
+  code: 'lock123',
+  ownerId: '1234567890',
+  status: 'disabled',
+  adminDisabled: true,
+}
+const STORED = [LINK, ADMIN_LINK, LOCKED_LINK]
+
 function setup(actor: McpActor) {
   const links = {
     create: vi.fn(),
     get: vi
       .fn()
-      .mockImplementation((code: string) => Promise.resolve(code === LINK.code ? LINK : undefined)),
+      .mockImplementation((code: string) =>
+        Promise.resolve(STORED.find((link) => link.code === code)),
+      ),
     ownerLinks: vi.fn().mockResolvedValue({ links: [LINK] }),
     ownerCounts: vi.fn().mockResolvedValue({ active: 1, deleted: 0 }),
     allLinks: vi.fn(),
@@ -43,11 +60,13 @@ function setup(actor: McpActor) {
       countries: { AE: 7, US: 6, GB: 5, DE: 4, FR: 3, IN: 2, JP: 1 },
     },
   ])
+  const quota = { reserveLink: vi.fn(), releaseLink: vi.fn() }
+  const checkLink = vi.fn()
   const actions = createLinkActions({
     links,
-    quota: { reserveLink: vi.fn(), releaseLink: vi.fn() },
+    quota,
     readDays,
-    checkLink: vi.fn(),
+    checkLink,
     blocklist: { list: vi.fn().mockResolvedValue([]) } as never,
     settings,
     domain: 'example.com',
@@ -59,7 +78,7 @@ function setup(actor: McpActor) {
     { actions, domain: 'example.com', timeZone: 'Asia/Dubai', now: () => NOW },
     actor,
   )
-  return { tools, links, readDays }
+  return { tools, links, readDays, quota, checkLink }
 }
 
 describe('read-only MCP tools', () => {
@@ -134,5 +153,105 @@ describe('read-only MCP tools', () => {
       expect(text).not.toContain('ownerId')
       expect(text).not.toContain('redirectChain')
     }
+  })
+})
+
+describe('write MCP tools', () => {
+  it('lists every tool in order', () => {
+    const { tools } = setup(MEMBER)
+    expect((tools.list() as { name: string }[]).map((tool) => tool.name)).toEqual([
+      'create_link',
+      'list_links',
+      'get_link',
+      'update_link',
+      'delete_link',
+      'restore_link',
+      'link_stats',
+      'get_link_qr',
+    ])
+  })
+
+  it('never lets the admin change a member’s link', async () => {
+    const { tools, links } = setup(ADMIN)
+    const calls: [string, Record<string, unknown>][] = [
+      ['update_link', { code: 'k7f2qax', disabled: true }],
+      ['delete_link', { code: 'k7f2qax' }],
+      ['restore_link', { code: 'k7f2qax' }],
+    ]
+    for (const [name, args] of calls) {
+      const result = await tools.call(name, args)
+      expect(result).toMatchObject({
+        isError: true,
+        content: [{ text: 'No link with that code.' }],
+      })
+    }
+    expect(links.update).not.toHaveBeenCalled()
+    expect(links.softDelete).not.toHaveBeenCalled()
+    expect(links.restore).not.toHaveBeenCalled()
+  })
+
+  it('holds the admin to the daily link quota', async () => {
+    const { tools, quota, checkLink } = setup(ADMIN)
+    quota.reserveLink.mockResolvedValue({ ok: false })
+    const result = await tools.call('create_link', { destination: 'https://example.org/a' })
+    expect(quota.reserveLink).toHaveBeenCalledWith('1234567890', NOW)
+    expect(result).toMatchObject({
+      isError: true,
+      content: [{ text: 'You can create 20 links a day. Try again tomorrow.' }],
+    })
+    expect(checkLink).not.toHaveBeenCalled()
+  })
+
+  it('holds the admin to the edit cooldown', async () => {
+    const { tools, links } = setup(ADMIN)
+    const result = await tools.call('update_link', {
+      code: 'own1234',
+      destination: 'https://example.org/new',
+    })
+    expect(result?.isError).toBe(true)
+    expect(result?.content[0]?.text).toMatch(/^You can change this destination again after /)
+    expect(links.update).not.toHaveBeenCalled()
+  })
+
+  it('holds the admin to a site lock on their own link', async () => {
+    const { tools, links } = setup(ADMIN)
+    const result = await tools.call('update_link', { code: 'lock123', disabled: false })
+    expect(result?.isError).toBe(true)
+    expect(result?.content[0]?.text).toMatch(/^This link was disabled by /)
+    expect(links.update).not.toHaveBeenCalled()
+  })
+
+  it('has no code argument on create_link', async () => {
+    const { tools, quota, links } = setup(MEMBER)
+    const result = await tools.call('create_link', {
+      destination: 'https://example.org/a',
+      code: 'x',
+    })
+    expect(result).toMatchObject({
+      isError: true,
+      content: [{ text: 'Check the arguments: code.' }],
+    })
+    expect(quota.reserveLink).not.toHaveBeenCalled()
+    expect(links.create).not.toHaveBeenCalled()
+  })
+
+  it('needs a destination or disabled on update_link', async () => {
+    const { tools, links } = setup(MEMBER)
+    const result = await tools.call('update_link', { code: 'k7f2qax' })
+    expect(result?.isError).toBe(true)
+    expect(result?.content[0]?.text).toMatch(/^Check the arguments/)
+    expect(links.get).not.toHaveBeenCalled()
+  })
+
+  it('returns restoreUntil when a member deletes their link', async () => {
+    const { tools, links } = setup(MEMBER)
+    links.softDelete.mockResolvedValue({
+      ok: true,
+      link: { ...LINK, status: 'deleted', deletedAt: '2026-12-05T10:00:00.000Z' },
+    })
+    const result = await tools.call('delete_link', { code: 'k7f2qax' })
+    expect(links.softDelete).toHaveBeenCalledWith('k7f2qax', '2026-12-05T10:00:00.000Z', '42')
+    expect(result?.structuredContent).toMatchObject({ code: 'k7f2qax', deleted: true })
+    expect(typeof result?.structuredContent?.restoreUntil).toBe('string')
   })
 })

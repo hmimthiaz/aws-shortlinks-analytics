@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { LinkActions, LinkActor } from '../app/link-actions.js'
+import type { ActionResult, LinkActions, LinkActor } from '../app/link-actions.js'
 import type { LinkView } from '../app/link-store.js'
 import { LINK_FILTERS } from '../app/link-store.js'
 import { isValidCode, normalizeCode } from '../../src/shared/link-code.js'
@@ -27,11 +27,48 @@ const MESSAGES: Record<string, string> = {
   invalid_cursor: 'The list changed. Start again without a cursor.',
   invalid_request: 'Check the arguments.',
   invalid_range: 'That date range is not valid.',
+  conflict: 'The link changed meanwhile. Try again.',
+  link_not_deleted: 'This link is not deleted.',
 }
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false }
+const CREATE_HINTS = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: true,
+}
+const UPDATE_HINTS = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: true,
+  openWorldHint: true,
+}
+const DELETE_HINTS = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: true,
+  openWorldHint: false,
+}
+const RESTORE_HINTS = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+}
 
 const codeProperty = { type: 'string', description: 'The short link code.' }
+const destinationProperty = {
+  type: 'string',
+  maxLength: 4096,
+  description: 'The full http or https address the short link sends people to.',
+}
+const codeOnlySchema = {
+  type: 'object',
+  properties: { code: codeProperty },
+  required: ['code'],
+  additionalProperties: false,
+}
 
 const listArgs = z.strictObject({
   status: z.enum(LINK_FILTERS).optional(),
@@ -40,6 +77,14 @@ const listArgs = z.strictObject({
   cursor: z.string().optional(),
 })
 const codeArgs = z.strictObject({ code: z.string() })
+const createArgs = z.strictObject({ destination: z.string().max(4096) })
+const updateArgs = z
+  .strictObject({
+    code: z.string(),
+    destination: z.string().max(4096).optional(),
+    disabled: z.boolean().optional(),
+  })
+  .refine((value) => value.destination !== undefined || value.disabled !== undefined)
 
 interface Tool {
   name: string
@@ -67,8 +112,9 @@ function actionFailure(body: Record<string, unknown>): ToolResult {
 }
 
 function argumentsFailure(error: z.ZodError): ToolResult {
-  const path = error.issues[0]?.path.join('.') ?? ''
-  return failure(`Check the arguments: ${path}.`)
+  const issue = error.issues[0]
+  const names = issue?.code === 'unrecognized_keys' ? issue.keys.join(', ') : issue?.path.join('.')
+  return failure(names ? `Check the arguments: ${names}.` : 'Check the arguments.')
 }
 
 export function createTools(deps: ToolDeps, actor: McpActor): ToolSet {
@@ -94,14 +140,50 @@ export function createTools(deps: ToolDeps, actor: McpActor): ToolSet {
   }
 
   // Ownership is decided by the shared actions, exactly as in the app.
-  async function ownLink(raw: string): Promise<LinkView | undefined> {
+  async function storedLink(raw: string): Promise<LinkView | undefined> {
     const code = normalizeCode(raw)
     if (!isValidCode(code)) return undefined
-    const link = await actions.visibleLink(code, linkActor)
+    return actions.visibleLink(code, linkActor)
+  }
+
+  async function ownLink(raw: string): Promise<LinkView | undefined> {
+    const link = await storedLink(raw)
     return link && actions.present(link)
   }
 
+  // Runs one of the app's write actions on a link the actor may see.
+  async function writeLink(
+    raw: string,
+    write: (link: LinkView) => Promise<ActionResult>,
+  ): Promise<ToolResult> {
+    const link = await storedLink(raw)
+    if (!link) return failure(NOT_FOUND)
+    const result = await write(link)
+    if (result.status !== 200) return actionFailure(result.body)
+    return success({ link: linkOutput(result.body.link as LinkView) })
+  }
+
   const tools: Tool[] = [
+    {
+      name: 'create_link',
+      title: 'Create a link',
+      description:
+        'Creates a new short link to the destination, under your account, with a random code. The destination is checked for safety first. Daily limits apply.',
+      inputSchema: {
+        type: 'object',
+        properties: { destination: destinationProperty },
+        required: ['destination'],
+        additionalProperties: false,
+      },
+      annotations: { ...CREATE_HINTS, title: 'Create a link' },
+      async run(args) {
+        const parsed = createArgs.safeParse(args)
+        if (!parsed.success) return argumentsFailure(parsed.error)
+        const result = await actions.create(linkActor, { destination: parsed.data.destination })
+        if (result.status !== 201) return actionFailure(result.body)
+        return success({ link: linkOutput(result.body.link as LinkView) })
+      },
+    },
     {
       name: 'list_links',
       title: 'List links',
@@ -155,6 +237,63 @@ export function createTools(deps: ToolDeps, actor: McpActor): ToolSet {
         if (!parsed.success) return argumentsFailure(parsed.error)
         const link = await ownLink(parsed.data.code)
         return link ? success({ link: linkOutput(link) }) : failure(NOT_FOUND)
+      },
+    },
+    {
+      name: 'update_link',
+      title: 'Change a link',
+      description:
+        'Changes the destination of one of your links, or pauses (disabled true) or resumes (disabled false) it. A new destination is checked for safety first and can be changed again only after a waiting period.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          code: codeProperty,
+          destination: destinationProperty,
+          disabled: { type: 'boolean', description: 'True pauses the link, false resumes it.' },
+        },
+        required: ['code'],
+        additionalProperties: false,
+      },
+      annotations: { ...UPDATE_HINTS, title: 'Change a link' },
+      async run(args) {
+        const parsed = updateArgs.safeParse(args)
+        if (!parsed.success) return argumentsFailure(parsed.error)
+        const { code, destination, disabled } = parsed.data
+        const change = {
+          ...(destination === undefined ? {} : { destination }),
+          ...(disabled === undefined ? {} : { disabled }),
+        }
+        return writeLink(code, (link) => actions.patch(link.code, link, linkActor, change))
+      },
+    },
+    {
+      name: 'delete_link',
+      title: 'Delete a link',
+      description:
+        'Deletes one of your links. It stops working at once; you can restore it until restoreUntil.',
+      inputSchema: codeOnlySchema,
+      annotations: { ...DELETE_HINTS, title: 'Delete a link' },
+      async run(args) {
+        const parsed = codeArgs.safeParse(args)
+        if (!parsed.success) return argumentsFailure(parsed.error)
+        const link = await storedLink(parsed.data.code)
+        if (!link) return failure(NOT_FOUND)
+        const result = await actions.softDelete(link.code, link, linkActor)
+        if (result.status !== 200) return actionFailure(result.body)
+        const deleted = result.body.link as LinkView
+        return success({ code: deleted.code, deleted: true, restoreUntil: deleted.restoreUntil })
+      },
+    },
+    {
+      name: 'restore_link',
+      title: 'Restore a link',
+      description: 'Restores one of your deleted links, if its recovery window is still open.',
+      inputSchema: codeOnlySchema,
+      annotations: { ...RESTORE_HINTS, title: 'Restore a link' },
+      async run(args) {
+        const parsed = codeArgs.safeParse(args)
+        if (!parsed.success) return argumentsFailure(parsed.error)
+        return writeLink(parsed.data.code, (link) => actions.restore(link.code, link, linkActor))
       },
     },
     {
