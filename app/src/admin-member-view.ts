@@ -24,6 +24,7 @@ import { extraInvitesError, shortReasonError } from './ui/rules.js'
 import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
 import { memberSettings } from './me.js'
+import { appRow, type ConnectedApp } from './account-view.js'
 
 export interface Activity {
   links: number
@@ -161,11 +162,17 @@ function idItem(sub: string): HTMLElement {
   )
 }
 
-function tabBar(base: string, tab: 'links' | 'invites', a: Activity): HTMLElement {
-  const tabs: [string, string, number, boolean][] = [
+function tabBar(
+  base: string,
+  tab: 'links' | 'invites' | 'apps',
+  a: Activity,
+  showApps: boolean,
+): HTMLElement {
+  const tabs: [string, string, number | undefined, boolean][] = [
     [base, 'Links', a.links, tab === 'links'],
     [`${base}/invites`, 'Invites sent', a.invitesSent, tab === 'invites'],
   ]
+  if (showApps) tabs.push([`${base}/apps`, 'Connected apps', undefined, tab === 'apps'])
   return h(
     'div',
     { role: 'tablist', class: 'tabs tabs-box mb-4' },
@@ -179,11 +186,13 @@ function tabBar(base: string, tab: 'links' | 'invites', a: Activity): HTMLElemen
           'aria-selected': String(active),
         },
         label,
-        h(
-          'span',
-          { class: active ? 'badge badge-xs badge-primary' : 'badge badge-xs badge-ghost' },
-          String(count),
-        ),
+        count === undefined
+          ? ''
+          : h(
+              'span',
+              { class: active ? 'badge badge-xs badge-primary' : 'badge badge-xs badge-ghost' },
+              String(count),
+            ),
       ),
     ),
   )
@@ -325,7 +334,7 @@ export async function renderAdminMember(root: HTMLElement, ctx: ViewContext): Pr
       children.push(activityAlert(d.activity))
     children.push(
       activityTiles(d.activity, settings.linksPerUserPerDay),
-      tabBar(base, tab, d.activity),
+      tabBar(base, tab, d.activity, me.mcp !== undefined),
     )
     top.replaceChildren(...children)
   }
@@ -708,9 +717,53 @@ export async function renderAdminMember(root: HTMLElement, ctx: ViewContext): Pr
     })
   }
 
+  async function mountApps(): Promise<void> {
+    const res = await api(`${path}/apps`)
+    if (!root.isConnected) return
+    if (res.status === 401) {
+      onSignedOut()
+      return
+    }
+    if (res.status !== 200) {
+      listRoot.replaceChildren(loadError())
+      return
+    }
+    const apps = (res.body as { items?: ConnectedApp[] }).items ?? []
+    const list = h('div', { class: 'divide-y divide-base-300' })
+    const empty = h('p', { class: 'text-base-content/70' }, 'No connected apps.')
+    const rows: HTMLElement[] = []
+    const sync = () => {
+      list.replaceChildren(...rows)
+      if (rows.length > 0) empty.classList.add('hidden')
+      else empty.classList.remove('hidden')
+    }
+    for (const app of apps) {
+      const row: HTMLElement = appRow(
+        app,
+        settings.timeZone,
+        `${path}/apps`,
+        'It loses access to this member’s links within a minute. They can connect it again later.',
+        () => {
+          rows.splice(rows.indexOf(row), 1)
+          sync()
+        },
+      )
+      rows.push(row)
+    }
+    sync()
+    listRoot.replaceChildren(
+      h(
+        'div',
+        { class: 'card bg-base-100 border border-base-300' },
+        h('div', { class: 'card-body' }, list, empty),
+      ),
+    )
+  }
+
   async function start(): Promise<void> {
     if (!(await refresh())) return
-    if (tab === 'invites') mountInvites()
+    if (tab === 'apps' && me.mcp !== undefined) await mountApps()
+    else if (tab === 'invites') mountInvites()
     else mountLinks()
   }
 

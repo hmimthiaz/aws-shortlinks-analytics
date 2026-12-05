@@ -10,7 +10,7 @@ import type { Me } from './me.js'
 import type { ViewContext } from './view.js'
 import { memberSettings } from './me.js'
 
-interface ConnectedApp {
+export interface ConnectedApp {
   grantId: string
   clientName: string
   clientDomain: string
@@ -18,16 +18,22 @@ interface ConnectedApp {
   lastUsedAt?: string
 }
 
-function appRow(app: ConnectedApp, timeZone: string, onRemoved: () => void): HTMLElement {
+export function appRow(
+  app: ConnectedApp,
+  timeZone: string,
+  endpoint: string,
+  body: string,
+  onRemoved: () => void,
+): HTMLElement {
   const disconnect = h('button', { type: 'button', class: 'btn btn-sm btn-outline' }, 'Disconnect')
   disconnect.addEventListener('click', () => {
     confirmDialog({
       title: `Disconnect ${app.clientName}?`,
-      body: 'It loses access to your links within a minute. You can connect it again later.',
+      body,
       confirmLabel: 'Disconnect',
       danger: true,
       onConfirm: async () => {
-        const res = await api(`/api/account/apps/${app.grantId}`, { method: 'DELETE' })
+        const res = await api(`${endpoint}/${app.grantId}`, { method: 'DELETE' })
         if (res.status !== 200) return errorText(res.body)
         onRemoved()
         toast('Disconnected', 'success')
@@ -74,10 +80,16 @@ async function connectedAppsCard(
     else empty.classList.remove('hidden')
   }
   for (const app of apps) {
-    const row: HTMLElement = appRow(app, timeZone, () => {
-      rows.splice(rows.indexOf(row), 1)
-      sync()
-    })
+    const row: HTMLElement = appRow(
+      app,
+      timeZone,
+      '/api/account/apps',
+      'It loses access to your links within a minute. You can connect it again later.',
+      () => {
+        rows.splice(rows.indexOf(row), 1)
+        sync()
+      },
+    )
     rows.push(row)
   }
   sync()
