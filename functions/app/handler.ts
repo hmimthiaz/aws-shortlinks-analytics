@@ -78,6 +78,8 @@ const ROUTE_WORDS = new Set([
   'reenable',
   'contact',
   'messages',
+  'connect',
+  'apps',
 ])
 
 function routeTemplate(path: string): string {

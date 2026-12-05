@@ -7,6 +7,7 @@ import * as lambdaNode from 'aws-cdk-lib/aws-lambda-nodejs'
 import * as logs from 'aws-cdk-lib/aws-logs'
 import { Construct } from 'constructs'
 import { alertEmail, type DeployConfig } from '../config/schema.js'
+import { PENDING_PREFIX } from '../src/shared/mcp-table-keys.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
 import { ALL_LINKS_INDEX, INDEX_NAME } from '../src/shared/table-keys.js'
 import { sendMailStatement } from './mail-identity.js'
@@ -79,6 +80,7 @@ export class AppFunction extends Construct {
         WEB_RISK_SECRET: names.webRiskSecret,
         MAIL_CONFIG_SET: siteNames(config.stackSlug).mailConfigSet,
         ALERT_EMAIL: alertEmail(config),
+        ...(config.mcpEnabled ? { MCP_TABLE_NAME: names.mcpTable } : {}),
         ...(config.recaptcha ? { RECAPTCHA_SECRET: names.recaptchaSecret } : {}),
       },
       bundling: {
@@ -168,6 +170,24 @@ export class AppFunction extends Construct {
         ],
       }),
     )
+
+    if (config.mcpEnabled) {
+      this.role.addToPolicy(
+        new iam.PolicyStatement({
+          actions: ['dynamodb:GetItem', 'dynamodb:DeleteItem'],
+          resources: [
+            stack.formatArn({
+              service: 'dynamodb',
+              resource: 'table',
+              resourceName: names.mcpTable,
+            }),
+          ],
+          conditions: {
+            'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': [`${PENDING_PREFIX}*`] },
+          },
+        }),
+      )
+    }
 
     this.url = this.fn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.AWS_IAM })
   }
