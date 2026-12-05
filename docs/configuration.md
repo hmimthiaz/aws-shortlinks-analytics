@@ -187,7 +187,7 @@ Optional; off by default. Every MCP setting lives here.
 | Setting | Default | Allowed | What it does | Change later? |
 | --- | --- | --- | --- | --- |
 | `mcpEnabled` | `false` | `true`, `false` | `false`: nothing MCP is deployed or published. `true`: the MCP stacks are provisioned. | Yes |
-| `mcpPublished` | `false` | `true`, `false` | Publishes the public `/mcp` page, cards, footer and Terms/Privacy lines, discovery files, `Link` headers and robots/sitemap entries. Set it only after the edge check (Step 21). The Connected apps screens do not depend on it. | Yes |
+| `mcpPublished` | `false` | `true`, `false` | Publishes the public `/mcp` page, cards, header and footer links, Terms/Privacy lines, discovery files, `Link` headers and robots/sitemap entries. Set it only after the edge check (Step 21). The Connected apps screens do not depend on it. | Yes |
 | `mcpPaused` | `false` | `true`, `false` | Kill switch: MCP Lambda reserved concurrency 0; the public page says paused. | Yes |
 | `mcpPricingPlan` | `free` | `free`, `pro` | Must match the CloudFront plan of `mcp.<domain>`. `payAsYouGo` is refused. | Yes |
 | `mcpReservedConcurrency` | 10 | At least 1 | Reserved concurrency of the MCP Lambda. | Yes |

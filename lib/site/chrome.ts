@@ -17,6 +17,7 @@ function navLinks(ctx: PageContext): string {
   }
   return [
     item('/#features', 'Features'),
+    ctx.values.mcp ? item('/mcp', 'AI apps', 'mcp.html') : '',
     item('/about', 'About', 'about.html'),
     item('/contact', 'Contact', 'contact.html'),
   ].join('')

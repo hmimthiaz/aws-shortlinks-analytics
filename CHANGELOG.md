@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+
+- Once MCP is published, the public site's top navigation and phone menu link AI apps (`/mcp`) between Features and About.
+
 ### Fixed
 
 - MCP apps that register a loopback return address without a port, such as Codex, can connect; the address matches at any port, with the same host, path and query.
