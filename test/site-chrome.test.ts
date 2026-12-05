@@ -121,7 +121,7 @@ describe('site chrome', () => {
 describe('footer MCP link', () => {
   it('links /mcp only when published', () => {
     expect(render('index.html')).not.toContain('href="/mcp')
-    const mcp = { host: 'mcp.example.com', paused: false, callsPerDay: 20_000 }
+    const mcp = { host: 'mcp.example.com', paused: false }
     expect(render('index.html', { mcp })).toContain('href="/mcp"')
   })
 })

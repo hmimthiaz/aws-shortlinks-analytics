@@ -2,7 +2,7 @@ import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
-import { type DeployConfig, mcpCallsPerDay } from '../config/schema.js'
+import type { DeployConfig } from '../config/schema.js'
 import { NEUTRAL_SITE } from '../config/site-load.js'
 import { createHandler } from '../functions/redirect/handler.js'
 import { AppStack } from '../lib/app-stack.js'
@@ -114,7 +114,6 @@ describe('RedirectFunction', () => {
     expect(siteValuesFromConfig(config, NEUTRAL_SITE, 2026).mcp).toEqual({
       host: siteHosts(config.domain, config.subdomains).mcp,
       paused: true,
-      callsPerDay: mcpCallsPerDay(config),
     })
   })
 

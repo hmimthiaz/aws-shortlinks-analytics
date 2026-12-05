@@ -338,7 +338,7 @@ describe('privacy page with the contact form on', () => {
 })
 
 describe('MCP sections in Terms and Privacy', () => {
-  const mcp = { host: 'mcp.example.com', paused: false, callsPerDay: 20_000 }
+  const mcp = { host: 'mcp.example.com', paused: false }
 
   it('renders them only when published', () => {
     expect(terms(NEUTRAL_SITE, { mcp })).toContain('href="/mcp#fair-use"')

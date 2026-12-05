@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import * as cdk from 'aws-cdk-lib'
 import * as s3 from 'aws-cdk-lib/aws-s3'
 import { Construct } from 'constructs'
-import { type DeployConfig, mcpCallsPerDay, mcpPublic } from '../config/schema.js'
+import { type DeployConfig, mcpPublic } from '../config/schema.js'
 import type { LoadedSite } from '../config/site-load.js'
 import { contactFormPublished } from '../src/shared/settings.js'
 import { sitePages } from '../src/shared/site-pages.js'
@@ -69,7 +69,7 @@ export interface SiteValues {
   emailsEnabled: boolean
   passUtmTags: boolean
   contactForm?: { siteKey: string }
-  mcp?: { host: string; paused: boolean; callsPerDay: number }
+  mcp?: { host: string; paused: boolean }
   site: LoadedSite
   year: number
 }
@@ -97,7 +97,6 @@ export function siteValuesFromConfig(
           mcp: {
             host: hosts.mcp,
             paused: config.mcpPaused,
-            callsPerDay: mcpCallsPerDay(config),
           },
         }
       : {}),

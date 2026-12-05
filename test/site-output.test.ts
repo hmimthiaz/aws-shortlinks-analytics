@@ -55,10 +55,7 @@ const VALUE_SETS: [string, SiteValues][] = [
     }),
   ],
   ['invites off, no UTM pass-through', values({ invitesEnabled: false, passUtmTags: false })],
-  [
-    'MCP published and paused',
-    values({ mcp: { host: `mcp.${DOMAIN}`, paused: true, callsPerDay: 20_000 } }),
-  ],
+  ['MCP published and paused', values({ mcp: { host: `mcp.${DOMAIN}`, paused: true } })],
 ]
 
 const fixtureOrigins = [

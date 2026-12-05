@@ -69,10 +69,7 @@ describe('discovery files', () => {
   })
 
   it('are uploaded with their exact bodies once MCP is published', () => {
-    const rendered = renderSite(
-      SITE_DIR,
-      values({ mcp: { host: MCP_HOST, paused: false, callsPerDay: 20_000 } }),
-    )
+    const rendered = renderSite(SITE_DIR, values({ mcp: { host: MCP_HOST, paused: false } }))
     for (const [key, body] of files) expect(rendered.get(key)).toBe(body)
   })
 

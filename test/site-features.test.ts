@@ -87,7 +87,7 @@ describe('home features', () => {
   ])('lays out utm %s mcp %s as %i cards in rows of six', (utm, mcp, count) => {
     const html = features({
       passUtmTags: utm,
-      ...(mcp ? { mcp: { host: 'mcp.example.com', paused: false, callsPerDay: 200 } } : {}),
+      ...(mcp ? { mcp: { host: 'mcp.example.com', paused: false } } : {}),
     })
     const tags = articles(html)
     expect(tags).toHaveLength(count)
