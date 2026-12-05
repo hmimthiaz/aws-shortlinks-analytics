@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  MODERN_PROTOCOL_VERSIONS,
   SUPPORTED_PROTOCOL_VERSIONS,
   handleRpc,
   parseRpc,
+  protocolGate,
   type RpcDeps,
   type RpcMessage,
   type ToolResult,
@@ -18,7 +20,7 @@ interface Body {
     tools: unknown[]
     content: { text: string }[]
   }
-  error: { code: number; message: string }
+  error: { code: number; message: string; data: { supported: string[]; requested: string } }
 }
 
 function parse(text: unknown): Body {
@@ -65,7 +67,7 @@ describe('initialize', () => {
 
   it('falls back to the newest supported version', async () => {
     const { body } = await run(init('1999-01-01'))
-    expect(body.result.protocolVersion).toBe(SUPPORTED_PROTOCOL_VERSIONS[0])
+    expect(body.result.protocolVersion).toBe('2025-11-25')
   })
 
   it('links the MCP page only when published', async () => {
@@ -146,5 +148,155 @@ describe('methods', () => {
     const { result } = await run({ method: 'notifications/initialized' })
     expect(result.statusCode).toBe(202)
     expect(result.body).toBeUndefined()
+  })
+})
+
+const MODERN = '2026-07-28'
+
+it('lists the modern version first', () => {
+  expect(MODERN_PROTOCOL_VERSIONS).toEqual([MODERN])
+  expect(SUPPORTED_PROTOCOL_VERSIONS[0]).toBe(MODERN)
+})
+
+function modernCall(version: string, name: string): RpcMessage {
+  return {
+    method: 'tools/call',
+    id: 7,
+    params: { name, arguments: {}, _meta: { 'io.modelcontextprotocol/protocolVersion': version } },
+  }
+}
+
+const modernHeaders = {
+  'mcp-protocol-version': MODERN,
+  'mcp-method': 'tools/call',
+  'mcp-name': 'list_links',
+}
+
+function gateError(headers: Record<string, string | undefined>, message: RpcMessage) {
+  const gate = protocolGate(headers, message)
+  if (gate.ok) throw new Error('expected the gate to reject')
+  expect(gate.result.statusCode).toBe(400)
+  expect(gate.result.headers).toEqual({
+    'content-type': 'application/json',
+    'cache-control': 'no-store',
+  })
+  return parse(gate.result.body)
+}
+
+describe('protocolGate legacy', () => {
+  const ping: RpcMessage = { method: 'ping', id: 1 }
+
+  it('accepts no header and a legacy header', () => {
+    expect(protocolGate({}, ping)).toEqual({ ok: true, era: 'legacy' })
+    expect(protocolGate({ 'mcp-protocol-version': '2025-06-18' }, ping)).toEqual({
+      ok: true,
+      era: 'legacy',
+    })
+  })
+
+  it('rejects an unknown header version with -32022', () => {
+    const body = gateError({ 'mcp-protocol-version': '1999-01-01' }, ping)
+    expect(body.id).toBe(1)
+    expect(body.error.code).toBe(-32022)
+    expect(body.error.data.supported[0]).toBe('2026-07-28')
+    expect(body.error.data.requested).toBe('1999-01-01')
+  })
+})
+
+describe('protocolGate modern', () => {
+  it('accepts matching headers', () => {
+    expect(protocolGate(modernHeaders, modernCall(MODERN, 'list_links'))).toEqual({
+      ok: true,
+      era: 'modern',
+    })
+  })
+
+  it('decodes a Base64 Mcp-Name', () => {
+    const encoded = `=?base64?${Buffer.from('list_links').toString('base64')}?=`
+    expect(
+      protocolGate({ ...modernHeaders, 'mcp-name': encoded }, modernCall(MODERN, 'list_links')),
+    ).toEqual({ ok: true, era: 'modern' })
+  })
+
+  it('rejects header mismatches with -32020', () => {
+    const version = gateError(
+      { ...modernHeaders, 'mcp-protocol-version': '2025-11-25' },
+      modernCall(MODERN, 'list_links'),
+    )
+    expect(version.error.code).toBe(-32020)
+    expect(version.error.message).toContain('MCP-Protocol-Version')
+    const method = gateError(
+      { ...modernHeaders, 'mcp-method': undefined },
+      modernCall(MODERN, 'list_links'),
+    )
+    expect(method.error.code).toBe(-32020)
+    expect(method.error.message).toContain('Mcp-Method')
+    const name = gateError(
+      { ...modernHeaders, 'mcp-name': 'get_link' },
+      modernCall(MODERN, 'list_links'),
+    )
+    expect(name.error.code).toBe(-32020)
+    expect(name.error.message).toContain('Mcp-Name')
+  })
+
+  it('never echoes long header values', () => {
+    const long = 'x'.repeat(101)
+    const body = gateError({ ...modernHeaders, 'mcp-name': long }, modernCall(MODERN, 'list_links'))
+    expect(body.error.message).not.toContain(long)
+  })
+
+  it('rejects an unknown body version with -32022', () => {
+    const body = gateError(
+      { ...modernHeaders, 'mcp-protocol-version': '2099-01-01' },
+      modernCall('2099-01-01', 'list_links'),
+    )
+    expect(body.id).toBe(7)
+    expect(body.error.code).toBe(-32022)
+    expect(body.error.data.supported).toEqual(SUPPORTED_PROTOCOL_VERSIONS)
+  })
+})
+
+describe('handleRpc modern', () => {
+  it('reaches the tool and marks the result complete', async () => {
+    const tools = { list: () => [], call: () => Promise.resolve(okResult) }
+    const result = await handleRpc(modernCall(MODERN, 'list_links'), deps({ tools }), 'modern')
+    expect(result.statusCode).toBe(200)
+    const body = JSON.parse(result.body ?? 'null') as { result: { resultType: string } }
+    expect(body.result.resultType).toBe('complete')
+  })
+
+  it('answers server/discover', async () => {
+    const result = await handleRpc({ method: 'server/discover', id: 1 }, deps(), 'modern')
+    expect(result.statusCode).toBe(200)
+    const body = JSON.parse(result.body ?? 'null') as {
+      result: {
+        resultType: string
+        supportedVersions: string[]
+        capabilities: unknown
+        _meta: Record<string, { title: string }>
+        ttlMs: number
+      }
+    }
+    expect(body.result.resultType).toBe('complete')
+    expect(body.result.supportedVersions).toEqual(SUPPORTED_PROTOCOL_VERSIONS)
+    expect(body.result.capabilities).toEqual({ tools: {} })
+    expect(body.result._meta['io.modelcontextprotocol/serverInfo']?.title).toBe('example.com links')
+    expect(body.result.ttlMs).toBe(3_600_000)
+  })
+
+  it('answers initialize and unknown methods with 404 -32601', async () => {
+    for (const method of ['initialize', 'nope/x']) {
+      const result = await handleRpc({ method, id: 1 }, deps(), 'modern')
+      expect(result.statusCode).toBe(404)
+      expect(parse(result.body).error.code).toBe(-32601)
+    }
+  })
+
+  it('keeps legacy unknown methods at 200 -32601 and answers discover', async () => {
+    const { result, body } = await run({ method: 'nope/x', id: 1 })
+    expect(result.statusCode).toBe(200)
+    expect(body.error.code).toBe(-32601)
+    const discover = await run({ method: 'server/discover', id: 2 })
+    expect(discover.result.statusCode).toBe(200)
   })
 })
