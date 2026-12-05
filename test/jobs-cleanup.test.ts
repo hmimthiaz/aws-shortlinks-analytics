@@ -42,6 +42,7 @@ interface Setup {
   state?: Record<string, unknown>
   purger?: Purger
   failItem?: string
+  revokeEveryGrant?: CleanupDeps['revokeEveryGrant']
 }
 
 function setup(options: Setup = {}) {
@@ -109,6 +110,7 @@ function setup(options: Setup = {}) {
     },
     sweep,
     ...(options.purger ? { purger: options.purger } : {}),
+    ...(options.revokeEveryGrant ? { revokeEveryGrant: options.revokeEveryGrant } : {}),
   }
   return { deps, scans, puts, deletes, deletedUsers, expire, sweep }
 }
@@ -316,6 +318,23 @@ describe('table pass', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     await expect(runCleanup(t.deps, NOW, PLENTY)).resolves.toMatchObject({ finished: true })
     expect(error).not.toHaveBeenCalled()
+  })
+
+  it('revokes every MCP grant while MCP is off', async () => {
+    const revokeEveryGrant = vi.fn(() => Promise.resolve(true))
+    const grant = { pk: 'MCPGRANT#g1', sk: 'GRANT', grantId: 'g1', googleSub: '42' }
+    const t = setup({ revokeEveryGrant, pages: [{ Items: [grant] }] })
+    await runCleanup(t.deps, NOW, PLENTY)
+    expect(t.scans[0]!.FilterExpression).toContain('begins_with(pk, :grant)')
+    expect(t.scans[0]!.ExpressionAttributeValues).toMatchObject({ ':grant': 'MCPGRANT#' })
+    expect(revokeEveryGrant).toHaveBeenCalledWith('g1', '42')
+  })
+
+  it('leaves MCP grants out of the scan while MCP is on', async () => {
+    const t = setup()
+    await runCleanup(t.deps, NOW, PLENTY)
+    expect(t.scans[0]!.FilterExpression).not.toContain(':grant')
+    expect(t.scans[0]!.ExpressionAttributeValues).not.toHaveProperty(':grant')
   })
 
   it('sweeps active unswept blocklist entries', async () => {

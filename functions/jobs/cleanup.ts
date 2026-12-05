@@ -19,6 +19,7 @@ import {
 } from '../../src/shared/table-keys.js'
 import { DAY_MS } from '../../src/shared/time.js'
 import type { DocSend } from '../app/dynamo.js'
+import type { GrantStore } from '../app/grant-store.js'
 import { googleSubOf } from '../app/id-token.js'
 import type { InviteStore } from '../app/invite-store.js'
 import type { MemberStore } from '../app/member-store.js'
@@ -52,6 +53,7 @@ export interface CleanupDeps {
   members: Pick<MemberStore, 'get'>
   sweep: (entryId: string) => Promise<unknown>
   purger?: Purger
+  revokeEveryGrant?: GrantStore['revoke']
 }
 
 export interface CleanupResult {
@@ -69,6 +71,8 @@ interface PoolUser {
 type Users = Map<string, PoolUser[]>
 type Item = Record<string, unknown>
 type StartKey = Record<string, unknown> | undefined
+
+const GRANT_PREFIX = 'MCPGRANT#'
 
 const TABLE_FILTER = {
   FilterExpression:
@@ -239,15 +243,29 @@ async function expireRequest(deps: CleanupDeps, item: Item, users: Users, now: n
   users.delete(sub)
 }
 
-// The partition prefix only (MEMBER, REQUEST, INVITE, LINK, BLOCKLIST): keys can carry Google IDs.
+// The partition prefix only (MEMBER, REQUEST, INVITE, LINK, BLOCKLIST, MCPGRANT): keys can carry Google IDs.
 function itemKind(item: Item): string {
   return String(item.pk).split('#')[0] ?? ''
+}
+
+function tableFilter(deps: CleanupDeps) {
+  if (!deps.revokeEveryGrant) return TABLE_FILTER
+  return {
+    ...TABLE_FILTER,
+    FilterExpression: `${TABLE_FILTER.FilterExpression} OR begins_with(pk, :grant)`,
+    ExpressionAttributeValues: {
+      ...TABLE_FILTER.ExpressionAttributeValues,
+      ':grant': GRANT_PREFIX,
+    },
+  }
 }
 
 async function handleItem(deps: CleanupDeps, item: Item, users: Users, now: number) {
   const pk = String(item.pk)
   const { limits } = deps
-  if (pk.startsWith('INVITE#')) {
+  if (pk.startsWith(GRANT_PREFIX)) {
+    await deps.revokeEveryGrant?.(String(item.grantId), String(item.googleSub))
+  } else if (pk.startsWith('INVITE#')) {
     if (item.state === 'open' && typeof item.expiresAt === 'number' && item.expiresAt <= now) {
       await deps.invites.expire(String(item.inviteId), now)
     }
@@ -306,7 +324,7 @@ async function tablePass(
     const page = await deps.send(
       new ScanCommand({
         TableName: deps.tableName,
-        ...TABLE_FILTER,
+        ...tableFilter(deps),
         ...(startKey ? { ExclusiveStartKey: startKey } : {}),
       }),
     )

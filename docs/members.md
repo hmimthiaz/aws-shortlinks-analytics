@@ -157,6 +157,7 @@ Each run:
 3. Marks expired invites and starts their address memory.
 4. Purges links and accounts past their recovery window.
 5. Resumes blocklist sweeps that did not finish.
+6. While `mcpEnabled` is false, deletes every MCP app connection.
 
 - The table pass saves its place and resumes there if the job runs out of time. Stranger cleanup starts over.
 

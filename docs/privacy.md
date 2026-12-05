@@ -53,7 +53,7 @@ With the MCP connector on, these are kept. See [MCP connector](mcp.md).
 
 | Data | Kept until |
 | --- | --- |
-| Connection: hashed tokens, app name and domain, connected and last-used times | The member disconnects, the account is blocked or deleted, or the refresh token expires (30 days after last use) |
+| Connection: hashed tokens, app name and domain, connected and last-used times | The member disconnects, the account is blocked or deleted, the refresh token expires (30 days after last use), or the first daily cleanup after the connector is turned off |
 | Call counters | Up to 2 days past their day |
 | Sign-in waiting for approval | 10 minutes |
 | App registration | 30 days after last use |

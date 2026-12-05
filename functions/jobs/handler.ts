@@ -8,6 +8,7 @@ import { dynamoBlocklistStore } from '../../src/check/blocklist.js'
 import { createAddressKeyLoader } from '../../src/shared/address-key.js'
 import { parseSettings } from '../../src/shared/settings.js'
 import { liveDocSend } from '../app/dynamo.js'
+import { dynamoGrantStore } from '../app/grant-store.js'
 import { dynamoInviteStore } from '../app/invite-store.js'
 import { dynamoMemberStore } from '../app/member-store.js'
 import { mailNotify } from '../../src/mail/mail-notify.js'
@@ -112,6 +113,12 @@ function liveDeps(): { jobDeps: JobDeps; cleanup: CleanupDeps; mail: MailJobDeps
     invites: dynamoInviteStore(tableName, send, settings),
     members: dynamoMemberStore(tableName, send),
     sweep: (id) => sweepEntry(jobDeps, id),
+    ...(settings.mcp
+      ? {}
+      : {
+          revokeEveryGrant: (grantId, googleSub) =>
+            dynamoGrantStore(tableName, send).revoke(grantId, googleSub),
+        }),
     purger: createPurger({
       table: tableName,
       statsTable: requireEnv('STATS_TABLE_NAME'),

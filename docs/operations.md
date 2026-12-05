@@ -137,7 +137,8 @@ Settings are in [Configuration](configuration.md); first set-up is [Step 21](dep
      aws cloudformation delete-stack --stack-name shortlinks-<slug>-mcp --region <region> --profile <awsProfile>
      aws cloudformation delete-stack --stack-name shortlinks-<slug>-mcp-edge --region us-east-1 --profile <awsProfile>
      ```
-- The two secrets (`shortlinks-<slug>/mcp-origin`, `shortlinks-<slug>/mcp-token`) stay until you delete them. Grants left in the data table expire by TTL.
+- The two secrets (`shortlinks-<slug>/mcp-origin`, `shortlinks-<slug>/mcp-token`) stay until you delete them.
+- While `mcpEnabled` is false, the daily cleanup deletes every app connection, so turning MCP back on never revives one. Wait for one cleanup run (at `cleanupHourLocal`) before turning it back on.
 
 ### Change plan
 
