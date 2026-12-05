@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { DeployConfig } from '../config/schema.js'
 import { buildApp } from '../lib/app.js'
-import { testApp } from './helpers/app.js'
+import { TEST_BLOCKED_CODES, testApp } from './helpers/app.js'
 
 const FIXTURE = 'test/fixtures/stack-identity.json'
 const NAME_PROPS = [
@@ -58,7 +58,7 @@ function stackIdentity(stack: cdk.Stack): Identity[string] {
 }
 
 function appIdentity(config: DeployConfig): Identity {
-  const built = buildApp(config, testApp())
+  const built = buildApp(config, TEST_BLOCKED_CODES, testApp())
   return {
     Edge: stackIdentity(built.edge),
     App: stackIdentity(built.main),

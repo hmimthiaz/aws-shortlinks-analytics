@@ -10,6 +10,7 @@ import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { PENDING_PREFIX } from '../src/shared/mcp-table-keys.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
 import { ALL_LINKS_INDEX, INDEX_NAME } from '../src/shared/table-keys.js'
+import { blockedCodesHooks } from './blocked-codes-bundling.js'
 import { sendMailStatement } from './mail-identity.js'
 import { siteHosts, siteNames } from './naming.js'
 import { acknowledge, NODE_LTS_RUNTIME } from './nag.js'
@@ -20,6 +21,7 @@ export interface AppFunctionProps {
   statsTable: dynamodb.ITable
   userPoolId: string
   userPoolClientId: string
+  blockedCodesFile: string
 }
 
 export class AppFunction extends Construct {
@@ -29,7 +31,7 @@ export class AppFunction extends Construct {
 
   constructor(scope: Construct, id: string, props: AppFunctionProps) {
     super(scope, id)
-    const { config, linkTable, statsTable, userPoolId, userPoolClientId } = props
+    const { config, linkTable, statsTable, userPoolId, userPoolClientId, blockedCodesFile } = props
     const names = siteNames(config.stackSlug)
     const functionName = names.appFunction
     const stack = cdk.Stack.of(this)
@@ -91,6 +93,7 @@ export class AppFunction extends Construct {
         mainFields: ['module', 'main'],
         banner:
           "import { createRequire } from 'module'; const require = createRequire(import.meta.url);",
+        commandHooks: blockedCodesHooks(blockedCodesFile),
       },
     })
 

@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { DeployConfig } from '../config/schema.js'
 import { buildApp } from '../lib/app.js'
-import { testApp } from './helpers/app.js'
+import { TEST_BLOCKED_CODES, testApp } from './helpers/app.js'
 
 const base = loadConfig('test/fixtures/deploy-mcp.json')
 
 function synthWithNag(config: DeployConfig): () => void {
-  const { app } = buildApp(config, testApp())
+  const { app } = buildApp(config, TEST_BLOCKED_CODES, testApp())
   Validations.of(app).addPlugins(new AwsSolutionsChecks(app, { verbose: true }))
   return () => app.synth()
 }

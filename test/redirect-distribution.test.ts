@@ -7,13 +7,13 @@ import { loadConfig } from '../config/load.js'
 import { NEUTRAL_SITE, type LoadedSite } from '../config/site-load.js'
 import { buildApp } from '../lib/app.js'
 import { invalidationPaths, skillName } from '../src/shared/site-pages.js'
-import { testApp } from './helpers/app.js'
+import { TEST_BLOCKED_CODES, testApp } from './helpers/app.js'
 
 const CACHING_OPTIMIZED = '658327ea-f89d-4fab-a63d-7e88639e58f6'
 const ALL_VIEWER_EXCEPT_HOST_HEADER = 'b689b0a8-53d0-40ab-baf2-68738e2966ac'
 const SECURITY_HEADERS = '67f7725c-6f97-4210-82d7-5512b31e9d03'
 
-const { main } = buildApp(loadConfig('test/fixtures/deploy.json'), testApp())
+const { main } = buildApp(loadConfig('test/fixtures/deploy.json'), TEST_BLOCKED_CODES, testApp())
 const template = Template.fromStack(main)
 
 interface Behavior {
@@ -92,6 +92,7 @@ describe('RedirectDistribution', () => {
   it('adds no UTM function when passing tags is off', () => {
     const off = buildApp(
       { ...loadConfig('test/fixtures/deploy.json'), passUtmTags: false },
+      TEST_BLOCKED_CODES,
       testApp(),
     )
     const offTemplate = Template.fromStack(off.main)
@@ -288,7 +289,12 @@ describe('site images', () => {
     ]),
   }
   const pngDeployment = (site: LoadedSite) => {
-    const { main: stack } = buildApp(loadConfig('test/fixtures/deploy.json'), testApp(), site)
+    const { main: stack } = buildApp(
+      loadConfig('test/fixtures/deploy.json'),
+      TEST_BLOCKED_CODES,
+      testApp(),
+      site,
+    )
     const found = Template.fromStack(stack).findResources('Custom::CDKBucketDeployment') as Record<
       string,
       { Properties: { Prune?: boolean } }
@@ -319,6 +325,7 @@ describe('www redirect', () => {
   it('adds no www alias or records when the redirect is off', () => {
     const off = buildApp(
       { ...loadConfig('test/fixtures/deploy.json'), redirectWww: false },
+      TEST_BLOCKED_CODES,
       testApp(),
     )
     const offTemplate = Template.fromStack(off.main)
@@ -360,10 +367,11 @@ describe('site cache invalidation across MCP states', () => {
       mcpEnabled: true,
       mcpPublished,
     }
-    const deployments = Template.fromStack(buildApp(config, testApp()).main).findResources(
-      'Custom::CDKBucketDeployment',
-      { Properties: { DestinationBucketKeyPrefix: 'site/', Exclude: Match.anyValue() } },
-    ) as Record<string, { Properties: { DistributionPaths?: string[] } }>
+    const deployments = Template.fromStack(
+      buildApp(config, TEST_BLOCKED_CODES, testApp()).main,
+    ).findResources('Custom::CDKBucketDeployment', {
+      Properties: { DestinationBucketKeyPrefix: 'site/', Exclude: Match.anyValue() },
+    }) as Record<string, { Properties: { DistributionPaths?: string[] } }>
     const entries = Object.values(deployments).filter(
       (d) => d.Properties.DistributionPaths?.includes('/robots.txt') === true,
     )

@@ -2,10 +2,10 @@ import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import { buildApp } from '../lib/app.js'
-import { testApp } from './helpers/app.js'
+import { TEST_BLOCKED_CODES, testApp } from './helpers/app.js'
 
 const config = loadConfig('test/fixtures/deploy.json')
-const template = Template.fromStack(buildApp(config, testApp()).main)
+const template = Template.fromStack(buildApp(config, TEST_BLOCKED_CODES, testApp()).main)
 
 type Resources = Record<string, { Properties: Record<string, unknown> }>
 
