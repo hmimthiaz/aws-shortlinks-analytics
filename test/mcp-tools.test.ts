@@ -230,18 +230,70 @@ describe('write MCP tools', () => {
     expect(links.update).not.toHaveBeenCalled()
   })
 
-  it('has no code argument on create_link', async () => {
-    const { tools, quota, links } = setup(MEMBER)
+  it('passes a custom code through to create_link', async () => {
+    const { tools, quota, checkLink, links } = setup(MEMBER)
+    quota.reserveLink.mockResolvedValue({ ok: true })
+    checkLink.mockResolvedValue({ ok: true, finalUrl: 'https://example.org/a' })
+    links.create.mockResolvedValue({ ok: true, link: { ...LINK, code: 'my-name' } })
     const result = await tools.call('create_link', {
       destination: 'https://example.org/a',
-      code: 'x',
+      code: 'my-name',
     })
+    expect(result?.isError).toBeUndefined()
+    expect(links.create).toHaveBeenCalledWith(expect.objectContaining({ code: 'my-name' }))
+  })
+
+  it.each([['paypal'], ['admin']])('refuses the reserved code %s as unavailable', async (code) => {
+    const { tools, quota, links } = setup(MEMBER)
+    const result = await tools.call('create_link', { destination: 'https://example.org/a', code })
     expect(result).toMatchObject({
       isError: true,
-      content: [{ text: 'Check the arguments: code.' }],
+      content: [{ text: "This code isn't available." }],
     })
     expect(quota.reserveLink).not.toHaveBeenCalled()
     expect(links.create).not.toHaveBeenCalled()
+  })
+
+  it.each([['K\u212Aill'], ['café'], ['a'.repeat(51)]])(
+    'gives the invalid_code message for %s, not an arguments error',
+    async (code) => {
+      const { tools, quota } = setup(MEMBER)
+      const result = await tools.call('create_link', {
+        destination: 'https://example.org/a',
+        code,
+      })
+      expect(result).toMatchObject({
+        isError: true,
+        content: [{ text: 'Use 3-50 lowercase letters or digits, single - or _ between them.' }],
+      })
+      expect(quota.reserveLink).not.toHaveBeenCalled()
+    },
+  )
+
+  it('says a taken code is never reused', async () => {
+    const { tools, quota } = setup(MEMBER)
+    const result = await tools.call('create_link', {
+      destination: 'https://example.org/a',
+      code: 'own1234',
+    })
+    expect(result).toMatchObject({
+      isError: true,
+      content: [{ text: 'That code is taken (codes are never reused).' }],
+    })
+    expect(quota.reserveLink).not.toHaveBeenCalled()
+  })
+
+  it('offers an optional code on create_link and still requires only destination', () => {
+    const { tools } = setup(MEMBER)
+    const create = (tools.list() as { name: string; inputSchema: Record<string, unknown> }[]).find(
+      (tool) => tool.name === 'create_link',
+    )
+    const schema = create?.inputSchema as {
+      properties: Record<string, unknown>
+      required: string[]
+    }
+    expect(Object.keys(schema.properties)).toEqual(['destination', 'code'])
+    expect(schema.required).toEqual(['destination'])
   })
 
   it('needs a destination or disabled on update_link', async () => {

@@ -451,9 +451,9 @@ describe('mcpEndpoint signed-token isolation', () => {
 
     t.quota.reserveLink.mockClear()
     const custom = await t.run(
-      call('create_link', { destination: 'https://example.org/a', code: 'mine' }),
+      call('create_link', { destination: 'https://example.org/a', code: 'paypal' }),
     )
-    expect(parse(custom).result?.content[0]?.text).toBe('Check the arguments: code.')
+    expect(parse(custom).result?.content[0]?.text).toBe("This code isn't available.")
     expect(t.quota.reserveLink).not.toHaveBeenCalled()
     expect(t.links.update).not.toHaveBeenCalled()
   })

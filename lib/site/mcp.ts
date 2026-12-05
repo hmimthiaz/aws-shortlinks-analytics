@@ -115,17 +115,14 @@ function box(title: string, items: string[]): string {
 function capabilities(ctx: PageContext): string {
   const can = [
     'Create short links',
+    'Choose a custom short code',
     'List your links and look one up',
     'Change where a link goes, or pause and resume it',
     `Delete a link, and restore it within ${ctx.html.DELETED_LINK_RECOVERY_DAYS}`,
     "Show a link's clicks for the last 7 days",
     'Make a QR code file for a link',
   ]
-  const cannot = [
-    'Choose custom short codes',
-    "See or change anyone else's links",
-    'Show stats older than 7 days',
-  ]
+  const cannot = ["See or change anyone else's links", 'Show stats older than 7 days']
   return `<h2 id="what-it-can-do">What it does</h2>
         <div class="mt-4 grid gap-4 sm:grid-cols-2">
           ${box('It can', can)}

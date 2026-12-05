@@ -154,6 +154,8 @@ describe('public MCP page', () => {
     const html = mcpPage(values({ mcp: MCP }))
     expect(html).toMatch(/sm:grid-cols-2[^>]*>\s*<div[^>]*>\s*<h3[^>]*>It can<\/h3>/)
     expect(html).toContain(">It can't</h3>")
+    expect(html).toContain('Choose a custom short code')
+    expect(html).not.toContain('Choose custom short codes')
   })
 
   it('ends the limits with who they apply to and where to disconnect', () => {
