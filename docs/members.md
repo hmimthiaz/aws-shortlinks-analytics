@@ -128,7 +128,6 @@ With the MCP connector enabled, a member can let an AI app manage their links. S
 - The admin can delete a member's account too. An admin deletion cannot be restored by the member.
 - After `deletedAccountRecoveryDays`, cleanup purges the account: links and their stats, sign-in records and the member record.
 - After the purge the person can be invited again as a new member.
-- Every connected app is disconnected when the account is deleted.
 
 ### Blocking
 
@@ -139,7 +138,6 @@ With the MCP connector enabled, a member can let an AI app manage their links. S
 - A member an email block missed is blocked in full at their next request to the app. Examples: they had joined moments before, or their Google email changed.
 - Blocking an account its owner deleted keeps the deletion: the account is still purged, and the block stays after the purge.
 - Removing that block never restores the account.
-- Blocking disconnects every connected app.
 
 ## Cleanup
 

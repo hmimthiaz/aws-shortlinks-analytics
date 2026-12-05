@@ -145,11 +145,7 @@ The MCP Lambda's Function URL is public (auth `NONE`), because CloudFront origin
 
 ### Change plan
 
-Always in this order.
-
-- Free to Pro: upgrade the distribution in the CloudFront console first. Then set `mcpPricingPlan: "pro"` and run `pnpm run deploy`. Write the edge key at once, as in step 6 of [Step 21](deploy/21-mcp.md); `/mcp` refuses everyone until then. Then verify, as in step 7.
-- Pro to Free: set `mcpPricingPlan: "free"` and deploy first, which drops the KeyValueStore. Then downgrade in the console; it takes effect at the next billing cycle.
-- Never the reverse order.
+Follow [Change plan later](deploy/21-mcp.md#change-plan-later).
 
 ## Jobs Lambda permissions
 

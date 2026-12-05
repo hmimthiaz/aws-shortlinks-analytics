@@ -83,7 +83,7 @@ The connector speaks MCP version 2026-07-28 and the older handshakes for 2025-11
 - Account in the app shows Connected apps (it shows whenever `mcpEnabled` is true).
 
 ## If it fails
-- The Free subscription shows a "features not included" error: check the web ACL's rate rule. Otherwise go back to step 5 and subscribe `mcp.example.com` to Pro instead, set `mcpPricingPlan: "pro"` and deploy, then do step 6. Never go straight to step 6: the key store exists only after the `"pro"` deploy. As a last resort, Free without WAF needs a code change; tell the maintainers.
+- The Free subscription shows a "features not included" error: check the web ACL's rate rule. Otherwise go back to step 5 and subscribe `mcp.example.com` to Pro instead, set `mcpPricingPlan: "pro"` and deploy, then do step 6. Never go straight to step 6: the key store exists only after the `"pro"` deploy.
 - The deploy stops with a missing-secret message: create it (step 3).
 - Every `/mcp` call is 401 on Pro right after step 5: the `token-key` is not written (step 6).
 - Something is wrong after publishing: set `mcpPublished: false` and deploy. The public page and discovery files disappear while the stacks stay; the Connected apps screens stay, so members can still disconnect apps.
