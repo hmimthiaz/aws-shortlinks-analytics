@@ -61,6 +61,7 @@ export interface SiteNames {
   mcpAcl: string
   mcpTokenFunction: string
   mcpKeyStore: string
+  mcpResponseHeaders: string
   mcpOriginSecret: string
   mcpTokenSecret: string
   appRoutesFunction: string
@@ -145,6 +146,7 @@ export function siteNames(slug: string): SiteNames {
     mcpAcl: `${prefix}-mcp-acl`,
     mcpTokenFunction: `${prefix}-mcp-token`,
     mcpKeyStore: `${prefix}-mcp-keys`,
+    mcpResponseHeaders: `${prefix}-mcp-headers`,
     mcpOriginSecret: `${prefix}/mcp-origin`,
     mcpTokenSecret: `${prefix}/mcp-token`,
     appRoutesFunction: `${prefix}-app-routes`,

@@ -63,7 +63,7 @@ The connector speaks MCP version 2026-07-28 and the older handshakes for 2025-11
    ```
    - The first shows `"resource":"https://mcp.example.com/mcp"`.
    - The second answers 401 with a `www-authenticate` header.
-   - The third sends a forged token: the right header, `aud` and a future `exp`, but a wrong signature. Pro: 401 with `x-cache: FunctionGeneratedResponse`. Free: 401 from the Lambda.
+   - The third sends a forged token: the right header, `aud` and a future `exp`, but a wrong signature. Pro: 401 with `x-cache: FunctionGeneratedResponse`. Free: 401 from the Lambda, also with `www-authenticate`.
 
    Prove the edge function answered the second 401 (on Pro also the third), not the Lambda. Its `x-cache` header contains `FunctionGeneratedResponse`. AWS documents no exact value, so match the word, not the whole line:
    ```sh

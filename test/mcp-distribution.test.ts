@@ -11,6 +11,7 @@ import { testApp } from './helpers/app.js'
 
 const CACHING_DISABLED = '4135ea2d-6df8-44a3-9df3-4b5a84be39ad'
 const ALL_VIEWER_EXCEPT_HOST_HEADER = 'b689b0a8-53d0-40ab-baf2-68738e2966ac'
+const SECURITY_HEADERS = '67f7725c-6f97-4210-82d7-5512b31e9d03'
 const VERSION_ID = 'a1b2c3d4-0000-1111-2222-333344445555'
 const SECRET_REF = '{{resolve:secretsmanager:shortlinks-example-com/mcp-origin:SecretString::'
 
@@ -44,6 +45,7 @@ interface Behavior {
   CachePolicyId: string
   OriginRequestPolicyId: string
   FunctionAssociations?: { EventType: string }[]
+  ResponseHeadersPolicyId: unknown
 }
 
 interface DistributionConfig {
@@ -119,6 +121,45 @@ describe('McpDistribution', () => {
     expect(fn.FunctionConfig.KeyValueStoreAssociations).toBeUndefined()
     expect(fn.FunctionCode).not.toContain('kvs')
     free.resourceCountIs('AWS::CloudFront::KeyValueStore', 0)
+  })
+
+  it.each([
+    ['free', free],
+    ['pro', pro],
+  ])('restores www-authenticate on /mcp only, keeping the security headers (%s)', (_, t) => {
+    const policies = t.findResources('AWS::CloudFront::ResponseHeadersPolicy')
+    const [logicalId, policy] = Object.entries(policies)[0]!
+    expect(Object.keys(policies)).toHaveLength(1)
+    expect(policy).toEqual({
+      Type: 'AWS::CloudFront::ResponseHeadersPolicy',
+      Properties: {
+        ResponseHeadersPolicyConfig: {
+          Name: 'shortlinks-example-com-mcp-headers',
+          CustomHeadersConfig: {
+            Items: [
+              {
+                Header: 'www-authenticate',
+                Value:
+                  'Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"',
+                Override: false,
+              },
+            ],
+          },
+          RemoveHeadersConfig: { Items: [{ Header: 'x-amzn-remapped-www-authenticate' }] },
+          SecurityHeadersConfig: {
+            ContentTypeOptions: { Override: true },
+            FrameOptions: { FrameOption: 'SAMEORIGIN', Override: false },
+            ReferrerPolicy: { ReferrerPolicy: 'strict-origin-when-cross-origin', Override: false },
+            StrictTransportSecurity: { AccessControlMaxAgeSec: 31536000, Override: false },
+            XSSProtection: { Protection: true, ModeBlock: true, Override: false },
+          },
+        },
+      },
+    })
+    const dist = distributionConfig(t)
+    const mcp = dist.CacheBehaviors.find((b) => b.PathPattern === '/mcp')
+    expect(mcp?.ResponseHeadersPolicyId).toEqual({ Ref: logicalId })
+    expect(dist.DefaultCacheBehavior.ResponseHeadersPolicyId).toBe(SECURITY_HEADERS)
   })
 
   it('references the origin secret without its value', () => {
