@@ -457,6 +457,42 @@ describe('markdown and discovery routes', () => {
     expect(getLink).not.toHaveBeenCalled()
   })
 
+  it('answers HTML and Markdown with their own types in either order', async () => {
+    const html = { type: 'text/html; charset=utf-8', path: '/about' }
+    const markdown = { type: 'text/markdown; charset=utf-8', path: '/about.md' }
+    for (const order of [
+      [html, markdown],
+      [markdown, html],
+    ]) {
+      const { handle } = setup(undefined, () => 0, 'unknown', true)
+      for (const { type, path } of order) {
+        const res = await handle(event('GET', path))
+        expect(res.headers?.['content-type']).toBe(type)
+        expect(res.headers?.vary).toBe('Accept')
+      }
+    }
+  })
+
+  it('allows the Markdown copies in the served robots rules', async () => {
+    const published = await setup(undefined, () => 0, 'unknown', true).handle(
+      event('GET', '/robots.txt'),
+    )
+    expect(published.body).toContain('Allow: /about.md$')
+    expect(published.body).toContain('Allow: /mcp$')
+    expect(published.body).toContain('Allow: /mcp.md$')
+    expect(published.body).toContain('Disallow: /site/*.md')
+    const unpublished = await setup(undefined).handle(event('GET', '/robots.txt'))
+    expect(unpublished.body).toContain('Allow: /about.md$')
+    expect(unpublished.body).not.toContain('/mcp')
+    expect(unpublished.body).toContain('Disallow: /site/*.md')
+  })
+
+  it('invalidates the page and Markdown paths whatever the published state', () => {
+    expect(invalidationPaths({ domain: 'example.com' })).toEqual(
+      expect.arrayContaining(['/about', '/about.md', '/mcp', '/mcp.md']),
+    )
+  })
+
   it('invalidates every route served when published', () => {
     const paths = invalidationPaths({ domain: 'example.com' })
     for (const route of siteRoutes({ domain: 'example.com', mcpPublished: true })) {

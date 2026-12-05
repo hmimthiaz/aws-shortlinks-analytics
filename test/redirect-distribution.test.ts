@@ -160,6 +160,23 @@ describe('RedirectDistribution', () => {
     }
   })
 
+  it('generates the referrer function with the Markdown page map', () => {
+    const fns = template.findResources('AWS::CloudFront::Function', {
+      Properties: { Name: 'shortlinks-example-com-referrer-host' },
+    }) as Record<string, { Properties: { FunctionCode: string } }>
+    const code = Object.values(fns)[0]?.Properties.FunctionCode ?? ''
+    expect(code).toContain('"/about":"/about.md"')
+    expect(code).not.toContain('var MARKDOWN_PATHS = {}')
+  })
+
+  it('keys the page cache on the URI only, so HTML and Markdown stay apart', () => {
+    // CachingOptimized keys on the URI with no headers, so no Accept: /about and /about.md are two entries.
+    expect(distributionConfig().DefaultCacheBehavior.CachePolicyId).toBe(CACHING_OPTIMIZED)
+    expect(invalidationPaths({ domain: 'example.com' })).toEqual(
+      expect.arrayContaining(['/about', '/about.md', '/mcp', '/mcp.md']),
+    )
+  })
+
   it('serves the site 404 page for missing site files', () => {
     expect(distributionConfig().CustomErrorResponses).toEqual([
       {
