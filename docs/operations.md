@@ -180,5 +180,3 @@ With MCP off, three changes still apply.
 - robots.txt carries `Content-Signal: search=yes, ai-input=yes, ai-train=no`. Set `allowAiTraining` to change it.
 - `mcp` is a reserved code. An existing `mcp` link keeps working while MCP is off. The preflight refuses to enable MCP while that link is live or still restorable, and accepts it once the link is purged.
 - Markdown copies of the pages and the referrer CloudFront Function change.
-
-`subdomains.mcp` defaults to `mcp`. The rule that `subdomains.app`, `subdomains.auth`, `subdomains.mcp` and `mailSubdomain` all differ applies only with MCP on.

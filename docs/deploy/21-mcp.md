@@ -80,7 +80,7 @@ The connector speaks MCP version 2026-07-28 and the older handshakes for 2025-11
 ## Check
 - `https://example.com/mcp` shows the MCP page.
 - `https://example.com/.well-known/api-catalog` answers.
-- Account in the app shows Connected apps (it shows whenever `mcpEnabled` is true).
+- Account in the app shows Connected apps.
 
 ## If it fails
 - The Free subscription shows a "features not included" error: check the web ACL's rate rule. Otherwise go back to step 5 and subscribe `mcp.example.com` to Pro instead, set `mcpPricingPlan: "pro"` and deploy, then do step 6. Never go straight to step 6: the key store exists only after the `"pro"` deploy.
