@@ -201,6 +201,7 @@ Leave all three `null` until your account's Lambda concurrency limit is raised. 
 | `/re/` | matches the regular expression, tested on the code without `-` and `_` and on its canonical form |
 
 - Entries other than `/re/` use lowercase letters, digits and `*`, with at least one letter or digit; `=` entries take letters and digits only.
+- A regex is also matched against the canonical form of the code, so write `[li]` or `i` for `l` and avoid digits to catch look-alikes.
 - The reserved codes (such as the site's own paths) are fixed in code, refused for everyone, and cannot be edited here.
 - The admin is exempt from the list in the app; the MCP connector always applies it. See [Members](members.md#links) and [MCP](mcp.md#tools).
 

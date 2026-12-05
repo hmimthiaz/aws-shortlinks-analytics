@@ -50,4 +50,22 @@ describe('blocked codes', () => {
     const entries = Object.values(file.groups).flat()
     expect(compileBlockedCodes(entries).size).toBe(entries.length)
   })
+  it.each(['app1e-pay', '4pple-pay', 'apple-pay'])('regex /^app[li]e/ blocks %s', (c) =>
+    expect(isBlockedCode(compileBlockedCodes(['/^app[li]e/']), c)).toBe(true),
+  )
+  it('regex /^app[li]e/ allows pineapple', () =>
+    expect(isBlockedCode(compileBlockedCodes(['/^app[li]e/']), 'pineapple')).toBe(false))
+  it('every example regex blocks its plain and look-alike spelling', () => {
+    const file = JSON.parse(readFileSync('config/blocked-codes.example.json', 'utf8')) as {
+      groups: Record<string, string[]>
+    }
+    const regexes = Object.values(file.groups)
+      .flat()
+      .filter((e) => e.startsWith('/'))
+    const all = compileBlockedCodes(regexes)
+    expect(isBlockedCode(all, 'cityhall')).toBe(true)
+    expect(isBlockedCode(all, 'c1tyhall')).toBe(true)
+    expect(isBlockedCode(all, 'citycounci1')).toBe(true)
+    expect(isBlockedCode(all, 'apple-pay')).toBe(true)
+  })
 })

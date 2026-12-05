@@ -25,6 +25,8 @@ Choose which words members cannot use in a custom link code.
    | `a*b` | starts with `a` and ends with `b` |
    | `/re/` | matches the regular expression |
 
+   A regex is also matched against the canonical form of the code, so write `[li]` or `i` for `l` and avoid digits to catch look-alikes.
+
 3. Keep the `credits` entry in the file. The word list in the example comes from a CC BY 4.0 source.
 
 4. To keep the file somewhere else, set `SHORTLINKS_BLOCKED_CODES` to its path.

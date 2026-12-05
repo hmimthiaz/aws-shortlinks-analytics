@@ -74,7 +74,7 @@ const errorResult = (status: number, error: string, message?: string): ActionRes
 const BLOCKLIST_MATCH_MESSAGE =
   'This link matches a blocklist entry. Remove or re-enable it from the blocklist entry.'
 
-const CODE_MESSAGE = 'Use 3-50 lowercase letters or digits, single - or _ between them.'
+const CODE_MESSAGE = 'Use 3-50 letters or digits, single - or _ between them.'
 
 const RAW_CODE = /^[A-Za-z0-9_-]+$/
 

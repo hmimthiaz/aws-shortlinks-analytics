@@ -12,7 +12,7 @@
       "onedrive",
       "sharepoint",
       "=teams",
-      "/^apple/",
+      "/^app[li]e/",
       "icloud",
       "appleid",
       "google",
@@ -563,6 +563,12 @@
       "yiffy",
       "zoophilia"
     ],
-    "localExamples": ["examplebank", "=ebk", "examplepay*", "/^city(council|hall)/", "*exampleshop"]
+    "localExamples": [
+      "examplebank",
+      "=ebk",
+      "examplepay*",
+      "/^city(counci[li]|ha[li][li])/",
+      "*exampleshop"
+    ]
   }
 }

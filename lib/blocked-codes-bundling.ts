@@ -5,6 +5,10 @@ export function blockedCodesHooks(file: string): lambdaNode.ICommandHooks {
   return {
     beforeBundling: () => [],
     beforeInstall: () => [],
-    afterBundling: (_inputDir, outputDir) => [`cp '${file}' '${outputDir}/blocked-codes.json'`],
+    afterBundling: (_inputDir, outputDir) => {
+      if (outputDir.includes("'"))
+        throw new Error(`Bundle output directory has a quote: ${outputDir}`)
+      return [`cp '${file}' '${outputDir}/blocked-codes.json'`]
+    },
   }
 }

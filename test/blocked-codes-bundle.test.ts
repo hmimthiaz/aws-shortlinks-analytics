@@ -35,4 +35,9 @@ describe('blocked codes bundle', () => {
   it('refuses a file path with a quote', () => {
     expect(() => blockedCodesHooks("/tmp/it's/blocked-codes.json")).toThrow(/quote/)
   })
+
+  it('refuses an output directory with a quote', () => {
+    const hooks = blockedCodesHooks('/tmp/blocked-codes.json')
+    expect(() => hooks.afterBundling('/in', "/out/it's")).toThrow(/quote/)
+  })
 })

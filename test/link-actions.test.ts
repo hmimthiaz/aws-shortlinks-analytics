@@ -56,7 +56,7 @@ function setup() {
 
 describe('link actions', () => {
   describe('custom codes', () => {
-    const CODE_MESSAGE = 'Use 3-50 lowercase letters or digits, single - or _ between them.'
+    const CODE_MESSAGE = 'Use 3-50 letters or digits, single - or _ between them.'
 
     function codeSetup() {
       const s = setup()

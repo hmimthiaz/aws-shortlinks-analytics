@@ -303,7 +303,7 @@ export function createTools(deps: ToolDeps, actor: McpActor): ToolSet {
         const { destination, code } = parsed.data
         const result = await actions.create(
           linkActor,
-          code === undefined ? { destination } : { destination, code },
+          code === undefined || code === '' ? { destination } : { destination, code },
         )
         if (result.status !== 201) return actionFailure(result.body)
         return success({ link: linkOutput(result.body.link as LinkView) })

@@ -243,6 +243,19 @@ describe('write MCP tools', () => {
     expect(links.create).toHaveBeenCalledWith(expect.objectContaining({ code: 'my-name' }))
   })
 
+  it('treats an empty code as no code', async () => {
+    const { tools, quota, checkLink, links } = setup(MEMBER)
+    quota.reserveLink.mockResolvedValue({ ok: true })
+    checkLink.mockResolvedValue({ ok: true, finalUrl: 'https://example.org/a' })
+    links.create.mockResolvedValue({ ok: true, link: LINK })
+    const result = await tools.call('create_link', {
+      destination: 'https://example.org/a',
+      code: '',
+    })
+    expect(result?.isError).toBeUndefined()
+    expect(links.create).toHaveBeenCalledWith(expect.not.objectContaining({ code: '' }))
+  })
+
   it.each([['paypal'], ['admin']])('refuses the reserved code %s as unavailable', async (code) => {
     const { tools, quota, links } = setup(MEMBER)
     const result = await tools.call('create_link', { destination: 'https://example.org/a', code })
@@ -264,7 +277,7 @@ describe('write MCP tools', () => {
       })
       expect(result).toMatchObject({
         isError: true,
-        content: [{ text: 'Use 3-50 lowercase letters or digits, single - or _ between them.' }],
+        content: [{ text: 'Use 3-50 letters or digits, single - or _ between them.' }],
       })
       expect(quota.reserveLink).not.toHaveBeenCalled()
     },
