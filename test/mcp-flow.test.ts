@@ -397,7 +397,7 @@ describe('MCP sign-in flow against a stateful table', () => {
     const unexchanged = w.t.get(DATA, grantKey(grantId))
     expect(unexchanged).toMatchObject({ googleSub: SUB, clientId: CLIENT, slot: 0, refreshGen: 0 })
     expect(unexchanged?.refreshHash).toBeUndefined()
-    expect(w.t.get(DATA, grantSlotKey(SUB, 0))).toMatchObject({ grantId, clientId: CLIENT })
+    expect(w.t.get(DATA, grantSlotKey(SUB, 0))).toEqual({ ...grantSlotKey(SUB, 0), grantId })
 
     const tokens = await w.exchange(code)
     expect(tokens.statusCode).toBe(200)
@@ -705,6 +705,31 @@ describe('MCP sign-in flow against a stateful table', () => {
     expect(slots.filter((s) => s.grantId === fresh)).toHaveLength(1)
     expect(slots.filter((s) => s.grantId === old)).toHaveLength(0)
     expect(slots).toHaveLength(3)
+  })
+
+  it('11. a disconnect between two approvals of one app leaves it one slot', async () => {
+    const w = world()
+    const other = 'A'.repeat(22)
+    w.seedGrant(other, 'client-a', 0)
+    const first = await w.requestId()
+    const second = await w.requestId()
+
+    let secondApproval: Res | undefined
+    w.t.state.hook = async (command) => {
+      if (!isConsentTransaction(command)) return undefined
+      w.t.state.hook = undefined
+      await dynamoGrantStore(DATA, w.t.send).revoke(other, SUB)
+      secondApproval = await w.consent(second)
+      return undefined
+    }
+    const firstApproval = await w.consent(first)
+    expect(secondApproval?.statusCode).toBe(200)
+    expect(firstApproval.statusCode).toBe(200)
+    expect(w.t.cancellations[0]?.[7]).toBe('ConditionalCheckFailed')
+
+    const mine = grantItems(w.t).filter((g) => g.clientId === CLIENT)
+    expect(mine).toHaveLength(1)
+    expect(w.t.items(DATA).filter(isSlot)).toHaveLength(1)
   })
 
   it('10. a partly unprocessed batch read still counts every live grant', async () => {

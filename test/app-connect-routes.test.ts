@@ -247,11 +247,13 @@ describe('POST /api/connect/<id>', () => {
     expect(tx[1]?.ConditionCheck?.Key).toEqual({ pk: `MEMBER#${SUB}`, sk: 'PROFILE' })
     expect(tx[2]?.ConditionCheck?.Key).toEqual({ pk: `BLOCK#SUB#${SUB}`, sk: 'BLOCK' })
     expect(tx[3]?.ConditionCheck?.Key).toEqual({ pk: 'BLOCK#EMAIL#me@x.test', sk: 'BLOCK' })
-    expect(tx[4]?.Put).toMatchObject({
-      Item: { sk: 'MCPSLOT#00', clientId: 'client-new' },
-      ConditionExpression: 'attribute_not_exists(pk)',
-    })
+    expect(tx[4]?.Put).toMatchObject({ ConditionExpression: 'attribute_not_exists(pk)' })
     const grantItem: Record<string, unknown> = tx[5]?.Put?.Item ?? {}
+    expect(tx[4]?.Put?.Item).toEqual({
+      pk: `MEMBER#${SUB}`,
+      sk: 'MCPSLOT#00',
+      grantId: grantItem.grantId,
+    })
     expect(grantItem.grantId).toMatch(/^[A-Za-z0-9_-]{22}$/)
     expect(grantItem).toMatchObject({
       googleSub: SUB,
@@ -300,6 +302,41 @@ describe('POST /api/connect/<id>', () => {
       ExpressionAttributeValues: { ':seenGrant': 'g1' },
     })
     expect(tx[7]?.Delete?.Key).toEqual(grantKey('g1'))
+  })
+
+  it('checks every lower slot is as it was read', async () => {
+    const { call, items } = setup({
+      slots: [[slot(0, 'g0'), slot(2, 'g2', 'client-new')]],
+      grants: [grant('g0'), grant('g2', { slot: 2, clientId: 'client-new' })],
+    })
+    expect((await call('POST', approve)).statusCode).toBe(200)
+    const checks = items()
+      .slice(8)
+      .map((item) => item.ConditionCheck)
+    expect(checks).toEqual([
+      {
+        TableName: 'data',
+        Key: { pk: `MEMBER#${SUB}`, sk: 'MCPSLOT#00' },
+        ConditionExpression: '#g = :seenGrant',
+        ExpressionAttributeNames: { '#g': 'grantId' },
+        ExpressionAttributeValues: { ':seenGrant': 'g0' },
+      },
+      {
+        TableName: 'data',
+        Key: { pk: `MEMBER#${SUB}`, sk: 'MCPSLOT#01' },
+        ConditionExpression: 'attribute_not_exists(pk)',
+      },
+    ])
+  })
+
+  it('retries when a lower slot changed since the read', async () => {
+    const t = setup({
+      slots: [[slot(0, 'g0'), slot(2, 'g2', 'client-new')]],
+      grants: [grant('g0'), grant('g2', { slot: 2, clientId: 'client-new' })],
+      transactions: [cancelled([...Array<string>(9).fill('None'), 'ConditionalCheckFailed'])],
+    })
+    expect((await t.call('POST', approve)).statusCode).toBe(200)
+    expect(t.transacts()).toHaveLength(2)
   })
 
   it('maps cancellations to outcomes', async () => {
@@ -398,7 +435,7 @@ describe('POST /api/connect/<id>', () => {
     })
     expect((await call('POST', approve)).statusCode).toBe(200)
     expect(items()[4]?.Put?.Item?.sk).toBe('MCPSLOT#01')
-    expect(items()).toHaveLength(7)
+    expect(items()).toHaveLength(8)
   })
 
   it('keeps every round of a mixed batch', async () => {

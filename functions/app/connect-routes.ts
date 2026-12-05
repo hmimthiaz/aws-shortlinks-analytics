@@ -59,7 +59,6 @@ export interface ConnectDeps {
 interface Slot {
   n: number
   grantId: string
-  clientId: string
 }
 
 interface ReadPhase {
@@ -81,7 +80,7 @@ const ADMIN_APPS_PATH = /^\/api\/admin\/members\/[^/]*\/apps(?:\/|$)/
 const GRANT_ID = /^[A-Za-z0-9_-]{22}$/
 const BATCH_ROUNDS = 5
 const MAX_RETRIES = 2
-const RETRY_INDEXES = new Set([1, 4, 7])
+const RECLAIM_INDEX = 7
 const THROTTLED_CODES = new Set(['ThrottlingError', 'ProvisionedThroughputExceeded'])
 const THROTTLED_ERRORS = new Set([
   'ThrottlingException',
@@ -142,7 +141,6 @@ export function createConnectRoutes(deps: ConnectDeps): Routes {
     return (out.Items ?? []).map((item) => ({
       n: Number((item.sk as string).slice(GRANT_SLOT_PREFIX.length)),
       grantId: item.grantId as string,
-      clientId: item.clientId as string,
     }))
   }
 
@@ -258,7 +256,7 @@ export function createConnectRoutes(deps: ConnectDeps): Routes {
         {
           Put: {
             TableName: tableName,
-            Item: { ...grantSlotKey(sub, choice.n), grantId, clientId: pending.clientId },
+            Item: { ...grantSlotKey(sub, choice.n), grantId },
             ...slotCondition,
           },
         },
@@ -299,7 +297,22 @@ export function createConnectRoutes(deps: ConnectDeps): Routes {
           },
         },
         ...reclaim(choice),
+        ...lowerSlotChecks(sub, read.slots, choice.n),
       ],
+    })
+  }
+
+  function lowerSlotChecks(sub: string, slots: Slot[], below: number) {
+    return Array.from({ length: below }, (_, n) => {
+      const seen = slots.find((slot) => slot.n === n)
+      const condition = seen
+        ? {
+            ConditionExpression: '#g = :seenGrant',
+            ExpressionAttributeNames: { '#g': 'grantId' },
+            ExpressionAttributeValues: { ':seenGrant': seen.grantId },
+          }
+        : { ConditionExpression: 'attribute_not_exists(pk)' }
+      return { ConditionCheck: { TableName: tableName, Key: grantSlotKey(sub, n), ...condition } }
     })
   }
 
@@ -313,7 +326,8 @@ export function createConnectRoutes(deps: ConnectDeps): Routes {
     )
     if (failed.includes(0)) return notFound()
     if (failed.includes(2) || failed.includes(3)) return notApproved()
-    if (failed.some((index) => RETRY_INDEXES.has(index)) || codes.includes('TransactionConflict')) {
+    const retry = (index: number) => index === 1 || index === 4 || index >= RECLAIM_INDEX
+    if (failed.some(retry) || codes.includes('TransactionConflict')) {
       return { retryAtMember: failed.includes(1) }
     }
     throw error
