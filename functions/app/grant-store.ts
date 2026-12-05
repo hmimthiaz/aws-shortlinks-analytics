@@ -14,7 +14,7 @@ import {
 import { ignoreConditionFailed, type DocSend } from './dynamo.js'
 import type { MemberItem } from './member-store.js'
 
-interface GrantView {
+export interface GrantView {
   grantId: string
   clientName: string
   clientDomain: string

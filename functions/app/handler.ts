@@ -29,6 +29,7 @@ import { lambdaStartJob } from './jobs-client.js'
 import { dynamoLinkStore } from './link-store.js'
 import { dynamoMemberQuota } from './member-quota.js'
 import { dynamoInviteStore } from './invite-store.js'
+import { dynamoGrantStore } from './grant-store.js'
 import { dynamoMemberStore } from './member-store.js'
 import { dynamoMessageStore } from './message-store.js'
 import { createProfileRefresher } from './profile-refresh.js'
@@ -238,6 +239,7 @@ function liveDeps(): AppDeps {
       tableName: requireEnv('TABLE_NAME'),
       send,
       mcpTableName: process.env.MCP_TABLE_NAME,
+      grants: dynamoGrantStore(requireEnv('TABLE_NAME'), send),
       mailer,
       loadAddressKey,
       admin,

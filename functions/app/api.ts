@@ -10,6 +10,7 @@ import { createAccountRoutes } from './account-routes.js'
 import type { Actor } from './actor.js'
 import { blocklistRoutes } from './blocklist-routes.js'
 import { createConnectRoutes } from './connect-routes.js'
+import type { GrantStore } from './grant-store.js'
 import type { DocSend } from './dynamo.js'
 import { errorResult, json, type Result } from './http.js'
 import { adminEmailMatches, type AdminIdentity, type IdClaims } from './id-token.js'
@@ -45,6 +46,7 @@ export interface ApiDeps {
   send: DocSend
   // The MCP table (pending sign-in requests); present only when MCP is deployed.
   mcpTableName?: string
+  grants?: GrantStore
   mailer: Mailer
   loadAddressKey: LoadAddressKey
   admin: AdminIdentity
@@ -202,6 +204,9 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       ...(actor.retryAfter === undefined ? {} : { retryAfter: iso(actor.retryAfter) }),
       ...(actor.restoreUntil === undefined ? {} : { restoreUntil: iso(actor.restoreUntil) }),
       ...(adminSetup ? { adminSetup: true } : {}),
+      ...(settings.mcp?.published && actor.state === 'member'
+        ? { mcp: { connectionsPerMember: limits.mcpConnectionsPerMember } }
+        : {}),
     })
   }
 
@@ -257,11 +262,12 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
 
   const groups: Routes[] = [linkRoutes, inviteRoutes, accountRoutes, adminRoutes]
   const { mcp } = deps.settings
-  if (mcp && deps.mcpTableName) {
-    groups.push(
+  if (mcp && deps.mcpTableName && deps.grants) {
+    groups.unshift(
       createConnectRoutes({
         settings: { ...deps.settings, mcp },
         members,
+        grants: deps.grants,
         tableName: deps.tableName,
         mcpTableName: deps.mcpTableName,
         send: deps.send,

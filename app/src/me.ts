@@ -37,6 +37,7 @@ export interface Me {
   pendingRequests?: number
   unreadMessages?: number
   adminSetup?: true
+  mcp?: { connectionsPerMember: number }
 }
 
 const STATES = new Set(['member', 'stranger', 'pending', 'rejected', 'blocked', 'deleted'])
@@ -84,6 +85,12 @@ function optionalNumber(value: unknown): boolean {
   return value === undefined || typeof value === 'number'
 }
 
+function validMcp(value: unknown): boolean {
+  if (value === undefined) return true
+  if (typeof value !== 'object' || value === null) return false
+  return typeof (value as Record<string, unknown>).connectionsPerMember === 'number'
+}
+
 function optionalText(value: unknown): boolean {
   return value === undefined || typeof value === 'string'
 }
@@ -103,6 +110,7 @@ export function parseMe(body: unknown): Me | undefined {
     typeof b.requestsOpen !== 'boolean' ||
     (b.contactForm !== undefined && typeof b.contactForm !== 'boolean') ||
     !validSettings(b.settings, b.state === 'member') ||
+    !validMcp(b.mcp) ||
     !optionalNumber(b.linksToday) ||
     !optionalNumber(b.pendingRequests) ||
     !optionalNumber(b.unreadMessages) ||

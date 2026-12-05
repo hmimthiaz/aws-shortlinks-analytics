@@ -35,13 +35,19 @@ import {
 } from '../../src/shared/table-keys.js'
 import type { ApiRequest, Routes } from './api.js'
 import type { DocSend } from './dynamo.js'
-import { grantFenced, memberUnchangedCheck } from './grant-store.js'
+import {
+  grantFenced,
+  memberUnchangedCheck,
+  type GrantStore,
+  type GrantView,
+} from './grant-store.js'
 import { errorResult, json, type Result } from './http.js'
 import type { MemberItem, MemberStore } from './member-store.js'
 
 export interface ConnectDeps {
   settings: RuntimeSettings & { mcp: NonNullable<RuntimeSettings['mcp']> }
   members: Pick<MemberStore, 'get'>
+  grants: Pick<GrantStore, 'listForMember' | 'revoke'>
   // The data table: members, blocks, grant slots, grants and codes.
   tableName: string
   // The MCP table: pending sign-in requests.
@@ -70,6 +76,9 @@ interface Choice {
 }
 
 const CONNECT_PATH = /^\/api\/connect\/([^/]*)$/
+const APPS_PATH = /^\/api\/(?:account|admin\/members\/(\d{1,255}))\/apps(?:\/([^/]*))?$/
+const ADMIN_APPS_PATH = /^\/api\/admin\/members\/[^/]*\/apps(?:\/|$)/
+const GRANT_ID = /^[A-Za-z0-9_-]{22}$/
 const BATCH_ROUNDS = 5
 const MAX_RETRIES = 2
 const RETRY_INDEXES = new Set([1, 4, 7])
@@ -102,7 +111,7 @@ function withParams(redirectUri: string, params: Record<string, string | undefin
 }
 
 export function createConnectRoutes(deps: ConnectDeps): Routes {
-  const { settings, members, tableName, mcpTableName, send } = deps
+  const { settings, members, grants, tableName, mcpTableName, send } = deps
   const issuer = mcpIssuer(settings.mcp.host)
   const limit = settings.limits.mcpConnectionsPerMember
   const connectionLimit = (): Result =>
@@ -372,7 +381,32 @@ export function createConnectRoutes(deps: ConnectDeps): Routes {
     return parsed.data.approve ? approve(id, req.actor.googleSub) : deny(id)
   }
 
+  async function listApps(sub: string, member: MemberItem | undefined): Promise<Result> {
+    if (!member) return json(200, { items: [] })
+    const items: GrantView[] = await grants.listForMember(sub, deps.now(), member)
+    return json(200, { items })
+  }
+
+  async function appsRoute(req: ApiRequest): Promise<Result> {
+    const match = APPS_PATH.exec(req.path)
+    if (!match) return errorResult(404, 'not_found')
+    const adminSub = match[1]
+    const sub = adminSub ?? req.actor.googleSub
+    const grantId = match[2]
+    if (grantId === undefined) {
+      if (req.method !== 'GET') return errorResult(405, 'method_not_allowed')
+      return listApps(sub, adminSub === undefined ? req.actor.member : await members.get(sub))
+    }
+    if (!GRANT_ID.test(grantId)) return errorResult(404, 'not_found')
+    if (req.method !== 'DELETE') return errorResult(405, 'method_not_allowed')
+    return (await grants.revoke(grantId, sub)) ? json(200, {}) : errorResult(404, 'not_found')
+  }
+
   return async (req) => {
+    if (req.path === '/api/account/apps' || req.path.startsWith('/api/account/apps/')) {
+      return appsRoute(req)
+    }
+    if (ADMIN_APPS_PATH.test(req.path)) return appsRoute(req)
     if (req.path !== '/api/connect' && !req.path.startsWith('/api/connect/')) return undefined
     const match = CONNECT_PATH.exec(req.path)
     const id = match?.[1] ?? ''

@@ -117,6 +117,8 @@ interface Scenario {
   batches?: DocOutput[]
   transactions?: (Error | undefined)[]
   mcp?: boolean
+  published?: boolean
+  revoked?: boolean
 }
 
 function setup(scenario: Scenario = {}) {
@@ -154,6 +156,10 @@ function setup(scenario: Scenario = {}) {
     }
     return Promise.resolve({})
   })
+  const grantStore = {
+    listForMember: vi.fn(() => Promise.resolve([{ grantId: 'G' }])),
+    revoke: vi.fn(() => Promise.resolve(scenario.revoked ?? true)),
+  }
   const api = createApi({
     links: {} as never,
     quota: {} as never,
@@ -163,15 +169,19 @@ function setup(scenario: Scenario = {}) {
     startJob: vi.fn(),
     requests: {} as never,
     messages: {} as never,
-    invites: {} as never,
+    invites: { counts: vi.fn(() => Promise.resolve({ pending: 0, available: 0 })) } as never,
     members: members as never,
     tableName: 'data',
     send,
     mcpTableName: 'mcp',
+    grants: grantStore as never,
     mailer: disabledMailer(),
     loadAddressKey: () => Promise.resolve('k'),
     admin: { email: 'ops@example.com', googleSub: '1' },
-    settings: scenario.mcp === false ? { ...settings, mcp: undefined } : settings,
+    settings:
+      scenario.mcp === false
+        ? { ...settings, mcp: undefined }
+        : { ...settings, mcp: { ...settings.mcp!, published: scenario.published ?? false } },
     domain: 'example.com',
     maxRedirectHops: 5,
     timeZone: 'Asia/Dubai',
@@ -183,7 +193,7 @@ function setup(scenario: Scenario = {}) {
   const transacts = () =>
     commands().filter((c): c is TransactWriteCommand => c instanceof TransactWriteCommand)
   const items = (n = 0) => transacts()[n]?.input.TransactItems ?? []
-  return { api, send, members, call, commands, transacts, items }
+  return { api, send, members, grantStore, call, commands, transacts, items }
 }
 
 const parse = (result: { body?: string }) =>
@@ -453,5 +463,81 @@ describe('POST /api/connect/<id>', () => {
     )
     const del = commands().find((c): c is DeleteCommand => c instanceof DeleteCommand)
     expect(del?.input.ConditionExpression).toBe('attribute_exists(pk)')
+  })
+})
+
+const G = 'GGGGGGGGGGGGGGGGGGGGGG'
+const admin = actor({ googleSub: '1', isAdmin: true, member: undefined })
+
+describe('connected apps routes', () => {
+  it('lists the member own apps with their member item', async () => {
+    const { call, grantStore } = setup()
+    const res = await call('GET', { path: '/api/account/apps' })
+    expect(res.statusCode).toBe(200)
+    expect(parse(res)).toEqual({ items: [{ grantId: 'G' }] })
+    expect(grantStore.listForMember).toHaveBeenCalledWith(SUB, NOW, actor().member)
+  })
+
+  it('lists nothing for an actor without a member item', async () => {
+    const { call, grantStore } = setup()
+    const res = await call('GET', {
+      path: '/api/account/apps',
+      actor: actor({ member: undefined }),
+    })
+    expect(parse(res)).toEqual({ items: [] })
+    expect(grantStore.listForMember).not.toHaveBeenCalled()
+  })
+
+  it('lets the admin list a member by the member item, and nothing for an unknown sub', async () => {
+    const seven = member({ googleSub: '7' })
+    const known = setup({ storeMember: seven })
+    const res = await known.call('GET', { path: '/api/admin/members/7/apps', actor: admin })
+    expect(res.statusCode).toBe(200)
+    expect(known.grantStore.listForMember).toHaveBeenCalledWith('7', NOW, seven)
+    const unknown = setup({ storeMember: undefined })
+    const none = await unknown.call('GET', { path: '/api/admin/members/7/apps', actor: admin })
+    expect(parse(none)).toEqual({ items: [] })
+    expect(unknown.grantStore.listForMember).not.toHaveBeenCalled()
+  })
+
+  it('answers 404 to a non-admin on the admin path', async () => {
+    const res = await setup().call('GET', { path: '/api/admin/members/7/apps' })
+    expect(res.statusCode).toBe(404)
+  })
+
+  it('disconnects an own app, and answers 404 when the store refuses', async () => {
+    const ok = setup()
+    const done = await ok.call('DELETE', { path: `/api/account/apps/${G}` })
+    expect([done.statusCode, parse(done)]).toEqual([200, {}])
+    expect(ok.grantStore.revoke).toHaveBeenCalledWith(G, SUB)
+    const other = setup({ revoked: false })
+    const res = await other.call('DELETE', { path: `/api/account/apps/${G}` })
+    expect(res.statusCode).toBe(404)
+  })
+
+  it('lets the admin disconnect for a member', async () => {
+    const { call, grantStore } = setup()
+    const res = await call('DELETE', { path: `/api/admin/members/7/apps/${G}`, actor: admin })
+    expect(res.statusCode).toBe(200)
+    expect(grantStore.revoke).toHaveBeenCalledWith(G, '7')
+  })
+
+  it('rejects bad ids and other methods', async () => {
+    const { call } = setup()
+    expect((await call('DELETE', { path: '/api/account/apps/short' })).statusCode).toBe(404)
+    expect(
+      (await call('GET', { path: '/api/admin/members/x/apps', actor: admin })).statusCode,
+    ).toBe(404)
+    expect((await call('POST', { path: '/api/account/apps' })).statusCode).toBe(405)
+    expect((await call('GET', { path: `/api/account/apps/${G}` })).statusCode).toBe(405)
+  })
+})
+
+describe('GET /api/me mcp flag', () => {
+  it('adds mcp only when published', async () => {
+    const off = await setup({ published: false }).call('GET', { path: '/api/me' })
+    expect(parse(off)).not.toHaveProperty('mcp')
+    const on = await setup({ published: true }).call('GET', { path: '/api/me' })
+    expect((parse(on).mcp as { connectionsPerMember: number }).connectionsPerMember).toBe(3)
   })
 })
