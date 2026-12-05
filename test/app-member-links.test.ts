@@ -11,9 +11,12 @@ import type { InviteStore } from '../functions/app/invite-store.js'
 import { dynamoLinkStore } from '../functions/app/link-store.js'
 import { dynamoMemberQuota } from '../functions/app/member-quota.js'
 import type { RequestStore } from '../functions/app/request-store.js'
+import { isBlockedCode } from '../src/shared/blocked-codes.js'
+import { generateCode } from '../src/shared/link-code.js'
 import { linkKey } from '../src/shared/link-item.js'
 import { disabledMailer } from './helpers/mailer.js'
 import { settingsFromConfig, type RuntimeSettings } from '../src/shared/settings.js'
+import { testBlockedCodes } from './helpers/blocked-codes.js'
 
 const A = '111'
 const B = '222'
@@ -105,7 +108,9 @@ function harness(stored: Record<string, Record<string, unknown>>, entries: Block
     chain: ['example.net/'],
   })
   const readDays = vi.fn().mockResolvedValue([])
-  const links = dynamoLinkStore('data', send, settings.limits)
+  const links = dynamoLinkStore('data', send, settings.limits, generateCode, (c) =>
+    isBlockedCode(testBlockedCodes, c),
+  )
   const api = createApi({
     links,
     quota: dynamoMemberQuota({
@@ -117,6 +122,7 @@ function harness(stored: Record<string, Record<string, unknown>>, entries: Block
     readDays,
     checkLink,
     blocklist: { list: vi.fn().mockResolvedValue(entries) } as unknown as BlocklistStore,
+    blockedCodes: testBlockedCodes,
     startJob: vi.fn(),
     requests: { get: vi.fn() } as unknown as RequestStore,
     messages: {} as never,
@@ -216,11 +222,31 @@ describe('member create', () => {
   }
   const body = { destination: 'https://example.net/' }
 
-  it('refuses a member custom code before reserving', async () => {
+  it('lets a member create a custom code', async () => {
     const h = harness({})
-    const res = await h.call(A, 'POST', '/api/links', { ...body, code: 'mine' })
-    expect(res).toEqual({ status: 400, body: { error: 'invalid_request' } })
+    const res = await h.call(A, 'POST', '/api/links', { ...body, code: 'Mine' })
+    expect(res.status).toBe(201)
+    expect((res.body.link as { code: string }).code).toBe('mine')
+    expect(h.linkWrites().map((input) => input.Item)).toMatchObject([{ pk: 'LINK#mine' }])
+  })
+
+  it('refuses a blocked member code before any read', async () => {
+    const h = harness({})
+    const res = await h.call(A, 'POST', '/api/links', { ...body, code: 'paypal' })
+    expect(res).toEqual({
+      status: 400,
+      body: { error: 'code_unavailable', message: "This code isn't available." },
+    })
     expect(h.send).not.toHaveBeenCalled()
+  })
+
+  it('answers code_taken from one read, before reserving or checking', async () => {
+    const h = harness({ taken: { ownerId: B } })
+    const res = await h.call(A, 'POST', '/api/links', { ...body, code: 'taken' })
+    expect(res).toEqual({ status: 409, body: { error: 'code_taken' } })
+    expect(h.send).toHaveBeenCalledTimes(1)
+    expect(h.send.mock.calls[0]![0]).toBeInstanceOf(GetCommand)
+    expect(h.checkLink).not.toHaveBeenCalled()
   })
 
   it('answers 429 at the daily limit without a link check', async () => {

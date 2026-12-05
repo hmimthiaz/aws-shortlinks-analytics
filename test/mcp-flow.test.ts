@@ -36,6 +36,7 @@ import {
 } from '../src/shared/table-keys.js'
 import { localDate } from '../src/shared/time.js'
 import { memoryTables, type Item, type MemoryTables } from './helpers/memory-tables.js'
+import { testBlockedCodes } from './helpers/blocked-codes.js'
 
 const DATA = 'data'
 const MCP = 'mcp'
@@ -126,6 +127,7 @@ function world(limits: Partial<Limits> = {}) {
     readDays: () => Promise.resolve([]),
     checkLink: () => Promise.resolve(undefined),
     blocklist: {},
+    blockedCodes: testBlockedCodes,
     startJob: () => Promise.resolve(undefined),
     requests: {},
     messages: {},

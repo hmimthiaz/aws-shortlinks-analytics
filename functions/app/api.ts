@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { BlocklistStore } from '../../src/check/blocklist.js'
 import type { LinkChecker } from '../../src/check/check-link.js'
+import type { BlockedList } from '../../src/shared/blocked-codes.js'
 import type { InviteEmailCap } from '../../src/mail/invite-email-cap.js'
 import type { LoadAddressKey } from '../../src/shared/address-key.js'
 import type { Mailer } from '../../src/shared/mailer.js'
@@ -36,6 +37,7 @@ export interface ApiDeps {
   readDays: ReadDays
   checkLink: LinkChecker
   blocklist: BlocklistStore
+  blockedCodes: BlockedList
   startJob: StartJob
   requests: RequestStore
   messages: MessageStore

@@ -5,7 +5,10 @@ import { liveLinkChecker } from '../../src/check/live-checker.js'
 import { mailNotify } from '../../src/mail/mail-notify.js'
 import { liveSesSend, sesMailer } from '../../src/mail/ses-mailer.js'
 import { createAddressKeyLoader } from '../../src/shared/address-key.js'
+import { isBlockedCode } from '../../src/shared/blocked-codes.js'
+import { readBlockedCodes } from '../../src/shared/blocked-codes-file.js'
 import { errorName } from '../../src/shared/error-name.js'
+import { generateCode } from '../../src/shared/link-code.js'
 import { parseSettings } from '../../src/shared/settings.js'
 import { liveDocSend } from '../app/dynamo.js'
 import { dynamoGrantStore } from '../app/grant-store.js'
@@ -169,12 +172,16 @@ function liveDeps(): McpHandlerDeps {
     notify,
   })
   const members = dynamoMemberStore(tableName, send)
+  const blockedCodes = readBlockedCodes(new URL('./blocked-codes.json', import.meta.url))
   const actions = createLinkActions({
-    links: dynamoLinkStore(tableName, send, settings.limits),
+    links: dynamoLinkStore(tableName, send, settings.limits, generateCode, (c) =>
+      isBlockedCode(blockedCodes, c),
+    ),
     quota: dynamoMemberQuota({ tableName, send, limits: settings.limits, timeZone: site.timeZone }),
     readDays: dynamoReadDays(requireEnv('STATS_TABLE_NAME'), send),
     checkLink,
     blocklist: dynamoBlocklistStore(tableName, send),
+    blockedCodes,
     settings,
     domain: settings.domain,
     maxRedirectHops: settings.limits.maxRedirectHops,

@@ -7,6 +7,7 @@ import type { InviteStore } from '../functions/app/invite-store.js'
 import type { RequestStore } from '../functions/app/request-store.js'
 import { disabledMailer } from './helpers/mailer.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
+import { testBlockedCodes } from './helpers/blocked-codes.js'
 
 const claims: IdClaims = {
   sub: 'sub-1',
@@ -69,6 +70,7 @@ function setup() {
     readDays: vi.fn(),
     checkLink: vi.fn(),
     blocklist,
+    blockedCodes: testBlockedCodes,
     startJob,
     requests: { get: vi.fn() } as unknown as RequestStore,
     messages: {} as never,

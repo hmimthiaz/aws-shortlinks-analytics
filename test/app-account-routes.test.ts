@@ -14,6 +14,7 @@ import type { RequestStore } from '../functions/app/request-store.js'
 import { disabledMailer } from './helpers/mailer.js'
 import { memberKey } from '../src/shared/table-keys.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
+import { testBlockedCodes } from './helpers/blocked-codes.js'
 
 const NOW = Date.parse('2026-12-03T10:00:00.000Z')
 const NOW_ISO = new Date(NOW).toISOString()
@@ -133,6 +134,7 @@ function setup() {
     readDays: vi.fn(),
     checkLink: vi.fn(),
     blocklist: {} as never,
+    blockedCodes: testBlockedCodes,
     startJob: vi.fn(),
     requests: { get: vi.fn() } as unknown as RequestStore,
     messages: {} as never,

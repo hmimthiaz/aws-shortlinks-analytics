@@ -40,10 +40,6 @@ export function isValidCode(code: string): boolean {
   return code.length >= MIN_CODE_LENGTH && code.length <= MAX_CODE_LENGTH && CODE_PATTERN.test(code)
 }
 
-export function isValidCustomCode(code: string): boolean {
-  return isValidCode(code) && !RESERVED_CODES.has(code)
-}
-
 export function codeFromPath(rawPath: string): string | null {
   if (!rawPath.startsWith('/')) return null
   const code = normalizeCode(rawPath.slice(1))

@@ -3,15 +3,20 @@ import { GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/li
 import { describe, expect, it, vi } from 'vitest'
 import type { DocSend } from '../functions/app/dynamo.js'
 import { dynamoLinkStore, linkIndexFields } from '../functions/app/link-store.js'
+import { generateCode } from '../src/shared/link-code.js'
 import { linkKey } from '../src/shared/link-item.js'
 import type { SafetyHold } from '../src/shared/link-state.js'
 
 const NOW = '2026-12-02T10:00:00.000Z'
 const conflict = () => new ConditionalCheckFailedException({ message: 'failed', $metadata: {} })
 
-function setup(newCode?: () => string) {
+function setup(
+  newCode: () => string = generateCode,
+  isBlocked: (code: string) => boolean = () => false,
+) {
   const send = vi.fn<DocSend>()
-  return { send, store: dynamoLinkStore('links', send, { deletedLinkRecoveryDays: 7 }, newCode) }
+  const limits = { deletedLinkRecoveryDays: 7 }
+  return { send, store: dynamoLinkStore('links', send, limits, newCode, isBlocked) }
 }
 
 function item(code: string, destination = 'https://x.test/') {
@@ -97,6 +102,23 @@ describe('create', () => {
     )
     expect(puts).toEqual(['aaaaaaa', 'bbbbbbb'])
     expect(result.ok && result.link.code).toBe('bbbbbbb')
+  })
+
+  it('skips blocked generated codes', async () => {
+    const codes = ['paypal1', 'abc2345']
+    const { send, store } = setup(
+      () => codes.shift()!,
+      (c) => c.startsWith('paypal'),
+    )
+    send.mockResolvedValue({})
+    const result = await store.create({
+      destination: 'https://x.test/',
+      ...CHECKED,
+      ownerId: 's',
+      now: NOW,
+    })
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(result.ok && result.link.code).toBe('abc2345')
   })
 
   it('gives up after five conflicts', async () => {

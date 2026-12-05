@@ -11,6 +11,7 @@ import type { InviteStore } from '../functions/app/invite-store.js'
 import type { RequestStore } from '../functions/app/request-store.js'
 import { disabledMailer } from './helpers/mailer.js'
 import { settingsFromConfig, type RuntimeSettings } from '../src/shared/settings.js'
+import { testBlockedCodes } from './helpers/blocked-codes.js'
 
 const claims: IdClaims = {
   sub: 'sub-1',
@@ -93,6 +94,7 @@ function setup() {
     readDays,
     checkLink,
     blocklist,
+    blockedCodes: testBlockedCodes,
     startJob,
     requests: requests as unknown as RequestStore,
     messages: { countUnread: vi.fn().mockResolvedValue(0) } as never,
@@ -464,9 +466,11 @@ describe('app api', () => {
     })
     expect(res.statusCode).toBe(201)
     expect(parse(res)).toEqual({ link })
+    links.get.mockResolvedValue(undefined)
     await call('POST', '/api/links', {
       body: { destination: 'https://Example.org', code: 'My-Link' },
     })
+    expect(links.get).toHaveBeenCalledWith('my-link')
     expect(links.create).toHaveBeenLastCalledWith({
       destination: 'https://example.org/',
       redirectChain: ['example.org/'],
@@ -569,6 +573,8 @@ describe('app api', () => {
     const { links, call } = setup()
     const post = (body: unknown) => call('POST', '/api/links', { body })
     let res = await post({ destination: 'https://example.org', code: 'admin' })
+    expect([res.statusCode, parse(res).error]).toEqual([400, 'code_unavailable'])
+    res = await post({ destination: 'https://example.org', code: 'my--link' })
     expect([res.statusCode, parse(res).error]).toEqual([400, 'invalid_code'])
     res = await post({ destination: 'ftp://x' })
     expect([res.statusCode, parse(res).error]).toEqual([400, 'invalid_destination'])

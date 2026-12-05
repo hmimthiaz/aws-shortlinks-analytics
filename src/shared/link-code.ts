@@ -4,7 +4,6 @@ export {
   CODE_PATTERN,
   codeFromPath,
   isValidCode,
-  isValidCustomCode,
   MAX_CODE_LENGTH,
   MIN_CODE_LENGTH,
   normalizeCode,

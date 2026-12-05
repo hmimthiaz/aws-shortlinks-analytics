@@ -6,7 +6,10 @@ import { secretApiKey } from '../../src/check/web-risk.js'
 import { mailNotify } from '../../src/mail/mail-notify.js'
 import { liveSesSend, sesMailer } from '../../src/mail/ses-mailer.js'
 import { createAddressKeyLoader } from '../../src/shared/address-key.js'
+import { isBlockedCode } from '../../src/shared/blocked-codes.js'
+import { readBlockedCodes } from '../../src/shared/blocked-codes-file.js'
 import { errorName } from '../../src/shared/error-name.js'
+import { generateCode } from '../../src/shared/link-code.js'
 import { contactApiEnabled, parseSettings } from '../../src/shared/settings.js'
 import { memberBlocker } from './account-routes.js'
 import { createActorResolver, type ResolveActor } from './actor.js'
@@ -184,6 +187,7 @@ function liveDeps(): AppDeps {
   )
   const notify = mailNotify(mailer, requireEnv('ALERT_EMAIL'), settings.domain)
   const loadAddressKey = createAddressKeyLoader(requireEnv('ADDRESS_KEY_SECRET'))
+  const blockedCodes = readBlockedCodes(new URL('./blocked-codes.json', import.meta.url))
   return {
     verifyIdToken,
     resolveActor: createActorResolver({
@@ -214,7 +218,9 @@ function liveDeps(): AppDeps {
       }),
     }),
     api: createApi({
-      links: dynamoLinkStore(requireEnv('TABLE_NAME'), send, settings.limits),
+      links: dynamoLinkStore(requireEnv('TABLE_NAME'), send, settings.limits, generateCode, (c) =>
+        isBlockedCode(blockedCodes, c),
+      ),
       quota: dynamoMemberQuota({
         tableName: requireEnv('TABLE_NAME'),
         send,
@@ -231,6 +237,7 @@ function liveDeps(): AppDeps {
         notify,
       }),
       blocklist: dynamoBlocklistStore(requireEnv('TABLE_NAME'), send),
+      blockedCodes,
       startJob: lambdaStartJob(requireEnv('JOBS_FUNCTION')),
       requests,
       messages: dynamoMessageStore(requireEnv('TABLE_NAME'), send),

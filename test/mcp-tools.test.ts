@@ -5,6 +5,7 @@ import type { LinkView } from '../functions/app/link-store.js'
 import type { McpActor } from '../functions/mcp/actor.js'
 import { createTools, STATS_TOOL, toolDefinitions } from '../functions/mcp/tools.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
+import { testBlockedCodes } from './helpers/blocked-codes.js'
 
 const config = loadConfig('test/fixtures/deploy.json')
 const settings = settingsFromConfig(config, { app: `app.${config.domain}` })
@@ -69,6 +70,7 @@ function setup(actor: McpActor) {
     readDays,
     checkLink,
     blocklist: { list: vi.fn().mockResolvedValue([]) } as never,
+    blockedCodes: testBlockedCodes,
     settings,
     domain: 'example.com',
     maxRedirectHops: 5,
