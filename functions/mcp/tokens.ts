@@ -23,19 +23,19 @@ export interface AccessAudience {
 const ACCESS_TOKEN_HEADER = 'eyJhbGciOiJIUzI1NiIsInR5cCI6ImF0K2p3dCJ9'
 
 export const ACCESS_TOKEN_PATTERN = new RegExp(
-  `^${ACCESS_TOKEN_HEADER}\\.[A-Za-z0-9_-]{20,4096}\\.[A-Za-z0-9_-]{43}$`,
+  `^${ACCESS_TOKEN_HEADER}\\.[A-Za-z0-9_-]{20,2000}\\.[A-Za-z0-9_-]{43}$`,
 )
 const REFRESH_TOKEN_PATTERN = /^([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/
 const ID = /^[A-Za-z0-9_-]{22}$/
 
 const claimsSchema = z.object({
-  iss: z.string().max(300),
+  iss: z.string().max(261),
   sub: z.string().regex(/^\d{1,255}$/),
-  aud: z.string().max(300),
+  aud: z.string().max(265),
   exp: z.number().int(),
   iat: z.number().int(),
   jti: z.string().regex(ID),
-  client_id: z.string().min(1).max(2048),
+  client_id: z.string().min(1).max(512),
   grant_id: z.string().regex(ID),
 })
 

@@ -9,6 +9,7 @@ import {
   TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb'
+import { MAX_CLIENT_ID_LENGTH } from './client-metadata.js'
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import {
   ACCESS_TTL_SECONDS,
@@ -75,8 +76,8 @@ interface CodeForm {
   resource?: string
 }
 
-function present(value: string | null): value is string {
-  return value !== null && value.length > 0 && value.length <= MAX_PARAM_LENGTH
+function present(value: string | null, max = MAX_PARAM_LENGTH): value is string {
+  return value !== null && value.length > 0 && value.length <= max
 }
 
 function codeForm(form: URLSearchParams): CodeForm | undefined {
@@ -87,7 +88,7 @@ function codeForm(form: URLSearchParams): CodeForm | undefined {
   const resource = form.get('resource')
   if (code === null || !CODE.test(code)) return undefined
   if (codeVerifier === null || !CODE_VERIFIER.test(codeVerifier)) return undefined
-  if (!present(redirectUri) || !present(clientId)) return undefined
+  if (!present(redirectUri) || !present(clientId, MAX_CLIENT_ID_LENGTH)) return undefined
   if (resource !== null && !present(resource)) return undefined
   return { code, redirectUri, clientId, codeVerifier, ...(resource === null ? {} : { resource }) }
 }
@@ -437,7 +438,7 @@ export async function token(event: APIGatewayProxyEventV2, deps: TokenDeps): Pro
       const parsed = parseRefreshToken(form.get('refresh_token') ?? '')
       if (!parsed) return invalidGrant()
       const clientId = form.get('client_id')
-      if (!present(clientId)) return invalidRequest('client_id is required.')
+      if (!present(clientId, MAX_CLIENT_ID_LENGTH)) return invalidRequest('client_id is required.')
       try {
         return await refresh({ ...parsed, clientId }, deps)
       } catch (error) {

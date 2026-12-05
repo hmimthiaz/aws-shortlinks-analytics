@@ -23,7 +23,7 @@ export interface MetadataDeps {
   ) => Promise<{ status: number; body: string } | 'too_large'>
 }
 
-const MAX_URL_LENGTH = 2048
+export const MAX_CLIENT_ID_LENGTH = 512
 const MAX_BODY_BYTES = 10_240
 const TIMEOUT_MS = 2000
 
@@ -37,7 +37,7 @@ const documentSchema = z.object({
 const fail = (reason: FailReason): ClientDocResult => ({ ok: false, reason })
 
 function parseClientUrl(clientId: string): URL | undefined {
-  if (clientId.length > MAX_URL_LENGTH || clientId.includes('#')) return undefined
+  if (clientId.length > MAX_CLIENT_ID_LENGTH || clientId.includes('#')) return undefined
   let url: URL
   try {
     url = new URL(clientId)

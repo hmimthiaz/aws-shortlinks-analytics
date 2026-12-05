@@ -152,6 +152,18 @@ async function expectInvalidGrant(result: Promise<{ statusCode?: number; body?: 
 }
 
 describe('token: authorization_code', () => {
+  it('issues a token for a 512-character client id and refuses 513', async () => {
+    const clientId = `https://app.example.org/${'c'.repeat(512 - 24)}`
+    const d = deps({ code: codeItem({ clientId }) })
+    const ok = await token(event(form({ client_id: clientId })), d.value)
+    expect(ok.statusCode).toBe(200)
+    const access = body(ok).access_token as string
+    expect(access.length).toBeLessThan(2048)
+    expect(verifyAccessToken(access, KEY, EXPECTED, NOW)?.client_id).toBe(clientId)
+    const long = await token(event(form({ client_id: `${clientId}c` })), deps().value)
+    expect(long.statusCode).toBe(400)
+  })
+
   it('consumes the code and returns access and refresh tokens', async () => {
     const d = deps()
     const result = await token(event(form({ resource: RESOURCE })), d.value)

@@ -6,7 +6,7 @@ import { BusyError, busyOnThrottle } from './limits.js'
 import type { TokenDeps } from './token.js'
 import { ACCESS_TOKEN_PATTERN, parseRefreshToken, verifyAccessToken } from './tokens.js'
 
-const MAX_TOKEN_LENGTH = 4_200
+const MAX_TOKEN_LENGTH = 2_100
 const BUSY = 'Busy, try later.'
 
 type Target =

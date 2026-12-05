@@ -114,7 +114,7 @@ describe('createClientMetadataFetcher', () => {
     'https://app.example.com',
     'https://user:pw@app.example.com/x.json',
     'https://app.example.com/x.json#frag',
-    `https://app.example.com/${'a'.repeat(2048)}`,
+    `https://app.example.com/${'a'.repeat(513 - 24)}`,
     'not a url',
   ])('refuses %s as bad_url without resolving', async (clientId) => {
     const h = harness()

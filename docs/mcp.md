@@ -27,7 +27,7 @@ An optional connector that lets members manage their own short links from an AI 
 ## How a member connects
 
 1. The member pastes `https://mcp.<domain>/mcp` into the app.
-2. The app finds the sign-in endpoints on `mcp.<domain>` (`/.well-known/oauth-authorization-server`) and registers itself (`/oauth/register`), or names its own metadata document.
+2. The app finds the sign-in endpoints on `mcp.<domain>` (`/.well-known/oauth-authorization-server`) and registers itself (`/oauth/register`), or names its own metadata document, an `https` `client_id` URL of at most 512 characters (longer is refused, which keeps the access token under 2,048 characters).
 3. The app sends the member to `/oauth/authorize` on `mcp.<domain>`. That page keeps the request for 10 minutes and redirects to `/connect` on `app.<domain>`.
 4. The member signs in with Google on `app.<domain>` if needed. Only members can connect apps.
 5. The `/connect` screen shows the app's name and domain and what it can do. The member chooses Allow or Deny.

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { MCP_SCOPE, PENDING_TTL_MS, mcpIssuer, mcpResource } from '../../src/shared/mcp-oauth.js'
 import { redirect } from '../app/http.js'
-import type { ClientDocFetcher } from './client-metadata.js'
+import { MAX_CLIENT_ID_LENGTH, type ClientDocFetcher } from './client-metadata.js'
 import { DCR_CLIENT_ID, redirectMatches } from './clients.js'
 import type { McpSite } from './context.js'
 import { htmlError, type McpResult } from './http.js'
@@ -128,7 +128,11 @@ export async function authorize(query: Query, deps: AuthorizeDeps): Promise<McpR
 async function authorizeRequest(query: Query, deps: AuthorizeDeps): Promise<McpResult> {
   const clientId = query.client_id
   const redirectUri = query.redirect_uri
-  if (!presentParam(clientId) || !presentParam(redirectUri)) {
+  if (
+    !presentParam(clientId) ||
+    !presentParam(redirectUri) ||
+    clientId.length > MAX_CLIENT_ID_LENGTH
+  ) {
     return htmlError(400, 'Bad request', 'client_id and redirect_uri are required.')
   }
 

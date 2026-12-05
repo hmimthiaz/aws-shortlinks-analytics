@@ -146,11 +146,29 @@ describe('access tokens', () => {
       iss: `https://${host}`,
       aud: `https://${host}/mcp`,
       sub: '9'.repeat(255),
-      client_id: `https://${'c'.repeat(2032)}.com/x`,
+      client_id: `https://${'c'.repeat(492)}.com/x`,
     }
     const t = signAccessToken(longest, KEY)
     const expected = { issuer: longest.iss, audience: longest.aud }
     expect(verifyAccessToken(t, KEY, expected, NOW)).toEqual(longest)
+  })
+
+  it('fits the patterns and 2,048 characters with every claim at its maximum', () => {
+    const host = `${'h'.repeat(249)}.com`
+    const worst: AccessClaims = {
+      iss: `https://${host}`,
+      sub: '9'.repeat(255),
+      aud: `https://${host}/mcp`,
+      exp: 9_999_999_999,
+      iat: 9_999_999_999,
+      jti: 'J'.repeat(22),
+      client_id: `https://${'c'.repeat(497)}/x.json`,
+      grant_id: 'A'.repeat(22),
+    }
+    expect(worst.client_id).toHaveLength(512)
+    const t = signAccessToken(worst, KEY)
+    expect(ACCESS_TOKEN_PATTERN.test(t)).toBe(true)
+    expect(t.length).toBeLessThan(2048)
   })
 
   it('derives a stable 22-character token id per grant and generation', () => {

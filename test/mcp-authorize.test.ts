@@ -88,6 +88,28 @@ describe('authorize', () => {
     expect(location(result.headers)).toContain(`request=${String(item.requestId)}`)
   })
 
+  it('accepts a 512-character https client id and refuses 513 without a lookup', async () => {
+    const clientId = `https://tool.example.net/${'a'.repeat(512 - 25)}`
+    expect(clientId).toHaveLength(512)
+    const d = deps({
+      doc: {
+        ok: true,
+        doc: { clientId, clientName: 'Tool', redirectUris: ['https://tool.example.net/cb'] },
+      },
+    })
+    const ok = await authorize(
+      query({ client_id: clientId, redirect_uri: 'https://tool.example.net/cb' }),
+      d.value,
+    )
+    expect(ok.statusCode).toBe(302)
+    const long = await authorize(
+      query({ client_id: `${clientId}a`, redirect_uri: 'https://tool.example.net/cb' }),
+      d.value,
+    )
+    expect(long.statusCode).toBe(400)
+    expect(d.fetchClientDoc).toHaveBeenCalledTimes(1)
+  })
+
   it('uses the metadata document for https client ids', async () => {
     const clientId = 'https://tool.example.net/client.json'
     const d = deps({
@@ -123,7 +145,7 @@ describe('authorize', () => {
   it.each([
     ['missing client_id', { client_id: undefined }],
     ['missing redirect_uri', { redirect_uri: undefined }],
-    ['overlong client_id', { client_id: `https://x.example/${'a'.repeat(2048)}` }],
+    ['overlong client_id', { client_id: `https://x.example/${'a'.repeat(513 - 18)}` }],
     ['unknown client id format', { client_id: 'something-else' }],
   ])('refuses %s with an HTML page', async (_label, overrides) => {
     const d = deps()

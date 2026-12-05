@@ -124,6 +124,29 @@ describe('mcp-token function, signature mode', () => {
   })
 })
 
+describe('mcp-token function with a 512-character client id', () => {
+  const clientId = `https://app.example.org/${'c'.repeat(512 - 24)}`
+  const longToken = token({
+    sub: '9'.repeat(255),
+    client_id: clientId,
+  })
+
+  it('stays under 2,048 characters', () => {
+    expect(clientId).toHaveLength(512)
+    expect(longToken.length).toBeLessThan(2048)
+  })
+
+  it('passes in signature mode', async () => {
+    const req = request(`Bearer ${longToken}`)
+    expect(await load('signature', storedKey)({ request: req })).toBe(req)
+  })
+
+  it('passes in shape mode', () => {
+    const req = request(`Bearer ${longToken}`)
+    expect(load('shape', storedKey)({ request: req })).toBe(req)
+  })
+})
+
 describe('mcp-token function, shape mode', () => {
   const handler = load('shape', storedKey)
   const run = (authorization?: string) => {
