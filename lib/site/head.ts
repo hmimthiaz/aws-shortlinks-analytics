@@ -32,6 +32,11 @@ export const PAGE_META: Readonly<Record<SitePageFile, PageMeta>> = {
     title: (site) => `Privacy · ${site}`,
     description: (site) => `What ${site} keeps, for how long, and why.`,
   },
+  'mcp.html': {
+    title: (site) => `AI apps · ${site}`,
+    description: (site) =>
+      `Connect your AI app to your ${site} account to create links and check clicks.`,
+  },
   '404.html': {
     title: (site) => `Link not found · ${site}`,
     description: () => "This short link doesn't exist.",

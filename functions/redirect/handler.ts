@@ -61,6 +61,7 @@ const FALLBACK_TEXT: Record<PageName, string> = {
   'contact.html': 'Page not available',
   'terms.html': 'Page not available',
   'privacy.html': 'Page not available',
+  'mcp.html': 'Page not available',
 }
 
 function edgeCache(seconds: number): string {
