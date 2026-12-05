@@ -9,7 +9,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Fixed
 
 - A member who opens an admin page, the Blocklist included, sees Access denied instead of the page or My links.
-- A 401 from the MCP Lambda carries `www-authenticate` again: the Lambda Function URL renamed it to `x-amzn-remapped-www-authenticate`, so `/mcp` now has its own response headers policy that restores it.
+- On `mcpPricingPlan` pro, a 401 from the MCP Lambda carries `www-authenticate`, which the Lambda Function URL renames. On free it does not, and apps find the sign-in through the well-known metadata.
 
 ## [1.2.0] - 2026-12-05
 

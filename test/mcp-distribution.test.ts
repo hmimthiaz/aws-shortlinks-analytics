@@ -123,11 +123,16 @@ describe('McpDistribution', () => {
     free.resourceCountIs('AWS::CloudFront::KeyValueStore', 0)
   })
 
-  it.each([
-    ['free', free],
-    ['pro', pro],
-  ])('restores www-authenticate on /mcp only, keeping the security headers (%s)', (_, t) => {
-    const policies = t.findResources('AWS::CloudFront::ResponseHeadersPolicy')
+  it('keeps the managed security headers on /mcp on free, which refuses a custom policy', () => {
+    free.resourceCountIs('AWS::CloudFront::ResponseHeadersPolicy', 0)
+    const dist = distributionConfig(free)
+    const mcp = dist.CacheBehaviors.find((b) => b.PathPattern === '/mcp')
+    expect(mcp?.ResponseHeadersPolicyId).toBe(SECURITY_HEADERS)
+    expect(dist.DefaultCacheBehavior.ResponseHeadersPolicyId).toBe(SECURITY_HEADERS)
+  })
+
+  it('restores www-authenticate on /mcp only on pro, keeping the security headers', () => {
+    const policies = pro.findResources('AWS::CloudFront::ResponseHeadersPolicy')
     const [logicalId, policy] = Object.entries(policies)[0]!
     expect(Object.keys(policies)).toHaveLength(1)
     expect(policy).toEqual({
@@ -156,7 +161,7 @@ describe('McpDistribution', () => {
         },
       },
     })
-    const dist = distributionConfig(t)
+    const dist = distributionConfig(pro)
     const mcp = dist.CacheBehaviors.find((b) => b.PathPattern === '/mcp')
     expect(mcp?.ResponseHeadersPolicyId).toEqual({ Ref: logicalId })
     expect(dist.DefaultCacheBehavior.ResponseHeadersPolicyId).toBe(SECURITY_HEADERS)
