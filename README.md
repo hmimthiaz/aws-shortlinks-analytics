@@ -18,12 +18,14 @@ domain. [dxb.io](https://dxb.io) runs on it.
 
 - Short links on your domain with cached 302 redirects.
 - A members' app at `app.<domain>`: sign in with Google, create, edit, disable and delete links.
+- A QR code for every link, with PNG and SVG downloads.
 - Members join by invite or by a request the admin approves; the admin can block people.
 - Daily click stats per link: clicks, bots, countries, referrers and devices.
 - Click logs in S3 as Parquet, queryable with Athena.
 - Every new or changed destination is checked with Google Web Risk; links clicked in the past week are re-checked weekly.
 - Email through Amazon SES: invites, a daily digest and admin alerts.
 - A public website, with an optional contact form protected by reCAPTCHA Enterprise.
+- An optional MCP connector: AI apps such as Claude and ChatGPT manage a member's own links over MCP with OAuth sign-in. Off by default; see [MCP](docs/mcp.md) and [step 21](docs/deploy/21-mcp.md).
 - A WAF rate limit, a monthly budget alert and email alarms.
 
 ## Stack
