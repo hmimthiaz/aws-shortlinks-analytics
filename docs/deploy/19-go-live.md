@@ -11,6 +11,7 @@ Create one test link and check that redirects, errors and the re-check job behav
 ## Do
 1. Sign in at `https://app.<domain>` as the admin. Create a link with the custom code `smoke1` that points to any page you own.
    Codes are never reused, so pick a new code for each test.
+   To check the blocked list, sign in as a member (not the admin) and try a code from your list. It must answer "This code isn't available."
 2. Check the redirect. The first command shows the redirect response.
    ```sh
    curl -sI https://<domain>/smoke1

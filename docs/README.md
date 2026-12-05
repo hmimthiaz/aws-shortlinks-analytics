@@ -19,6 +19,7 @@ Start at the [deploy guide](deploy/README.md) to go from an empty AWS account to
 
 - [deploy.json](deploy/07-deploy-json.md): fill in the deployment settings.
 - [site.json](deploy/08-site-json.md): add your site content.
+- [Blocked codes](deploy/08b-blocked-codes.md): the words members cannot use in a custom code.
 
 **Part C: Deploy**
 

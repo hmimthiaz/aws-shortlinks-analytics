@@ -44,7 +44,7 @@ An optional connector that lets members manage their own short links from an AI 
 
 | Tool | What it does |
 | --- | --- |
-| `create_link` | Creates a link with a random code. The destination is checked for safety first. |
+| `create_link` | Creates a link with a random code, or the optional `code` you give (3-50 letters, digits, single `-` or `_`). The destination is checked for safety first. |
 | `list_links` | Lists the member's links, newest first, 25 per page, with optional status, text and deleted filters. |
 | `get_link` | Returns one link by code. |
 | `update_link` | Changes the destination, or pauses or resumes the link. |
@@ -70,6 +70,7 @@ An optional connector that lets members manage their own short links from an AI 
 
 - Other requests on a connection (handshake, tool lists, pings) are limited to 30 a minute per connection, per Lambda instance.
 - Link limits are the app's, and they apply to the admin too: `linksPerUserPerDay`, `editCooldownHours`, the safety check limits and the recovery window. See [Members](members.md#links) and [Link safety](link-safety.md).
+- `create_link` with a `code` follows the same rules as the app, except the admin has no exemption: MCP always acts as a member, so the blocked codes list applies to everyone. A refused code answers "This code isn't available." and costs no daily link quota. See [blocked codes](configuration.md#blocked-codes).
 - A call over a limit gets a plain message with the time to try again. It is not an error of the server.
 
 ## Cost guards

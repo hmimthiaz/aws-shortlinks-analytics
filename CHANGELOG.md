@@ -9,6 +9,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Added
 
 - `limits.requestDigestEveryHours` (`false`, 2, 4 or 6): repeat the join-request email every that many hours from `requestDigestHourLocal`. The default `false` keeps one email a day.
+- Every member may choose a custom link code, in the app and with the MCP `create_link` tool (optional `code`). A code that is reserved, on the blocked list or taken is refused with "This code isn't available." or `code_taken`; a refusal costs no daily link quota. The admin is exempt from the blocked list in the app only; MCP always applies it.
+- A required `config/blocked-codes.json` (copy `config/blocked-codes.example.json`; path override `SHORTLINKS_BLOCKED_CODES`): words members cannot use in a code, matched ignoring case, `-` and `_` and with look-alike digits read as letters. Synth fails if the file is missing, empty or invalid; the app and MCP Lambdas read it at cold start and fail closed. New deploy guide step 8b and a Configuration section. The example list uses LDNOOBW under CC BY 4.0.
 - A contact topic, "Offensive or fake name", that asks for the short link like "Harmful link" and shows the same quick action in the admin Messages screen.
 
 ### Security

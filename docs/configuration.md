@@ -181,6 +181,29 @@ Leave all three `null` until your account's Lambda concurrency limit is raised. 
 | --- | --- | --- | --- | --- |
 | `limits.monthlyBudgetUsd` | 30 | Above 0 | Monthly AWS budget, in US dollars, for the budget alert email. | Yes |
 
+## Blocked codes
+
+`config/blocked-codes.json` lists the words a member cannot use in a custom link code. It is required: copy `config/blocked-codes.example.json` to `config/blocked-codes.json` (git-ignored) and edit it. See [Step 8b](deploy/08b-blocked-codes.md).
+
+- Set `SHORTLINKS_BLOCKED_CODES` to use another path.
+- The file holds `groups`, each a list of entries, and an optional `credits` list. Group names are only labels; every entry in every group applies.
+- The config check, and so synth, fails if the file is missing, empty, not valid JSON, has an unknown top-level key, or has an entry that does not compile.
+- The file is copied next to the app and MCP Lambda bundles and read at cold start. If it cannot be read, the Lambda fails to start, so a missing list never lets a code through.
+- Matching ignores case, `-` and `_`, and treats look-alikes as the letter they imitate: `0` as `o`, `1` and `l` as `i`, `3` as `e`, `4` as `a`, `5` as `s`, `7` as `t`, `8` as `b`. This is the canonical form.
+
+| Entry | Matches a code that |
+| --- | --- |
+| `word` | contains the word |
+| `=word` | is exactly the word |
+| `word*` | starts with the word |
+| `*word` | ends with the word |
+| `a*b` | starts with `a` and ends with `b` (`*` is any run of characters) |
+| `/re/` | matches the regular expression, tested on the code without `-` and `_` and on its canonical form |
+
+- Entries other than `/re/` use lowercase letters, digits and `*`, with at least one letter or digit; `=` entries take letters and digits only.
+- The reserved codes (such as the site's own paths) are fixed in code, refused for everyone, and cannot be edited here.
+- The admin is exempt from the list in the app; the MCP connector always applies it. See [Members](members.md#links) and [MCP](mcp.md#tools).
+
 ## MCP connector
 
 Optional; off by default. Every MCP setting lives here.

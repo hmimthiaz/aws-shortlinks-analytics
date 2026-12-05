@@ -50,4 +50,4 @@ The full key and block reference is in [Site content](../site-content.md).
 - The file is checked in [step 9](09-install.md) and again at every deploy. A bad value names the field.
 
 ---
-← [Step 7](07-deploy-json.md) · [Step 9](09-install.md) →
+← [Step 7](07-deploy-json.md) · [Step 8b](08b-blocked-codes.md) →
