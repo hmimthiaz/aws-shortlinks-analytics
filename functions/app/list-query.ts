@@ -72,6 +72,7 @@ export async function queryBatch(
   filter: Filter | undefined,
   keyNames: readonly string[],
   startKey?: Record<string, unknown>,
+  callLimit = LIST_CALL_LIMIT,
 ): Promise<{ items: Record<string, unknown>[]; nextKey?: Record<string, string> }> {
   const base = withFilter(input, filter)
   const items: Record<string, unknown>[] = []
@@ -80,7 +81,7 @@ export async function queryBatch(
     const out = await send(
       new QueryCommand({
         ...base,
-        Limit: filter ? LIST_CALL_LIMIT : LIST_BATCH - items.length,
+        Limit: filter ? callLimit : LIST_BATCH - items.length,
         ...(cursor ? { ExclusiveStartKey: cursor } : {}),
       }),
     )

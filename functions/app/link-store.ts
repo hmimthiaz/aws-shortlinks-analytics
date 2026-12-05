@@ -75,6 +75,7 @@ interface LinkListOptions {
   status?: LinkFilter
   q?: string
   deleted?: boolean
+  limit?: number
 }
 
 const OWNER_KEY_NAMES = ['pk', 'sk', 'gsi1pk', 'gsi1sk'] as const
@@ -362,6 +363,7 @@ export function dynamoLinkStore(
         andFilters({ expression: deleted }, statusFilter(options.status), searchFilter(options.q)),
         OWNER_KEY_NAMES,
         startKey && { ...startKey },
+        options.limit,
       )
       return {
         links: items.map(toView),

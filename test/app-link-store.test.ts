@@ -409,6 +409,13 @@ describe('ownerLinks', () => {
     expect(command.input).not.toHaveProperty('ExclusiveStartKey')
   })
 
+  it('uses a given limit as the query limit', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValue({})
+    await store.ownerLinks('g1', { limit: 25 })
+    expect(queryInput(send).Limit).toBe(25)
+  })
+
   it('lists only deleted links when deleted is true', async () => {
     const { send, store } = setup()
     send.mockResolvedValue({})

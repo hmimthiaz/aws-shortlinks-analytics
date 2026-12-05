@@ -45,7 +45,11 @@ export interface LinkActionDeps {
 
 export interface LinkActions {
   present(link: LinkView): LinkView
-  listOwn(actor: LinkActor, query: Record<string, string | undefined>): Promise<ActionResult>
+  listOwn(
+    actor: LinkActor,
+    query: Record<string, string | undefined>,
+    limit?: number,
+  ): Promise<ActionResult>
   create(actor: LinkActor, body: unknown): Promise<ActionResult>
   visibleLink(code: string, actor: LinkActor): Promise<LinkView | undefined>
   show(link: LinkView): ActionResult
@@ -143,6 +147,7 @@ export function createLinkActions(deps: LinkActionDeps): LinkActions {
   async function listOwn(
     actor: LinkActor,
     query: Record<string, string | undefined>,
+    limit?: number,
   ): Promise<ActionResult> {
     const parsed = ownListQuery.safeParse(query)
     if (!parsed.success) return errorResult(400, 'invalid_request')
@@ -162,6 +167,7 @@ export function createLinkActions(deps: LinkActionDeps): LinkActions {
           ...(status ? { status } : {}),
           ...(q ? { q } : {}),
           ...(deleted ? { deleted: true } : {}),
+          ...(limit === undefined ? {} : { limit }),
         },
         startKey,
       ),
