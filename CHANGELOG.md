@@ -8,6 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- Operations notes for the MCP connector: alarms, pausing, rotating its token key and origin secret, and turning it off.
 - Owner guide step 21 for the MCP connector: provision unpublished, subscribe the plan, write the edge key, verify, then publish.
 - Every public page has a Markdown copy at `/<page>.md` (`/index.md` for home); pages send `Link` headers for the sitemap, the Markdown copy and, with MCP on, the API catalog and MCP page.
 - Home page cards for QR codes and, with MCP on, AI apps; the "Yours to control" card shows Delete instead of QR.

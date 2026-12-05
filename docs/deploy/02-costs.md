@@ -14,6 +14,8 @@ Prices checked: 2026-12-04. Prices are for US East (N. Virginia) and vary by reg
 | AWS WAF, app web ACL on pay-as-you-go | $5.00 per web ACL + $1.00 per rule | 1 rule, or 2 with the contact form rule. Requests add $0.60 per 1M. From 1 February 2027: $0.01 an hour per protected resource (about $7.30) replaces the web ACL and rule charges. |
 | Secrets Manager | $0.40 per secret | 3 secrets always: `google-oauth`, `web-risk`, `address-key`. `recaptcha` adds a fourth. |
 | Route 53 hosted zone | $0 when attached to a flat-rate plan, otherwise $0.50 | Attach the zone in the distribution's **Manage Plan** section. The plan allows 50 records on Free, 100 on Pro. |
+| CloudFront, MCP distribution (`mcp.example.com`, only with `mcpEnabled`) | $0 (Free plan) or $15.00 (Pro) | `mcpPricingPlan` (`free` or `pro`); never pay-as-you-go. Pro adds the edge key check. See [Step 21](21-mcp.md). |
+| Secrets Manager, MCP | $0.80 | Two more secrets with MCP on: `mcp-origin` and `mcp-token`. |
 | CloudWatch alarms | $0 | 7 standard alarms, inside the 10 free. $0.10 each after that. |
 | AWS Budgets | $0 | Budget alerts are free. The stack adds no budget actions. |
 
@@ -35,6 +37,8 @@ Prices checked: 2026-12-04. Prices are for US East (N. Virginia) and vary by reg
 | Cognito user pool (Lite) | $0 up to 10,000 monthly active users | Members who sign in. |
 | SES | $0.10 per 1,000 emails (à la carte pricing) | Invites, digests and contact form mail. See the SES note below. |
 | Route 53 queries | $0.40 per 1M queries | Alias queries to CloudFront are free. An attached zone adds a free allowance: 1M other queries on Free, 5M on Pro. |
+| MCP counter table | about $1.00 to $1.50 a day at its write ceiling, normally cents | Writes capped by `mcpTableMaxWritesPerSecond`. Only with `mcpEnabled`. |
+| MCP Lambda | Lambda prices above | Bounded by `mcpReservedConcurrency` and the daily call caps (`limits.mcpCallsPerDay`, 20,000 on Free, 50,000 on Pro, by default). |
 | Google Web Risk | $0 up to 100,000 calls a month, then $0.50 per 1,000 | Link checks. The config caps them inside the free tier. |
 | reCAPTCHA | $0 up to 10,000 assessments a month | Contact form, when `recaptcha` is set. |
 
