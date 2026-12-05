@@ -36,6 +36,8 @@ The connector speaks MCP version 2026-07-28 and the older handshakes for 2025-11
    pnpm run deploy
    ```
 5. Straight after that deploy, open CloudFront in the console and subscribe `mcp.example.com` to the same plan. Never leave it on pay-as-you-go: it has no bill ceiling.
+
+   To move a distribution that is already on Free to Pro, change its plan in the console first, then set `mcpPricingPlan` to `"pro"` and deploy: a Free distribution refuses the response headers policy that Pro adds.
 6. Pro only: write the edge key. Until you do, every `/mcp` request gets 401 at the edge.
 
    First read the key store ARN, then its ETag from the data plane (the control-plane ETag is a different value, and `put-key --if-match` wants this one).
