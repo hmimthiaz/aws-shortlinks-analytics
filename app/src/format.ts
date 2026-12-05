@@ -31,6 +31,7 @@ const ERROR_TEXTS: Record<string, string> = {
 const MESSAGE_CODES = new Set([
   'invalid_destination',
   'invalid_code',
+  'code_unavailable',
   'link_refused',
   'link_limit',
   'edit_cooldown',

@@ -8,6 +8,7 @@ import {
   CONTACT_TOPIC_LABELS,
   CONTACT_TOPICS,
   type ContactTopic,
+  TOPICS_WITH_SHORT_LINK,
 } from '../../src/shared/contact.js'
 import { errorName } from '../../src/shared/error-name.js'
 import { codeFromPath } from '../../src/shared/link-code.js'
@@ -24,6 +25,8 @@ const envelopeSchema = z.object({
   token: z.string().min(1).max(4000),
   hp_note: z.string().max(200).optional(),
 })
+
+const linkTopics: ReadonlySet<string> = TOPICS_WITH_SHORT_LINK
 
 const { nameMax, emailMax, messageMin, messageMax } = CONTACT_LIMITS
 
@@ -101,7 +104,7 @@ export function createContactRoute(
     }
     if (raw.topic === 'invite' && !settings.invitesEnabled) fields.topic = CONTACT_ERRORS.topic
     let shortLink: string | undefined
-    if (raw.topic === 'harm') {
+    if (typeof raw.topic === 'string' && linkTopics.has(raw.topic)) {
       shortLink = normalizeShortLink(raw.shortLink, settings.domain) ?? undefined
       if (shortLink === undefined) fields.shortLink = linkError
     }

@@ -34,6 +34,7 @@ export interface AppSiteStackProps extends cdk.StackProps {
   appCertificate: acm.ICertificate
   authCertificate: acm.ICertificate
   webAclArn: string
+  blockedCodesFile: string
 }
 
 export class AppSiteStack extends cdk.Stack {
@@ -45,7 +46,7 @@ export class AppSiteStack extends cdk.Stack {
 
   constructor(scope: Construct, id: string, props: AppSiteStackProps) {
     super(scope, id, { ...props, crossRegionReferences: true })
-    const { config, appCertificate, authCertificate, webAclArn } = props
+    const { config, appCertificate, authCertificate, webAclArn, blockedCodesFile } = props
     const names = siteNames(config.stackSlug)
     const hosts = siteHosts(config.domain, config.subdomains)
 
@@ -58,6 +59,7 @@ export class AppSiteStack extends cdk.Stack {
       statsTable,
       userPoolId: this.cognito.userPool.userPoolId,
       userPoolClientId: this.cognito.client.userPoolClientId,
+      blockedCodesFile,
     })
     this.jobs = new JobsFunction(this, 'Jobs', {
       config,

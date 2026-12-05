@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { DeployConfig } from '../config/schema.js'
 import { buildApp } from '../lib/app.js'
-import { testApp } from './helpers/app.js'
+import { TEST_BLOCKED_CODES, testApp } from './helpers/app.js'
 
 const fixture = loadConfig('test/fixtures/deploy-mcp.json')
 
@@ -31,7 +31,7 @@ describe.each([
   ['cross-region', fixture],
   ['same region as McpEdge', { ...fixture, region: 'us-east-1' } satisfies DeployConfig],
 ])('MCP stacks with %s layout', (_layout, config) => {
-  const built = buildApp(config, testApp())
+  const built = buildApp(config, TEST_BLOCKED_CODES, testApp())
   const { mcpEdge, mcp } = built
   if (!mcpEdge || !mcp) throw new Error('MCP stacks missing')
   const mcpNames = [mcpEdge.stackName, mcp.stackName, 'McpEdge', 'Mcp']
@@ -54,7 +54,7 @@ describe.each([
 
 describe('MCP stacks in the same region', () => {
   it('Mcp reads the edge ARNs from SSM, not from McpEdge outputs', () => {
-    const { mcp } = buildApp({ ...fixture, region: 'us-east-1' }, testApp())
+    const { mcp } = buildApp({ ...fixture, region: 'us-east-1' }, TEST_BLOCKED_CODES, testApp())
     if (!mcp) throw new Error('Mcp stack missing')
     expect(valuesOf('Fn::GetStackOutput', json(mcp))).toEqual([])
   })

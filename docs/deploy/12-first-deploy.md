@@ -13,7 +13,7 @@ Deploy all four stacks: the edge resources, the short links, the app site, and t
    ```sh
    pnpm run diff
    ```
-2. Deploy. It loads `config/deploy.json` (or the file in `SHORTLINKS_CONFIG`), checks the account, then deploys every stack.
+2. Deploy. It loads `config/deploy.json` (or the file in `SHORTLINKS_CONFIG`) and `config/blocked-codes.json` (or the file in `SHORTLINKS_BLOCKED_CODES`), checks the account, then deploys every stack.
    ```sh
    pnpm run deploy
    ```

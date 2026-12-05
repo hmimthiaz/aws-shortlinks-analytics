@@ -17,6 +17,7 @@ import { disabledMailer } from './helpers/mailer.js'
 import type { GrantItem, PendingRequest } from '../src/shared/mcp-oauth.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
 import { grantKey } from '../src/shared/table-keys.js'
+import { testBlockedCodes } from './helpers/blocked-codes.js'
 
 const NOW = Date.parse('2026-12-05T10:00:00.000Z')
 const ID = 'abcdefghijklmnopqrstuv'
@@ -166,6 +167,7 @@ function setup(scenario: Scenario = {}) {
     readDays: vi.fn(),
     checkLink: vi.fn(),
     blocklist: {} as never,
+    blockedCodes: testBlockedCodes,
     startJob: vi.fn(),
     requests: {} as never,
     messages: {} as never,

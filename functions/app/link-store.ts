@@ -1,7 +1,7 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import { GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { linkKey, type LinkItem, type LinkStatus } from '../../src/shared/link-item.js'
-import { generateCode, RESERVED_CODES } from '../../src/shared/link-code.js'
+import { RESERVED_CODES } from '../../src/shared/link-code.js'
 import { deriveStatus, FLAG_NAMES, flagsOf, type LinkFlags } from '../../src/shared/link-state.js'
 import {
   ALL_LINKS_INDEX,
@@ -213,7 +213,8 @@ export function dynamoLinkStore(
   tableName: string,
   send: DocSend,
   limits: LinkStoreLimits,
-  newCode: () => string = generateCode,
+  newCode: () => string,
+  isBlocked: (code: string) => boolean,
 ): LinkStore {
   async function put(code: string, input: CreateInput): Promise<LinkView | undefined> {
     const { destination, redirectChain, lastCheckedAt, ownerId, now } = input
@@ -347,7 +348,7 @@ export function dynamoLinkStore(
       }
       for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt += 1) {
         const candidate = newCode()
-        if (RESERVED_CODES.has(candidate)) continue
+        if (RESERVED_CODES.has(candidate) || isBlocked(candidate)) continue
         const link = await put(candidate, input)
         if (link) return { ok: true, link }
       }

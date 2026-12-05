@@ -6,7 +6,7 @@ import { loadConfig } from '../config/load.js'
 import type { DeployConfig } from '../config/schema.js'
 import { AppFunction } from '../lib/app-function.js'
 import { parseSettings, settingsFromConfig } from '../src/shared/settings.js'
-import { testApp } from './helpers/app.js'
+import { testApp, testBlockedCodesFile } from './helpers/app.js'
 
 const FUNCTION_NAME = 'shortlinks-example-com-admin-api'
 
@@ -20,6 +20,7 @@ function synth(config: DeployConfig): Template {
     statsTable: dynamodb.Table.fromTableName(stack, 'Stats', 'shortlinks-example-com-stats'),
     userPoolId: 'eu-west-1_TestPool1',
     userPoolClientId: 'client123',
+    blockedCodesFile: testBlockedCodesFile(),
   })
   return Template.fromStack(stack)
 }

@@ -13,6 +13,7 @@ import { mcpEndpoint } from '../functions/mcp/mcp-endpoint.js'
 import { memberPseudonym, signAccessToken } from '../functions/mcp/tokens.js'
 import type { GrantItem } from '../src/shared/mcp-oauth.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
+import { testBlockedCodes } from './helpers/blocked-codes.js'
 
 const config = loadConfig('test/fixtures/deploy.json')
 const settings = settingsFromConfig(config, { app: `app.${config.domain}` })
@@ -138,6 +139,7 @@ function setup(options: { steps?: Step[]; revoked?: boolean } = {}) {
     readDays,
     checkLink: vi.fn(),
     blocklist: { list: vi.fn().mockResolvedValue([]) } as never,
+    blockedCodes: testBlockedCodes,
     settings,
     domain: 'example.com',
     maxRedirectHops: 5,
@@ -449,9 +451,9 @@ describe('mcpEndpoint signed-token isolation', () => {
 
     t.quota.reserveLink.mockClear()
     const custom = await t.run(
-      call('create_link', { destination: 'https://example.org/a', code: 'mine' }),
+      call('create_link', { destination: 'https://example.org/a', code: 'paypal' }),
     )
-    expect(parse(custom).result?.content[0]?.text).toBe('Check the arguments: code.')
+    expect(parse(custom).result?.content[0]?.text).toBe("This code isn't available.")
     expect(t.quota.reserveLink).not.toHaveBeenCalled()
     expect(t.links.update).not.toHaveBeenCalled()
   })

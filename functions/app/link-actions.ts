@@ -3,7 +3,13 @@ import { firstMatch, type BlocklistStore } from '../../src/check/blocklist.js'
 import { checkError, type CheckResult, type LinkChecker } from '../../src/check/check-link.js'
 import { linkUrlKeys } from '../../src/check/url-key.js'
 import { DestinationError, parseDestination } from '../../src/shared/destination.js'
-import { isValidCustomCode, normalizeCode } from '../../src/shared/link-code.js'
+import { isBlockedCode, type BlockedList } from '../../src/shared/blocked-codes.js'
+import {
+  isValidCode,
+  MAX_CODE_LENGTH,
+  normalizeCode,
+  RESERVED_CODES,
+} from '../../src/shared/link-code.js'
 import type { RuntimeSettings } from '../../src/shared/settings.js'
 import { linkIndexKey } from '../../src/shared/table-keys.js'
 import { DAY_MS, HOUR_MS } from '../../src/shared/time.js'
@@ -36,6 +42,7 @@ export interface LinkActionDeps {
   readDays: ReadDays
   checkLink: LinkChecker
   blocklist: BlocklistStore
+  blockedCodes: BlockedList
   settings: RuntimeSettings
   domain: string
   maxRedirectHops: number
@@ -67,8 +74,9 @@ const errorResult = (status: number, error: string, message?: string): ActionRes
 const BLOCKLIST_MATCH_MESSAGE =
   'This link matches a blocklist entry. Remove or re-enable it from the blocklist entry.'
 
-const CODE_MESSAGE =
-  'Use 3-50 lowercase letters or digits, single - or _ between them, not a reserved word.'
+const CODE_MESSAGE = 'Use 3-50 letters or digits, single - or _ between them.'
+
+const RAW_CODE = /^[A-Za-z0-9_-]+$/
 
 const createBody = z.strictObject({
   destination: z.string().max(4096),
@@ -108,6 +116,18 @@ function checkDestination(value: string, domain: string): ActionResult | string 
 function refused(result: Exclude<CheckResult, { ok: true }>, deps: LinkActionDeps): ActionResult {
   const e = checkError(result, deps.domain, deps.maxRedirectHops)
   return errorResult(e.status, e.error, e.message)
+}
+
+// Lowercasing is the only change ever made to a requested code.
+function checkCode(raw: string, actor: LinkActor, blocked: BlockedList): ActionResult | string {
+  const invalid = errorResult(400, 'invalid_code', CODE_MESSAGE)
+  if (raw.length > MAX_CODE_LENGTH || !RAW_CODE.test(raw)) return invalid
+  const code = normalizeCode(raw)
+  if (!isValidCode(code)) return invalid
+  const unavailable = errorResult(400, 'code_unavailable', "This code isn't available.")
+  if (RESERVED_CODES.has(code)) return unavailable
+  if (!actor.isAdmin && isBlockedCode(blocked, code)) return unavailable
+  return code
 }
 
 const isLocked = (link: LinkView): boolean =>
@@ -220,13 +240,14 @@ export function createLinkActions(deps: LinkActionDeps): LinkActions {
   async function create(actor: LinkActor, body: unknown): Promise<ActionResult> {
     const parsed = createBody.safeParse(body)
     if (!parsed.success) return invalidRequest()
-    if (!actor.isAdmin && parsed.data.code !== undefined) return invalidRequest()
     const destination = checkDestination(parsed.data.destination, deps.domain)
     if (typeof destination !== 'string') return destination
     let code: string | undefined
     if (parsed.data.code !== undefined) {
-      code = normalizeCode(parsed.data.code)
-      if (!isValidCustomCode(code)) return errorResult(400, 'invalid_code', CODE_MESSAGE)
+      const checked = checkCode(parsed.data.code, actor, deps.blockedCodes)
+      if (typeof checked !== 'string') return checked
+      if (await links.get(checked)) return errorResult(409, 'code_taken')
+      code = checked
     }
     const ownerId = actor.googleSub
     const reservation = actor.isAdmin

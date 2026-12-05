@@ -3,6 +3,7 @@ import { loadConfig } from '../config/load.js'
 import { createLinkActions, type LinkActor } from '../functions/app/link-actions.js'
 import type { LinkView } from '../functions/app/link-store.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
+import { testBlockedCodes } from './helpers/blocked-codes.js'
 
 const config = loadConfig('test/fixtures/deploy.json')
 const settings = settingsFromConfig(config, { app: `app.${config.domain}` })
@@ -43,6 +44,7 @@ function setup() {
     readDays: vi.fn().mockResolvedValue([]),
     checkLink,
     blocklist: { list: vi.fn().mockResolvedValue([]) } as never,
+    blockedCodes: testBlockedCodes,
     settings,
     domain: 'example.com',
     maxRedirectHops: 5,
@@ -53,13 +55,109 @@ function setup() {
 }
 
 describe('link actions', () => {
-  it('refuses a custom code from a member', async () => {
-    const { actions } = setup()
-    const result = await actions.create(MEMBER, {
-      destination: 'https://example.org/a',
-      code: 'abc',
+  describe('custom codes', () => {
+    const CODE_MESSAGE = 'Use 3-50 letters or digits, single - or _ between them.'
+
+    function codeSetup() {
+      const s = setup()
+      s.links.get.mockResolvedValue(undefined)
+      s.links.create.mockImplementation((input: { code?: string; ownerId: string }) =>
+        Promise.resolve({
+          ok: true,
+          link: view(input.code ?? 'gen1234', { ownerId: input.ownerId }),
+        }),
+      )
+      return s
+    }
+
+    const create = (actor: LinkActor, code: string, s = codeSetup()) =>
+      s.actions.create(actor, { destination: 'https://example.org/a', code })
+
+    function expectNoWork(s: ReturnType<typeof codeSetup>) {
+      expect(s.checkLink).not.toHaveBeenCalled()
+      expect(s.quota.reserveLink).not.toHaveBeenCalled()
+      expect(s.links.get).not.toHaveBeenCalled()
+      expect(s.links.create).not.toHaveBeenCalled()
+    }
+
+    it.each([
+      ['my-name', 'my-name'],
+      ['My-Name', 'my-name'],
+      ['my_name', 'my_name'],
+    ])('lets a member create %s, stored as %s', async (input, stored) => {
+      const s = codeSetup()
+      const result = await create(MEMBER, input, s)
+      expect(result.status).toBe(201)
+      expect((result.body.link as LinkView).code).toBe(stored)
+      expect(s.links.create).toHaveBeenCalledWith(expect.objectContaining({ code: stored }))
     })
-    expect(result).toEqual({ status: 400, body: { error: 'invalid_request' } })
+
+    it.each([
+      'pay$pal',
+      'pay pal',
+      'my--name',
+      '-name',
+      'name-',
+      'name.',
+      'a',
+      'a'.repeat(51),
+      'caf\u00e9',
+      '\u062f\u0628\u064a',
+      '\u{1F525}fire',
+      '\u0440\u0430\u0443\u0440\u0430l',
+      '\uff50\uff41\uff59\uff50\uff41\uff4c',
+      'pay\u200bpal',
+      '\u212aill',
+    ])('refuses %j as invalid_code before any read, count or write', async (code) => {
+      const s = codeSetup()
+      const result = await create(MEMBER, code, s)
+      expect(result).toEqual({
+        status: 400,
+        body: { error: 'invalid_code', message: CODE_MESSAGE },
+      })
+      expectNoWork(s)
+    })
+
+    it.each(['PayPal-Refund', 'p4ypa1', 'admin'])(
+      'refuses %s from a member as code_unavailable before any read, count or write',
+      async (code) => {
+        const s = codeSetup()
+        const result = await create(MEMBER, code, s)
+        expect(result).toEqual({
+          status: 400,
+          body: { error: 'code_unavailable', message: "This code isn't available." },
+        })
+        expectNoWork(s)
+      },
+    )
+
+    it('lets the admin use a blocked code', async () => {
+      const result = await create(ADMIN, 'paypal-team')
+      expect(result.status).toBe(201)
+      expect((result.body.link as LinkView).code).toBe('paypal-team')
+    })
+
+    it('refuses a reserved code from the admin', async () => {
+      const s = codeSetup()
+      const result = await create(ADMIN, 'admin', s)
+      expect(result).toEqual({
+        status: 400,
+        body: { error: 'code_unavailable', message: "This code isn't available." },
+      })
+      expectNoWork(s)
+    })
+
+    it('answers code_taken from one read, before the check and the quota', async () => {
+      const s = codeSetup()
+      s.links.get.mockResolvedValue(view('my-name', { ownerId: '111' }))
+      const result = await create(MEMBER, 'my-name', s)
+      expect(result).toEqual({ status: 409, body: { error: 'code_taken' } })
+      expect(s.links.get).toHaveBeenCalledTimes(1)
+      expect(s.links.get).toHaveBeenCalledWith('my-name')
+      expect(s.checkLink).not.toHaveBeenCalled()
+      expect(s.quota.reserveLink).not.toHaveBeenCalled()
+      expect(s.links.create).not.toHaveBeenCalled()
+    })
   })
 
   it('reserves quota for a member and releases it when the check refuses', async () => {

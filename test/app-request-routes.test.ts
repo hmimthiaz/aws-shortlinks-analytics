@@ -10,6 +10,7 @@ import type { RequestItem, RequestStore } from '../functions/app/request-store.j
 import { addressDigest } from '../src/shared/address-key.js'
 import { MailDisabledError, type MailMessage } from '../src/shared/mailer.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
+import { testBlockedCodes } from './helpers/blocked-codes.js'
 
 const NOW = Date.parse('2026-12-03T10:00:00.000Z')
 const DAY = 86_400_000
@@ -89,6 +90,7 @@ function setup(over: { invitesEnabled?: boolean } = {}) {
     readDays: vi.fn(),
     checkLink: vi.fn(),
     blocklist: {} as never,
+    blockedCodes: testBlockedCodes,
     startJob: vi.fn(),
     requests,
     messages: {} as never,

@@ -29,6 +29,8 @@ const MESSAGES: Record<string, string> = {
   invalid_range: 'That date range is not valid.',
   conflict: 'The link changed meanwhile. Try again.',
   link_not_deleted: 'This link is not deleted.',
+  code_taken: 'That code is taken (codes are never reused).',
+  code_generation_failed: 'Could not create a code. Try again.',
 }
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false }
@@ -77,7 +79,10 @@ const listArgs = z.strictObject({
   cursor: z.string().optional(),
 })
 const codeArgs = z.strictObject({ code: z.string() })
-const createArgs = z.strictObject({ destination: z.string().max(4096) })
+const createArgs = z.strictObject({
+  destination: z.string().max(4096),
+  code: z.string().max(100).optional(),
+})
 const updateArgs = z
   .strictObject({
     code: z.string(),
@@ -101,10 +106,17 @@ const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: 'create_link',
     title: 'Create a link',
     description:
-      'Creates a new short link to the destination, under your account, with a random code. The destination is checked for safety first. Daily limits apply.',
+      'Creates a new short link to the destination, under your account, with a random or chosen code. The destination is checked for safety first. Daily limits apply.',
     inputSchema: {
       type: 'object',
-      properties: { destination: destinationProperty },
+      properties: {
+        destination: destinationProperty,
+        code: {
+          type: 'string',
+          description:
+            'Optional custom code (3-50 letters, digits, single - or _). Random if left out.',
+        },
+      },
       required: ['destination'],
       additionalProperties: false,
     },
@@ -288,7 +300,11 @@ export function createTools(deps: ToolDeps, actor: McpActor): ToolSet {
       async (args) => {
         const parsed = createArgs.safeParse(args)
         if (!parsed.success) return argumentsFailure(parsed.error)
-        const result = await actions.create(linkActor, { destination: parsed.data.destination })
+        const { destination, code } = parsed.data
+        const result = await actions.create(
+          linkActor,
+          code === undefined || code === '' ? { destination } : { destination, code },
+        )
         if (result.status !== 201) return actionFailure(result.body)
         return success({ link: linkOutput(result.body.link as LinkView) })
       },

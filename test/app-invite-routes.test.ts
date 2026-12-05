@@ -11,6 +11,7 @@ import type { MailMessage } from '../src/shared/mailer.js'
 import { normaliseEmail } from '../src/shared/email.js'
 import { inviteIndexKey } from '../src/shared/table-keys.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
+import { testBlockedCodes } from './helpers/blocked-codes.js'
 
 const NOW = Date.parse('2026-12-03T10:00:00.000Z')
 const DAY = 86_400_000
@@ -89,6 +90,7 @@ function setup(over: { invitesEnabled?: boolean; emailsEnabled?: boolean } = {})
     readDays: vi.fn(),
     checkLink: vi.fn(),
     blocklist: {} as never,
+    blockedCodes: testBlockedCodes,
     startJob: vi.fn(),
     requests: { get: vi.fn() } as unknown as RequestStore,
     messages: {} as never,

@@ -14,6 +14,7 @@
     '^(https?://)?(www\\.)?' + domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/[A-Za-z0-9_-]+$',
     'i',
   )
+  var LINK_TOPICS = (form.dataset.linkTopics || 'harm').split(' ')
   var NAME_MAX = Number(form.dataset.nameMax)
   var EMAIL_MAX = Number(form.dataset.emailMax)
   var MESSAGE_MIN = Number(form.dataset.messageMin)
@@ -81,7 +82,7 @@
     if (values.message.length < MESSAGE_MIN || values.message.length > MESSAGE_MAX) {
       errors.message = MESSAGES.message
     }
-    if (values.topic === 'harm' && !SHORT_LINK_PATTERN.test(values.shortLink)) {
+    if (LINK_TOPICS.indexOf(values.topic) !== -1 && !SHORT_LINK_PATTERN.test(values.shortLink)) {
       errors.shortLink = MESSAGES.shortLink
     }
     return errors
@@ -172,7 +173,7 @@
       message: values.message,
       hp_note: values.hp_note,
     }
-    if (values.topic === 'harm') payload.shortLink = values.shortLink
+    if (LINK_TOPICS.indexOf(values.topic) !== -1) payload.shortLink = values.shortLink
     var body = JSON.stringify(payload)
     return sha256Hex(body).then(function (hash) {
       return fetch(endpoint, {
@@ -263,7 +264,7 @@
       name: values.name,
       email: values.email,
       message: values.message,
-      shortLink: values.topic === 'harm' ? values.shortLink : '',
+      shortLink: LINK_TOPICS.indexOf(values.topic) !== -1 ? values.shortLink : '',
     })
     if (payload !== idPayload) {
       submissionId = crypto.randomUUID()

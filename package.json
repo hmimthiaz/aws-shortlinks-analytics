@@ -1,6 +1,6 @@
 {
   "name": "aws-shortlinks-analytics",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "description": "Invite-only URL shortener with click analytics on AWS (CloudFront, Lambda, DynamoDB, Firehose, Step Functions, Athena). CDK, TypeScript.",
   "repository": {
@@ -19,7 +19,7 @@
     "format": "prettier --write .",
     "test": "vitest run --coverage",
     "knip": "knip",
-    "synth": "SHORTLINKS_CONFIG=test/fixtures/deploy.json SHORTLINKS_SITE=test/fixtures/site.json cdk synth --quiet",
+    "synth": "SHORTLINKS_CONFIG=test/fixtures/deploy.json SHORTLINKS_SITE=test/fixtures/site.json SHORTLINKS_BLOCKED_CODES=test/fixtures/blocked-codes.json cdk synth --quiet",
     "deploy": "tsx scripts/cdk.ts deploy --all",
     "diff": "tsx scripts/cdk.ts diff",
     "bootstrap": "tsx scripts/cdk.ts bootstrap",

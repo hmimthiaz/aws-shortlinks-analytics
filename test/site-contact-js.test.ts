@@ -72,6 +72,12 @@ describe('contact.js', () => {
     expect(source).toMatch(/'\/\[A-Za-z0-9_-\]\+\$',\s*'i',\s*\)/)
   })
 
+  it('asks for the short link on the topics the form lists, falling back to harm', () => {
+    expect(source).toContain("(form.dataset.linkTopics || 'harm').split(' ')")
+    expect(source).not.toContain("values.topic === 'harm'")
+    expect(source.match(/LINK_TOPICS\.indexOf\(values\.topic\) !== -1/g)).toHaveLength(3)
+  })
+
   it('focuses the first invalid field in page order', () => {
     expect(source).toContain("var FIELDS = ['topic', 'shortLink', 'name', 'email', 'message']")
   })

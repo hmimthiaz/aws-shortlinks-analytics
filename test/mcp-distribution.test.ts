@@ -7,7 +7,7 @@ import type { DeployConfig } from '../config/schema.js'
 import { McpDistribution } from '../lib/mcp-distribution.js'
 import { McpFunction } from '../lib/mcp-function.js'
 import { McpTable } from '../lib/mcp-table.js'
-import { testApp } from './helpers/app.js'
+import { testApp, testBlockedCodesFile } from './helpers/app.js'
 
 const CACHING_DISABLED = '4135ea2d-6df8-44a3-9df3-4b5a84be39ad'
 const ALL_VIEWER_EXCEPT_HOST_HEADER = 'b689b0a8-53d0-40ab-baf2-68738e2966ac'
@@ -23,7 +23,11 @@ function synth(overrides: Partial<DeployConfig>): Template {
     env: { account: '111111111111', region: 'eu-west-1' },
   })
   const table = new McpTable(stack, 'Table', { config })
-  const fn = new McpFunction(stack, 'Fn', { config, mcpTable: table.table })
+  const fn = new McpFunction(stack, 'Fn', {
+    config,
+    mcpTable: table.table,
+    blockedCodesFile: testBlockedCodesFile(),
+  })
   new McpDistribution(stack, 'Distribution', {
     config,
     fn,

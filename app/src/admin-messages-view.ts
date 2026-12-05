@@ -1,4 +1,9 @@
-import { CONTACT_TOPIC_LABELS, CONTACT_TOPICS, type MessageView } from '../../src/shared/contact.js'
+import {
+  CONTACT_TOPIC_LABELS,
+  CONTACT_TOPICS,
+  type MessageView,
+  TOPICS_WITH_SHORT_LINK,
+} from '../../src/shared/contact.js'
 import { codeFromPath } from '../../src/shared/link-code-rules.js'
 import { api } from './api.js'
 import { clear, h } from './dom.js'
@@ -14,7 +19,7 @@ import { toast } from './ui/toast.js'
 import type { ViewContext } from './view.js'
 
 function reportedCode(item: MessageView): string | null {
-  if (item.topic !== 'harm' || !item.shortLink) return null
+  if (!TOPICS_WITH_SHORT_LINK.has(item.topic) || !item.shortLink) return null
   try {
     return codeFromPath(new URL(item.shortLink).pathname)
   } catch {

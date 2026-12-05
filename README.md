@@ -18,6 +18,7 @@ domain. [dxb.io](https://dxb.io) runs on it.
 
 - Short links on your domain with cached 302 redirects.
 - A members' app at `app.<domain>`: sign in with Google, create, edit, disable and delete links.
+- Members may choose their own link code; a configurable blocked list keeps offensive and look-alike brand names out.
 - A QR code for every link, with PNG and SVG downloads.
 - Members join by invite or by a request the admin approves; the admin can block people.
 - Daily click stats per link: clicks, bots, countries, referrers and devices.
@@ -58,6 +59,8 @@ See [CHANGELOG.md](CHANGELOG.md).
 ## License
 
 [MIT](LICENSE). Third-party licenses are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
+
+The example blocked codes list (`config/blocked-codes.example.json`) uses the List of Dirty, Naughty, Obscene, and Otherwise Bad Words (https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words), CC BY 4.0. Spaces and punctuation removed; entries found inside common words made exact.
 
 ## Contributing
 

@@ -6,7 +6,7 @@ import { loadConfig } from '../config/load.js'
 import type { DeployConfig } from '../config/schema.js'
 import { McpFunction } from '../lib/mcp-function.js'
 import { parseSettings, settingsFromConfig } from '../src/shared/settings.js'
-import { testApp } from './helpers/app.js'
+import { testApp, testBlockedCodesFile } from './helpers/app.js'
 
 const FUNCTION_NAME = 'shortlinks-example-com-mcp'
 
@@ -19,6 +19,7 @@ function synth(custom: DeployConfig = config): Template {
   new McpFunction(stack, 'Mcp', {
     config: custom,
     mcpTable: dynamodb.Table.fromTableName(stack, 'McpTable', 'shortlinks-example-com-mcp'),
+    blockedCodesFile: testBlockedCodesFile(),
   })
   return Template.fromStack(stack)
 }

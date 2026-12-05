@@ -96,7 +96,9 @@ Settings are named in backticks with their defaults; every limit is listed in [C
 | `editCooldownHours` | 24 | Hours between destination changes to one link |
 | `deletedLinkRecoveryDays` | 7 | Days a deleted link can be restored |
 
-- Members get random codes only. The admin can choose a code.
+- Every member may choose a code, 3-50 letters or digits with single `-` or `_` between them, or leave it blank for a random one. Uppercase is accepted and lowercased.
+- A code on the reserved list, or one the blocked codes list matches, is refused with "This code isn't available." The admin is exempt from the blocked list in the app only; reserved codes are refused for everyone. See [blocked codes](configuration.md#blocked-codes).
+- A taken code answers "code_taken". A refused code costs no `linksPerUserPerDay`; only a created link does.
 - A member's link that the admin deletes cannot be restored by its owner: their deleted list shows "Removed by an admin" with no Restore button, and the API answers 409 `removed_by_admin`. Only the admin can restore it. The admin deleting their own link leaves no such mark. If the owner already deleted the link, the admin's delete adds the mark and keeps the original deletion time.
 - The admin is exempt from `linksPerUserPerDay` and `editCooldownHours`. Every link creation and destination edit is still checked; see [Link safety](link-safety.md).
 - A link switched off for safety or by the admin is locked: its owner cannot edit, switch on or delete it.

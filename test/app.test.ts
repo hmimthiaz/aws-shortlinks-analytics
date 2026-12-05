@@ -2,10 +2,11 @@ import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import { buildApp } from '../lib/app.js'
-import { testApp } from './helpers/app.js'
+import { TEST_BLOCKED_CODES, testApp } from './helpers/app.js'
 
 const { app, edge, main, logs, appSite } = buildApp(
   loadConfig('test/fixtures/deploy.json'),
+  TEST_BLOCKED_CODES,
   testApp(),
 )
 
@@ -25,6 +26,7 @@ describe('buildApp', () => {
   it('names stacks and resources from stackSlug but keeps hostnames on the domain', () => {
     const built = buildApp(
       { ...loadConfig('test/fixtures/deploy.json'), stackSlug: 'my-links' },
+      TEST_BLOCKED_CODES,
       testApp(),
     )
     expect(built.main.stackName).toBe('shortlinks-my-links-app')
@@ -76,6 +78,7 @@ describe('buildApp', () => {
     expect(logs.dependencies).not.toContain(appSite)
     const pro = buildApp(
       { ...loadConfig('test/fixtures/deploy.json'), appPricingPlan: 'pro' },
+      TEST_BLOCKED_CODES,
       testApp(),
     )
     pro.app.synth()
@@ -83,7 +86,7 @@ describe('buildApp', () => {
   })
 
   it('creates no MCP stacks when MCP is off', () => {
-    const built = buildApp(loadConfig('test/fixtures/deploy.json'), testApp())
+    const built = buildApp(loadConfig('test/fixtures/deploy.json'), TEST_BLOCKED_CODES, testApp())
     expect(built.mcpEdge).toBeUndefined()
     expect(built.mcp).toBeUndefined()
     const ids = built.app.node.children.map((child) => child.node.id)
@@ -92,7 +95,11 @@ describe('buildApp', () => {
   })
 
   it('places the MCP stacks and orders them between the app and the admin and logs stacks', () => {
-    const built = buildApp(loadConfig('test/fixtures/deploy-mcp.json'), testApp())
+    const built = buildApp(
+      loadConfig('test/fixtures/deploy-mcp.json'),
+      TEST_BLOCKED_CODES,
+      testApp(),
+    )
     const { mcpEdge, mcp } = built
     if (!mcpEdge || !mcp) throw new Error('MCP stacks missing')
     expect(mcpEdge.region).toBe('us-east-1')

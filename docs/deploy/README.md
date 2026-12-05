@@ -29,6 +29,7 @@ Do the parts in order. Each step links to its own page.
 
 7. [deploy.json](07-deploy-json.md)
 8. [site.json](08-site-json.md)
+   - 8b. [Blocked codes](08b-blocked-codes.md)
 
 ### Part C: Deploy
 

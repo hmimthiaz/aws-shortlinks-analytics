@@ -1,4 +1,5 @@
 import * as cdk from 'aws-cdk-lib'
+import { writeBlockedCodesFile } from '../config/blocked-codes-load.js'
 import type { DeployConfig } from '../config/schema.js'
 import { NEUTRAL_SITE, type LoadedSite } from '../config/site-load.js'
 import { AppSiteStack } from './app-site-stack.js'
@@ -21,10 +22,12 @@ export interface ShortlinksApp {
 
 export function buildApp(
   config: DeployConfig,
+  blockedCodes: readonly string[],
   app: cdk.App = new cdk.App(),
   site: LoadedSite = NEUTRAL_SITE,
 ): ShortlinksApp {
   const names = siteNames(config.stackSlug)
+  const blockedCodesFile = writeBlockedCodesFile(blockedCodes)
   const edge = new EdgeStack(app, 'Edge', {
     stackName: names.edgeStack,
     env: { account: config.expectedAccountId, region: 'us-east-1' },
@@ -51,6 +54,7 @@ export function buildApp(
       env: { account: config.expectedAccountId, region: config.region },
       config,
       edge: mcpEdge.edgeRefs(),
+      blockedCodesFile,
     })
     mcp.addDependency(mcpEdge)
     mcp.addDependency(main)
@@ -62,6 +66,7 @@ export function buildApp(
     appCertificate: edge.appCertificate,
     authCertificate: edge.authCertificate,
     webAclArn: edge.appWebAclArn,
+    blockedCodesFile,
   })
   appSite.addDependency(main)
   if (mcp) appSite.addDependency(mcp)

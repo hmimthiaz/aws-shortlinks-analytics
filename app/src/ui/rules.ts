@@ -3,9 +3,10 @@ import {
   CODE_PATTERN,
   MAX_CODE_LENGTH,
   MIN_CODE_LENGTH,
-  RESERVED_CODES,
 } from '../../../src/shared/link-code-rules.js'
 
+const CODE_CHARACTERS = /^[A-Za-z0-9_-]*$/
+const CODE_CHARACTERS_MESSAGE = 'Letters and digits, with single - or _ between them.'
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const GOOGLE_ID_PATTERN = /^\d{1,255}$/
 const WHOLE_NUMBER_PATTERN = /^\d+$/
@@ -38,10 +39,10 @@ export function destinationError(value: string, domain: string): string {
 
 export function codeError(value: string): string {
   if (value === '') return ''
+  if (!CODE_CHARACTERS.test(value)) return CODE_CHARACTERS_MESSAGE
   if (value.length < MIN_CODE_LENGTH || value.length > MAX_CODE_LENGTH)
     return 'Use 3–50 characters.'
-  if (!CODE_PATTERN.test(value)) return 'Letters and digits, with single - or _ between them.'
-  if (RESERVED_CODES.has(value)) return 'That word is reserved.'
+  if (!CODE_PATTERN.test(value.toLowerCase())) return CODE_CHARACTERS_MESSAGE
   return ''
 }
 

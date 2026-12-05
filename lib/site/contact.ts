@@ -4,6 +4,7 @@ import {
   CONTACT_TOPIC_LABELS,
   CONTACT_TOPICS,
   type ContactTopic,
+  TOPICS_WITH_SHORT_LINK,
 } from '../../src/shared/contact.js'
 import { escapeHtml } from './html.js'
 import { lucideIcon } from './icons.js'
@@ -30,6 +31,7 @@ function renderForm(ctx: PageContext, siteKey: string): string {
     `data-endpoint="${escapeHtml(`https://${appHost}/api/contact`)}"`,
     `data-site-key="${escapeHtml(siteKey)}"`,
     `data-domain="${escapeHtml(domain)}"`,
+    `data-link-topics="${[...TOPICS_WITH_SHORT_LINK].join(' ')}"`,
     `data-name-max="${nameMax}"`,
     `data-email-max="${emailMax}"`,
     `data-message-min="${messageMin}"`,

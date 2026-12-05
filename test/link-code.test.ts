@@ -4,7 +4,7 @@ import {
   codeFromPath,
   generateCode,
   isValidCode,
-  isValidCustomCode,
+  RESERVED_CODES,
 } from '../src/shared/link-code.js'
 
 describe('link-code', () => {
@@ -45,15 +45,8 @@ describe('link-code', () => {
     expect(codeFromPath(path)).toBeNull()
   })
 
-  it('rejects reserved custom codes', () => {
-    expect(isValidCustomCode('admin')).toBe(false)
-    expect(isValidCustomCode('report')).toBe(false)
-    expect(isValidCustomCode('site')).toBe(false)
-    expect(isValidCustomCode('my-link')).toBe(true)
-  })
-
   it('reserves mcp as a custom code but keeps it a valid code for existing links', () => {
-    expect(isValidCustomCode('mcp')).toBe(false)
+    expect(RESERVED_CODES.has('mcp')).toBe(true)
     expect(isValidCode('mcp')).toBe(true)
     expect(codeFromPath('/mcp')).toBe('mcp')
   })

@@ -6,9 +6,16 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-05
+
+Upgrading: copy `config/blocked-codes.example.json` to `config/blocked-codes.json` before you deploy; synth stops without it.
+
 ### Added
 
 - `limits.requestDigestEveryHours` (`false`, 2, 4 or 6): repeat the join-request email every that many hours from `requestDigestHourLocal`. The default `false` keeps one email a day.
+- Every member may choose a custom link code, in the app and with the MCP `create_link` tool (optional `code`). A code that is reserved, on the blocked list or taken is refused with "This code isn't available." or `code_taken`; a refusal costs no daily link quota. The admin is exempt from the blocked list in the app only; MCP always applies it.
+- A required `config/blocked-codes.json` (copy `config/blocked-codes.example.json`; path override `SHORTLINKS_BLOCKED_CODES`): words members cannot use in a code, matched ignoring case, `-` and `_` and with look-alike digits read as letters. Synth fails if the file is missing, empty or invalid; the app and MCP Lambdas read it at cold start and fail closed. New deploy guide step 8b and a Configuration section. The example list uses LDNOOBW under CC BY 4.0.
+- A contact topic, "Offensive or fake name", that asks for the short link like "Harmful link" and shows the same quick action in the admin Messages screen.
 
 ### Security
 
@@ -140,7 +147,8 @@ First release: an invite-only URL shortener with click analytics, deployed to yo
 - A security policy in `SECURITY.md` with private reporting, and contribution notes in `CONTRIBUTING.md`.
 - CI runs typecheck, lint, the test suite and a CDK synth; Gitleaks and CodeQL scan every change.
 
-[Unreleased]: https://github.com/hmimthiaz/aws-shortlinks-analytics/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/hmimthiaz/aws-shortlinks-analytics/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/hmimthiaz/aws-shortlinks-analytics/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/hmimthiaz/aws-shortlinks-analytics/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/hmimthiaz/aws-shortlinks-analytics/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/hmimthiaz/aws-shortlinks-analytics/releases/tag/v1.0.0

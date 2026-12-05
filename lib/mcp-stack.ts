@@ -15,6 +15,7 @@ import { siteNames } from './naming.js'
 export interface McpStackProps extends cdk.StackProps {
   config: DeployConfig
   edge: McpEdgeRefs
+  blockedCodesFile: string
 }
 
 export class McpStack extends cdk.Stack {
@@ -24,7 +25,7 @@ export class McpStack extends cdk.Stack {
 
   constructor(scope: Construct, id: string, props: McpStackProps) {
     super(scope, id, { ...props, crossRegionReferences: props.edge.kind === 'direct' })
-    const { config, edge } = props
+    const { config, edge, blockedCodesFile } = props
     const names = siteNames(config.stackSlug)
 
     const certificateArn =
@@ -44,7 +45,11 @@ export class McpStack extends cdk.Stack {
     const certificate = acm.Certificate.fromCertificateArn(this, 'Certificate', certificateArn)
 
     this.table = new McpTable(this, 'Table', { config })
-    this.fn = new McpFunction(this, 'Function', { config, mcpTable: this.table.table })
+    this.fn = new McpFunction(this, 'Function', {
+      config,
+      mcpTable: this.table.table,
+      blockedCodesFile,
+    })
     this.cdn = new McpDistribution(this, 'Distribution', {
       config,
       fn: this.fn,

@@ -85,7 +85,7 @@ With the MCP connector on, these are kept. See [MCP connector](mcp.md).
 
 ## Contact form
 
-- A message keeps the topic, name, email, message text and, for a harmful-link report, the short link.
+- A message keeps the topic, name, email, message text and, for a harmful-link or offensive-or-fake-name report, the short link.
 - No IP address or browser details are kept with it. The reCAPTCHA score is stored as a number.
 - With `emailsEnabled` on, each new message is also emailed to `contactEmail`. That copy stays in that mailbox.
 - The contact page sends the visitor's IP address and browser data to Google reCAPTCHA Enterprise.

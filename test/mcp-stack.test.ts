@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { McpEdgeRefs } from '../lib/mcp-edge-stack.js'
 import { McpStack } from '../lib/mcp-stack.js'
-import { testApp } from './helpers/app.js'
+import { testApp, testBlockedCodesFile } from './helpers/app.js'
 
 const config = { ...loadConfig('test/fixtures/deploy.json'), mcpEnabled: true }
 
@@ -19,6 +19,7 @@ function build(edge: McpEdgeRefs): Template {
   const stack = new McpStack(testApp(), 'Mcp', {
     config,
     edge,
+    blockedCodesFile: testBlockedCodesFile(),
     env: { account: '111111111111', region: 'eu-west-1' },
   })
   return Template.fromStack(stack)

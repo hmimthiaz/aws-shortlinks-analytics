@@ -10,6 +10,7 @@ import { Construct } from 'constructs'
 import { alertEmail, type DeployConfig } from '../config/schema.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
 import { INDEX_NAME } from '../src/shared/table-keys.js'
+import { blockedCodesHooks } from './blocked-codes-bundling.js'
 import { sendMailStatement } from './mail-identity.js'
 import { siteHosts, siteNames } from './naming.js'
 import { acknowledge, NODE_LTS_RUNTIME } from './nag.js'
@@ -36,6 +37,7 @@ const leadingKeys = (partitions: string[]) => ({
 export interface McpFunctionProps {
   config: DeployConfig
   mcpTable: dynamodb.ITable
+  blockedCodesFile: string
 }
 
 export class McpFunction extends Construct {
@@ -45,7 +47,7 @@ export class McpFunction extends Construct {
 
   constructor(scope: Construct, id: string, props: McpFunctionProps) {
     super(scope, id)
-    const { config, mcpTable } = props
+    const { config, mcpTable, blockedCodesFile } = props
     const names = siteNames(config.stackSlug)
     const functionName = names.mcpFunction
     const stack = cdk.Stack.of(this)
@@ -100,6 +102,7 @@ export class McpFunction extends Construct {
         mainFields: ['module', 'main'],
         banner:
           "import { createRequire } from 'module'; const require = createRequire(import.meta.url);",
+        commandHooks: blockedCodesHooks(blockedCodesFile),
       },
     })
 

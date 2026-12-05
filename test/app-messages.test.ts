@@ -9,6 +9,7 @@ import type { MessageItem } from '../functions/app/message-store.js'
 import type { RequestStore } from '../functions/app/request-store.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
 import { disabledMailer } from './helpers/mailer.js'
+import { testBlockedCodes } from './helpers/blocked-codes.js'
 
 const NOW = Date.UTC(2026, 11, 3, 10)
 const ID = '0b0e3a52-5d6c-4a54-9d0c-5b6a2f1c7e11'
@@ -68,6 +69,7 @@ function setup(options: { form?: boolean; publishForm?: boolean } = {}) {
     readDays: vi.fn(),
     checkLink: vi.fn(),
     blocklist: {} as never,
+    blockedCodes: testBlockedCodes,
     startJob: vi.fn(),
     requests: { countByState: vi.fn().mockResolvedValue(0) } as unknown as RequestStore,
     messages: store,

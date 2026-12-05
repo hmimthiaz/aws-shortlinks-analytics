@@ -5,7 +5,7 @@ import type { DeployConfig } from '../config/schema.js'
 import { AppSiteStack, digestHours } from '../lib/app-site-stack.js'
 import { EdgeStack } from '../lib/edge-stack.js'
 import { CLOUDFRONT_LOGGING_V2 } from '../lib/nag.js'
-import { testApp } from './helpers/app.js'
+import { testApp, testBlockedCodesFile } from './helpers/app.js'
 
 const CACHING_OPTIMIZED = '658327ea-f89d-4fab-a63d-7e88639e58f6'
 const CACHING_DISABLED = '4135ea2d-6df8-44a3-9df3-4b5a84be39ad'
@@ -26,6 +26,7 @@ function buildAppSite(stackConfig: DeployConfig): AppSiteStack {
     appCertificate: edge.appCertificate,
     authCertificate: edge.authCertificate,
     webAclArn: edge.appWebAclArn,
+    blockedCodesFile: testBlockedCodesFile(),
   })
 }
 

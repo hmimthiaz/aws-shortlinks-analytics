@@ -9,7 +9,7 @@ import { AppSiteStack } from '../lib/app-site-stack.js'
 import { AppStack } from '../lib/app-stack.js'
 import { EdgeStack } from '../lib/edge-stack.js'
 import { RecheckJob } from '../lib/recheck-job.js'
-import { testApp } from './helpers/app.js'
+import { testApp, testBlockedCodesFile } from './helpers/app.js'
 
 const FUNCTION_NAME = 'shortlinks-example-com-recheck'
 
@@ -175,6 +175,7 @@ describe('SES grants across the App and Admin stacks', () => {
     appCertificate: edge.appCertificate,
     authCertificate: edge.authCertificate,
     webAclArn: edge.appWebAclArn,
+    blockedCodesFile: testBlockedCodesFile(),
   })
   const appTemplate = Template.fromStack(appStack)
   const policiesOf = (t: Template) =>
