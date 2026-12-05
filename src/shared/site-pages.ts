@@ -50,8 +50,16 @@ export function markdownPath(pagePath: string): string {
   return pagePath === '/' ? '/index.md' : `${pagePath}.md`
 }
 
+const SKILL_SUFFIX = '-links'
+const MAX_SKILL_NAME = 64
+
 export function skillName(domain: string): string {
-  return `${domain.replaceAll('.', '-')}-links`
+  const base = domain
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, MAX_SKILL_NAME - SKILL_SUFFIX.length)
+    .replace(/^-+|-+$/g, '')
+  return `${base}${SKILL_SUFFIX}`
 }
 
 function discoveryRoutes(domain: string): SiteRoute[] {

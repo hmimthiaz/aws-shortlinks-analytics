@@ -156,3 +156,14 @@ describe('discovery files', () => {
     expect(entry?.digest).toBe(`sha256:${createHash('sha256').update(skillBody).digest('hex')}`)
   })
 })
+
+describe('skillName', () => {
+  it('keeps to the Agent Skills naming rules for any domain', () => {
+    expect(skillName('example.com')).toBe('example-com-links')
+    expect(skillName('xn--bcher-kva.example')).toBe('xn-bcher-kva-example-links')
+    const long = skillName(`${'a'.repeat(70)}.io`)
+    expect(long.length).toBeLessThanOrEqual(64)
+    expect(long).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    expect(long.endsWith('-links')).toBe(true)
+  })
+})
