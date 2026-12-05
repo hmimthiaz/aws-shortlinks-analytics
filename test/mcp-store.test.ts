@@ -113,9 +113,9 @@ describe('mcp store', () => {
 
 describe('mcpSiteFromSettings', () => {
   const base = {
-    domain: 'dxb.io',
+    domain: 'example.com',
     timeZone: 'Asia/Dubai',
-    appOrigin: 'https://app.dxb.io',
+    appOrigin: 'https://app.example.com',
     limits: {},
   } as unknown as RuntimeSettings
 
@@ -127,10 +127,10 @@ describe('mcpSiteFromSettings', () => {
     for (const published of [false, true]) {
       const site = mcpSiteFromSettings({
         ...base,
-        mcp: { host: 'mcp.dxb.io', callsPerDay: 5, paused: false, published },
+        mcp: { host: 'mcp.example.com', callsPerDay: 5, paused: false, published },
       })
       expect(site.published).toBe(published)
-      expect(site.mcpHost).toBe('mcp.dxb.io')
+      expect(site.mcpHost).toBe('mcp.example.com')
     }
   })
 })
