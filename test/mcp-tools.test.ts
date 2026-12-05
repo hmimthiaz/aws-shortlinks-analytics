@@ -254,7 +254,7 @@ describe('write MCP tools', () => {
     expect(links.create).not.toHaveBeenCalled()
   })
 
-  it.each([['K\u212Aill'], ['café'], ['a'.repeat(51)]])(
+  it.each([['\u212Aill'], ['café'], ['a'.repeat(51)]])(
     'gives the invalid_code message for %s, not an arguments error',
     async (code) => {
       const { tools, quota } = setup(MEMBER)
