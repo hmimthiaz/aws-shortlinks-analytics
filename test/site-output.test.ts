@@ -25,6 +25,13 @@ const values = (more: Partial<SiteValues> = {}): SiteValues => ({
     editCooldownHours: 24,
     recheckIntervalDays: 7,
     contactMessageDays: 90,
+    linksPerUserPerDay: 20,
+    linkChecksPerMemberPerDay: 150,
+    mcpCallsPerMemberPerMinute: 20,
+    mcpCallsPerMemberPerHour: 100,
+    mcpCallsPerMemberPerDay: 200,
+    mcpStatsCallsPerMemberPerDay: 50,
+    mcpConnectionsPerMember: 3,
   },
   appHost: APP_HOST,
   invitesEnabled: false,
@@ -48,6 +55,10 @@ const VALUE_SETS: [string, SiteValues][] = [
     }),
   ],
   ['invites off, no UTM pass-through', values({ invitesEnabled: false, passUtmTags: false })],
+  [
+    'MCP published and paused',
+    values({ mcp: { host: `mcp.${DOMAIN}`, paused: true, callsPerDay: 20_000 } }),
+  ],
 ]
 
 const fixtureOrigins = [

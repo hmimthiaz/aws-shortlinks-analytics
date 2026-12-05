@@ -32,6 +32,7 @@ const TEXT_EXTENSIONS: ReadonlySet<string> = new Set(['.html', '.css', '.svg', '
 const SITE_CSS_SOURCE = 'site.css'
 const PARTIALS_DIR = 'partials'
 const ANALYTICS_POLICY_PARTIAL = 'partials/analytics-policy.html'
+const MCP_PAGE = 'mcp.html'
 
 type SiteLimits = Pick<
   DeployConfig['limits'],
@@ -45,6 +46,13 @@ type SiteLimits = Pick<
   | 'editCooldownHours'
   | 'recheckIntervalDays'
   | 'contactMessageDays'
+  | 'linksPerUserPerDay'
+  | 'linkChecksPerMemberPerDay'
+  | 'mcpCallsPerMemberPerMinute'
+  | 'mcpCallsPerMemberPerHour'
+  | 'mcpCallsPerMemberPerDay'
+  | 'mcpStatsCallsPerMemberPerDay'
+  | 'mcpConnectionsPerMember'
 >
 
 export interface SiteValues {
@@ -234,6 +242,7 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
   const rendered = new Map<string, string>()
   for (const [key, body] of files) {
     if (key.startsWith(`${PARTIALS_DIR}/`) || key === SITE_CSS_SOURCE) continue
+    if (key === MCP_PAGE && values.mcp === undefined) continue
     rendered.set(
       key,
       isPage(key)

@@ -15,6 +15,13 @@ const limits = {
   editCooldownHours: 24,
   recheckIntervalDays: 7,
   contactMessageDays: 90,
+  linksPerUserPerDay: 20,
+  linkChecksPerMemberPerDay: 150,
+  mcpCallsPerMemberPerMinute: 20,
+  mcpCallsPerMemberPerHour: 100,
+  mcpCallsPerMemberPerDay: 200,
+  mcpStatsCallsPerMemberPerDay: 50,
+  mcpConnectionsPerMember: 3,
 }
 
 const css = renderSite(SITE_DIR, {

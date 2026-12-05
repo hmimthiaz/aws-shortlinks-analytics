@@ -9,6 +9,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Added
 
 - An optional MCP connector at `https://mcp.<domain>/mcp`: members connect Claude, ChatGPT, Cursor and other MCP apps with Google sign-in and manage their own links through eight tools, under per-member and site-wide limits. Off by default (`mcpEnabled`); its own stacks `McpEdge` and `Mcp`.
+- A public `/mcp` page with setup steps, the fair usage policy and every limit, built only when MCP is published (`mcpPublished`).
 - Settings for the optional MCP connector, off by default: `mcpEnabled`, `mcpPublished` (publishes the page and discovery files only after the owner verifies the edge), `mcpPricingPlan` (`free` or `pro`), `mcpPaused`, `subdomains.mcp`, `limits.mcp*` and sizing settings; and `allowAiTraining` for robots.txt.
 
 ### Changed
