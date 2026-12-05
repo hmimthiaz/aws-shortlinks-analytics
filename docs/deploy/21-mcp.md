@@ -68,7 +68,7 @@ The connector speaks MCP version 2026-07-28 and the older handshakes for 2025-11
    ```sh
    curl -si -X POST https://mcp.example.com/mcp | grep -i '^x-cache:.*FunctionGeneratedResponse'
    ```
-   It prints one line. Then connect one AI app to `https://mcp.example.com/mcp`, sign in, approve on `https://app.example.com/connect`, and call `list_links`.
+   It prints one line. Then connect one AI app to `https://mcp.example.com/mcp`, sign in, approve on `https://app.example.com/connect`, and call `list_links`. Also test one real Cursor connection before publishing: custom-scheme redirect URIs (such as `cursor://…`) are not accepted.
 
    Approval is one DynamoDB transaction across both tables, under the app role's `dynamodb:LeadingKeys` condition on the MCP table. If approval fails with an access error, stop and report it. Do not widen IAM by hand.
 8. Publish. In `config/deploy.json` set `mcpPublished` to `true`. On Pro, also set `mcpDistributionId` to the Mcp stack output `McpDistributionId`, which turns on the connector's access logs. Then deploy.
@@ -83,7 +83,7 @@ The connector speaks MCP version 2026-07-28 and the older handshakes for 2025-11
 
 ## If it fails
 - The Free subscription shows a "features not included" error: check the web ACL's rate rule. Otherwise go back to step 5 and subscribe `mcp.example.com` to Pro instead, set `mcpPricingPlan: "pro"` and deploy, then do step 6. Never go straight to step 6: the key store exists only after the `"pro"` deploy. As a last resort, Free without WAF needs a code change; tell the maintainers.
-- The deploy fails on `{{resolve:secretsmanager:…}}`: a secret is missing (step 3).
+- The deploy stops with a missing-secret message: create it (step 3).
 - Every `/mcp` call is 401 on Pro right after step 5: the `token-key` is not written (step 6).
 - Something is wrong after publishing: set `mcpPublished: false` and deploy. The public page and discovery files disappear while the stacks stay; the Connected apps screens stay, so members can still disconnect apps.
 

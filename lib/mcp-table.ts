@@ -29,7 +29,7 @@ export class McpTable extends Construct {
     })
     acknowledge(table, {
       rule: 'DDB3',
-      reason: 'Counters and short-lived sign-in items only; nothing to recover.',
+      reason: 'Counters, sign-in items and app registrations; all expire by TTL.',
     })
     this.table = table
   }

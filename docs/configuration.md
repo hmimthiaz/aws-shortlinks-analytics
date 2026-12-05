@@ -192,14 +192,14 @@ Optional; off by default. Every MCP setting lives here.
 | `mcpPricingPlan` | `free` | `free`, `pro` | Must match the CloudFront plan of `mcp.<domain>`. `payAsYouGo` is refused. | Yes |
 | `mcpReservedConcurrency` | 10 | At least 1 | Reserved concurrency of the MCP Lambda. | Yes |
 | `mcpFunctionTimeoutSeconds` | 15 | 5 to 29 | MCP Lambda timeout. | Yes |
-| `mcpWafRateLimitPer5Min` | 2,000 | 10 to 2,000,000,000 | Per-IP flood guard on `/mcp` (hosted AI apps share addresses). | Yes |
+| `mcpWafRateLimitPer5Min` | 2,000 | 10 to 2,000,000,000 | Per-IP flood guard on all of `mcp.<domain>`; on Free it is the only WAF limit on `/oauth/*`. | Yes |
 | `mcpOauthWafRateLimitPer5Min` | 300 | 10 to 2,000,000,000 | Tight per-IP limit on `/oauth/*` (Pro: path-scoped; Free: not used). | Yes |
 | `mcpInvocationsAlarmPer5Min` | 3,000 | At least 1 | Alarm threshold: MCP Lambda invocations per 5 minutes. | Yes |
 | `mcpTableMaxWritesPerSecond` | 20 | 1 to 1,000 | MCP table write-rate target (`MaxWriteRequestUnits`, best effort). | Yes |
 | `mcpTableMaxReadsPerSecond` | 40 | 1 to 1,000 | MCP table read-rate target (`MaxReadRequestUnits`, best effort). | Yes |
 | `mcpDistributionId` | unset | `null` or a CloudFront distribution ID such as `E1ABCDEFGHIJKL` | ID of the `mcp.<domain>` distribution (Mcp stack output `McpDistributionId`); needed for Pro access logs. | Yes, after subscribing the distribution to Pro |
 | `mcpOriginSecretVersionId` | unset | `null` or a Secrets Manager version ID | Pins the origin secret version CloudFront sends; set it after rotating the secret so the next deploy updates CloudFront (docs/operations.md). Unset = the current version. | Yes |
-| `limits.mcpCallsPerMemberPerMinute` | 20 | 1 to 1,000 | Most MCP tool calls one member can make in a minute. | Yes |
+| `limits.mcpCallsPerMemberPerMinute` | 20 | 1 to 1,000 | Most MCP tool calls one member can make in a minute; best effort, per Lambda instance. | Yes |
 | `limits.mcpCallsPerMemberPerHour` | 100 | 1 to 10,000 | Most MCP tool calls one member can make in a local clock hour. | Yes |
 | `limits.mcpCallsPerMemberPerDay` | 200 | 1 to 100,000 | Most MCP tool calls one member can make in a local day. | Yes |
 | `limits.mcpStatsCallsPerMemberPerDay` | 50 | 1 to 100,000 | Most `link_stats` calls one member can make in a day. They also count in the totals. | Yes |
@@ -207,8 +207,8 @@ Optional; off by default. Every MCP setting lives here.
 | `limits.mcpConnectionsPerMember` | 3 | 1 to 10 | Live connections one member can hold. | Yes |
 | `limits.mcpRegistrationsPerDay` | 100 | 1 to 100,000 | Dynamic client registrations per day, whole site. | Yes |
 | `limits.mcpAuthorizeRequestsPerDay` | 2,000 | 1 to 1,000,000 | Authorize requests per day, whole site. | Yes |
-| `limits.mcpTokenRequestsPerDay` | 20,000 | 1 to 10,000,000 | Token and revoke requests per day, whole site. | Yes |
-| `limits.mcpTokenRequestsPerGrantPerHour` | 30 | 1 to 1,000 | Token and revoke requests per connection per hour. | Yes |
+| `limits.mcpTokenRequestsPerDay` | 20,000 | 1 to 10,000,000 | Token requests for a real code or connection, per day, whole site. Revokes are not counted. | Yes |
+| `limits.mcpTokenRequestsPerGrantPerHour` | 30 | 1 to 1,000 | Token requests per connection per hour. Revokes are not counted. | Yes |
 
 ## Rules between settings
 

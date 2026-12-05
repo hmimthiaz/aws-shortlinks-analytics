@@ -53,7 +53,7 @@ An optional connector that lets members manage their own short links from an AI 
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `limits.mcpCallsPerMemberPerMinute` | 20 | Tool calls per member per minute. |
+| `limits.mcpCallsPerMemberPerMinute` | 20 | Tool calls per member per minute; best effort, per Lambda instance. |
 | `limits.mcpCallsPerMemberPerHour` | 100 | Tool calls per member per local clock hour. |
 | `limits.mcpCallsPerMemberPerDay` | 200 | Tool calls per member per local day. |
 | `limits.mcpStatsCallsPerMemberPerDay` | 50 | `link_stats` calls per member per day. They also count in the daily total. |
@@ -64,6 +64,7 @@ An optional connector that lets members manage their own short links from an AI 
 | `limits.mcpTokenRequestsPerDay` | 20,000 | Token requests for a real, unexpired code or connection, per day, whole site. A refused request keeps the code usable. Revoking an app's own connection is never refused. |
 | `limits.mcpTokenRequestsPerGrantPerHour` | 30 | Token requests per connection per hour. |
 
+- Other requests on a connection (handshake, tool lists, pings) are limited to 30 a minute per connection, per Lambda instance.
 - Link limits are the app's, and they apply to the admin too: `linksPerUserPerDay`, `editCooldownHours`, the safety check limits and the recovery window. See [Members](members.md#links) and [Link safety](link-safety.md).
 - A call over a limit gets a plain message with the time to try again. It is not an error of the server.
 
@@ -74,7 +75,7 @@ An optional connector that lets members manage their own short links from an AI 
 - `mcpReservedConcurrency` caps how many calls run at once and keeps the connector from using the account's other Lambda capacity.
 - The edge refuses a request without a well-formed, unexpired token before it reaches the Lambda.
 - The WAF limits each address to `mcpWafRateLimitPer5Min` requests in 5 minutes. On Pro it also limits `/oauth/*` to `mcpOauthWafRateLimitPer5Min`.
-- An alarm fires above `mcpInvocationsAlarmPer5Min` invocations in 5 minutes.
+- An alarm fires when invocations reach `mcpInvocationsAlarmPer5Min` in 5 minutes.
 
 ## Failure modes
 

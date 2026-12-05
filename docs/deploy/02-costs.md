@@ -38,7 +38,7 @@ Prices checked: 2026-12-04. Prices are for US East (N. Virginia) and vary by reg
 | SES | $0.10 per 1,000 emails (à la carte pricing) | Invites, digests and contact form mail. See the SES note below. |
 | Route 53 queries | $0.40 per 1M queries | Alias queries to CloudFront are free. An attached zone adds a free allowance: 1M other queries on Free, 5M on Pro. |
 | MCP counter table | about $1.00 to $1.50 a day at its write ceiling, normally cents | Writes capped by `mcpTableMaxWritesPerSecond`. Only with `mcpEnabled`. |
-| MCP Lambda | Lambda prices above | Bounded by `mcpReservedConcurrency` and the daily call caps (`limits.mcpCallsPerDay`, 20,000 on Free, 50,000 on Pro, by default). |
+| MCP Lambda | Lambda prices above | Bounded in rate by `mcpReservedConcurrency`; tool calls also by the daily caps (`limits.mcpCallsPerDay`, 20,000 on Free, 50,000 on Pro, by default). OAuth, metadata and refused requests are limited only by WAF (through CloudFront) and concurrency; the invocations alarm reports floods. |
 | Google Web Risk | $0 up to 100,000 calls a month, then $0.50 per 1,000 | Link checks. The config caps them inside the free tier. |
 | reCAPTCHA | $0 up to 10,000 assessments a month | Contact form, when `recaptcha` is set. |
 

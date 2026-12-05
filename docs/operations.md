@@ -20,9 +20,9 @@ With `mcpEnabled`, an eighth alarm watches the MCP Lambda.
 
 | Alarm | Fires when | Topic |
 | --- | --- | --- |
-| `shortlinks-<slug>-mcp-invocations` | The MCP Lambda runs more than `mcpInvocationsAlarmPer5Min` times in 5 minutes | `shortlinks-<slug>-alerts` |
+| `shortlinks-<slug>-mcp-invocations` | The MCP Lambda runs `mcpInvocationsAlarmPer5Min` or more times in 5 minutes | `shortlinks-<slug>-alerts` |
 
-- Each MCP daily cap emails `alertEmail` once a day when it is reached: tool calls, sign-ins, client registrations and token requests (`limits.mcpCallsPerDay`, `mcpAuthorizeRequestsPerDay`, `mcpRegistrationsPerDay`, `mcpTokenRequestsPerDay`).
+- Each MCP daily cap emails `alertEmail` once a day when it is reached: tool calls, sign-ins, client registrations and token requests (`limits.mcpCallsPerDay`, `mcpAuthorizeRequestsPerDay`, `mcpRegistrationsPerDay`, `mcpTokenRequestsPerDay`), only when `emailsEnabled` is true.
 - The stalled alarm is in alarm after the first deploy until the first stats run succeeds. It can send one email.
 - Missing data counts as a breach only for the stalled alarm. For the others it counts as healthy.
 
@@ -127,12 +127,15 @@ The old value stays accepted as the previous version until the next rotation.
 
 Settings are in [Configuration](configuration.md); first set-up is [Step 21](deploy/21-mcp.md).
 
+The MCP Lambda's Function URL is public (auth `NONE`), because CloudFront origin access control needs a body-hash header that MCP apps do not send; the Lambda answers 403 to any request without the origin secret CloudFront adds. Direct hits skip WAF and cost one invocation each, limited by `mcpReservedConcurrency` and reported by the invocations alarm.
+
 - Pause: set `mcpPaused: true` and deploy. The Lambda's reserved concurrency becomes 0 and the `/mcp` page says the connector is paused.
-- Unpublish: set `mcpPublished: false` and deploy. The page, discovery files and screens go; the stacks stay.
+- Unpublish: set `mcpPublished: false` and deploy. The public page and discovery files go; the stacks and the Connected apps screens stay.
 - Turn off:
-  1. Set `mcpPublished: false` and `mcpEnabled: false`, then run `pnpm run deploy`.
+  1. Set `mcpPaused: true` and `mcpPublished: false`, then run `pnpm run deploy`. Reserved concurrency 0 stops the Lambda at once, and members can still disconnect apps in the app.
   2. If the MCP distribution is on a plan, cancel it and wait until the cancellation has taken effect. On Pro that is the end of the current billing cycle; on Free it is at once. A distribution on a plan cannot be deleted. See "Deleting a distribution with a pricing plan" in [AWS flat-rate pricing plans](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html).
-  3. Delete the stacks promptly, because the distribution runs pay-as-you-go from the cancellation. `cdk deploy` never deletes stacks that have left the app. Delete `Mcp`, wait for it to finish, then `McpEdge`.
+  3. Set `mcpEnabled: false` and run `pnpm run deploy`.
+  4. Delete the stacks promptly, because the distribution runs pay-as-you-go from the cancellation. `cdk deploy` never deletes stacks that have left the app. Delete `Mcp`, wait for it to finish, then `McpEdge`.
      ```sh
      aws cloudformation delete-stack --stack-name shortlinks-<slug>-mcp --region <region> --profile <awsProfile>
      aws cloudformation delete-stack --stack-name shortlinks-<slug>-mcp-edge --region us-east-1 --profile <awsProfile>
@@ -179,7 +182,7 @@ The jobs Lambda `shortlinks-<slug>-jobs` runs the cleanup, the digest, bounce ha
 With MCP off, three changes still apply.
 
 - robots.txt carries `Content-Signal: search=yes, ai-input=yes, ai-train=no`. Set `allowAiTraining` to change it.
-- `mcp` is a reserved code. An existing `mcp` link works until MCP is published. The preflight refuses to enable MCP while that link is live or still restorable, and accepts it once the link is purged.
+- `mcp` is a reserved code. An existing `mcp` link keeps working while MCP is off. The preflight refuses to enable MCP while that link is live or still restorable, and accepts it once the link is purged.
 - Markdown copies of the pages and the referrer CloudFront Function change.
 
 `subdomains.mcp` defaults to `mcp`. The rule that `subdomains.app`, `subdomains.auth`, `subdomains.mcp` and `mailSubdomain` all differ applies only with MCP on.
