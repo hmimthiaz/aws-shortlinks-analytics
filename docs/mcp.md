@@ -1,6 +1,6 @@
 # MCP connector
 
-An optional connector that lets members manage their own short links from an AI app such as Claude, ChatGPT or Cursor. The app talks to `https://mcp.<domain>/mcp` over the Model Context Protocol (MCP).
+An optional connector that lets members manage their own short links from an AI app such as Claude or ChatGPT. The app talks to `https://mcp.<domain>/mcp` over the Model Context Protocol (MCP).
 
 ## What it is and is not
 

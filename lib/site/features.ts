@@ -159,7 +159,7 @@ function aiCard(siteName: string): string {
     'bento-wide md:col-span-6',
     art,
     'Works with your AI',
-    'Members can connect Claude, ChatGPT, Cursor and other MCP apps to create links and check clicks. <a class="link" href="/mcp">How it works</a>',
+    'Members can connect Claude, ChatGPT and other MCP apps to create links and check clicks. <a class="link" href="/mcp">How it works</a>',
   )
 }
 

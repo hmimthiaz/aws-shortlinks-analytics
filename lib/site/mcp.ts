@@ -31,14 +31,6 @@ function appSteps(ctx: PageContext, address: string): AppSteps[] {
       ],
     },
     {
-      name: 'Cursor',
-      steps: [
-        'Open the MCP settings and add a new server.',
-        `Or add it to <code>mcp.json</code>: <code>"${label}": { "url": "${address}" }</code>.`,
-        `Choose the sign-in prompt next to the server. ${signIn}`,
-      ],
-    },
-    {
       name: 'VS Code',
       steps: [
         'Run <strong>MCP: Add Server</strong> from the Command Palette.',

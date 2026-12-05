@@ -63,9 +63,10 @@ describe('public MCP page', () => {
     expect(fairUseCells(html)).toEqual(
       expect.arrayContaining(['20', '100', '200', '50', '3', '150']),
     )
-    for (const app of ['Claude', 'ChatGPT', 'Cursor', 'VS Code', 'Claude Code']) {
+    for (const app of ['Claude', 'ChatGPT', 'VS Code', 'Claude Code']) {
       expect(html).toContain(`>${app}<`)
     }
+    expect(html).not.toContain('Cursor')
     expect(html).toContain('id="privacy"')
     expect(html).not.toContain('The connector is paused right now.')
   })

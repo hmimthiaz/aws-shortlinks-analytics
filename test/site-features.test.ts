@@ -105,6 +105,7 @@ describe('home features', () => {
     expect(html).not.toContain('qr-code')
     expect(html).toContain('<b>Delete</b>')
     expect(html.includes('Works with your AI')).toBe(mcp)
+    expect(html).not.toContain('Cursor')
     expect(html.includes('href="/mcp"')).toBe(mcp)
   })
 
