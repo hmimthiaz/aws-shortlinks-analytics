@@ -169,6 +169,12 @@ export function protocolGate(
     }
     return { ok: false, result: unsupportedVersion(id, headerVersion) }
   }
+  if (metaVersion === undefined) {
+    return {
+      ok: false,
+      result: headerMismatch(id, 'MCP-Protocol-Version', headerVersion, undefined),
+    }
+  }
   const bodyVersion = asString(metaVersion)
   if (bodyVersion === undefined) {
     return {
