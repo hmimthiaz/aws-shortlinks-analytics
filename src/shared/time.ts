@@ -25,53 +25,70 @@ export function assertCalendarDate(date: string): void {
   }
 }
 
+const dateFormats = new Map<string, Intl.DateTimeFormat>()
+const clockFormats = new Map<string, Intl.DateTimeFormat>()
+
+function cached(
+  formats: Map<string, Intl.DateTimeFormat>,
+  timeZone: string,
+  make: () => Intl.DateTimeFormat,
+): Intl.DateTimeFormat {
+  let format = formats.get(timeZone)
+  if (!format) {
+    format = make()
+    formats.set(timeZone, format)
+  }
+  return format
+}
+
 export function localDate(ms: number, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
+  const format = cached(
+    dateFormats,
     timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(ms)
+    () =>
+      new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }),
+  )
+  const parts = format.formatToParts(ms)
   const part = (type: Intl.DateTimeFormatPartTypes): string =>
     parts.find((p) => p.type === type)?.value ?? ''
   return `${part('year')}-${part('month')}-${part('day')}`
 }
 
-function clockParts(ms: number, timeZone: string): Record<string, string> {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    hourCycle: 'h23',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(ms)
-  return Object.fromEntries(parts.map((p) => [p.type, p.value]))
-}
-
 export function localHour(ms: number, timeZone: string): string {
-  return clockParts(ms, timeZone).hour ?? ''
+  const format = cached(
+    clockFormats,
+    timeZone,
+    () => new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', hour: '2-digit' }),
+  )
+  return format.formatToParts(ms).find((p) => p.type === 'hour')?.value ?? ''
 }
 
-export function nextLocalHourStart(ms: number, timeZone: string): number {
-  const { minute, second } = clockParts(ms, timeZone)
-  const sinceHourStart =
-    (Number(minute) * 60 + Number(second)) * 1000 + (((ms % 1000) + 1000) % 1000)
-  return ms - sinceHourStart + HOUR_MS
-}
-
-export function nextLocalDayStart(ms: number, timeZone: string): number {
-  const today = localDate(ms, timeZone)
+function nextChange(ms: number, span: number, key: (at: number) => string): number {
+  const now = key(ms)
   let low = ms
-  let high = ms + 26 * HOUR_MS
+  let high = ms + span
   while (high - low > 1) {
     const mid = Math.floor((low + high) / 2)
-    if (localDate(mid, timeZone) === today) {
+    if (key(mid) === now) {
       low = mid
     } else {
       high = mid
     }
   }
   return high
+}
+
+export function nextLocalHourStart(ms: number, timeZone: string): number {
+  return nextChange(ms, 3 * HOUR_MS, (at) => localDate(at, timeZone) + localHour(at, timeZone))
+}
+
+export function nextLocalDayStart(ms: number, timeZone: string): number {
+  return nextChange(ms, 26 * HOUR_MS, (at) => localDate(at, timeZone))
 }
 
 export function addDays(date: string, days: number): string {

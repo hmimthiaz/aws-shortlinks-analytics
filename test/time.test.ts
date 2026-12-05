@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { localHour, nextLocalDayStart, nextLocalHourStart } from '../src/shared/time.js'
 
 const at = (iso: string): number => Date.parse(iso)
@@ -18,6 +18,12 @@ describe('nextLocalHourStart', () => {
   it('resets at :30 UTC in a half-hour zone', () => {
     expect(nextLocalHourStart(at('2026-12-05T10:10:00Z'), 'Asia/Kolkata')).toBe(
       at('2026-12-05T10:30:00.000Z'),
+    )
+  })
+
+  it('waits for the end of the repeated hour at a DST change', () => {
+    expect(nextLocalHourStart(at('2026-11-01T05:30:00Z'), 'America/New_York')).toBe(
+      at('2026-11-01T07:00:00.000Z'),
     )
   })
 
@@ -45,5 +51,20 @@ describe('nextLocalDayStart', () => {
     expect(nextLocalDayStart(at('2026-10-25T12:00:00Z'), 'Europe/London')).toBe(
       at('2026-10-26T00:00:00.000Z'),
     )
+  })
+})
+
+describe('formatter reuse', () => {
+  it('builds at most one formatter of each kind per zone', () => {
+    const spy = vi.spyOn(Intl, 'DateTimeFormat')
+    try {
+      for (let i = 0; i < 3; i++) {
+        nextLocalDayStart(at('2026-12-05T10:10:00Z'), 'Pacific/Chatham')
+        nextLocalHourStart(at('2026-12-05T10:10:00Z'), 'Pacific/Chatham')
+      }
+      expect(spy.mock.calls.length).toBeLessThanOrEqual(2)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
