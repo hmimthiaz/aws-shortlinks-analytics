@@ -24,8 +24,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - On a phone, tab bars scroll sideways instead of wrapping, and the member page's Connected apps tab is now Apps.
 - The admin's own row under Members opens Account instead of a member page that could not load.
 - A member who opens an admin page, the Blocklist included, sees Access denied instead of the page or My links.
-- On `mcpPricingPlan` pro, a 401 from the MCP Lambda carries `www-authenticate`, which the Lambda Function URL renames. On free it does not, and apps find the sign-in through the well-known metadata.
-- `docs/deploy/21-mcp.md` says to change an existing Free MCP distribution's plan to Pro in the console before the deploy that sets `mcpPricingPlan` to `"pro"`.
+- The MCP docs say the Lambda's own 401 carries no `www-authenticate` on any plan, because the Lambda Function URL renames it; apps find the sign-in through the well-known metadata.
+- `docs/deploy/21-mcp.md` says to switch an existing Free MCP distribution to Pro in the console before or right after the Pro deploy, then write the edge key at once.
 
 ## [1.2.0] - 2026-12-05
 

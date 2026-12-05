@@ -37,7 +37,7 @@ The connector speaks MCP version 2026-07-28 and the older handshakes for 2025-11
    ```
 5. Straight after that deploy, open CloudFront in the console and subscribe `mcp.example.com` to the same plan. Never leave it on pay-as-you-go: it has no bill ceiling.
 
-   To move a distribution that is already on Free to Pro, change its plan in the console first, then set `mcpPricingPlan` to `"pro"` and deploy: a Free distribution refuses the response headers policy that Pro adds.
+   To move a distribution that is already on Free to Pro, switch its plan in the console before or right after the deploy that sets `mcpPricingPlan` to `"pro"`, then write the edge key (step 6) at once: until then every `/mcp` request gets 401.
 6. Pro only: write the edge key. Until you do, every `/mcp` request gets 401 at the edge.
 
    First read the key store ARN, then its ETag from the data plane (the control-plane ETag is a different value, and `put-key --if-match` wants this one).
@@ -65,7 +65,9 @@ The connector speaks MCP version 2026-07-28 and the older handshakes for 2025-11
    ```
    - The first shows `"resource":"https://mcp.example.com/mcp"`.
    - The second answers 401 with a `www-authenticate` header.
-   - The third sends a forged token: the right header, `aud` and a future `exp`, but a wrong signature. Pro: 401 with `x-cache: FunctionGeneratedResponse`. Free: 401 from the Lambda without `www-authenticate`; apps find the sign-in through the well-known metadata.
+   - The third sends a forged token: the right header, `aud` and a future `exp`, but a wrong signature. Pro: 401 with `x-cache: FunctionGeneratedResponse`. Free: 401 from the Lambda without `www-authenticate`.
+
+   On every plan the edge's 401s carry `www-authenticate`. The Lambda's own 401 does not, because the Function URL renames it; apps find the sign-in through the well-known metadata.
 
    Prove the edge function answered the second 401 (on Pro also the third), not the Lambda. Its `x-cache` header contains `FunctionGeneratedResponse`. AWS documents no exact value, so match the word, not the whole line:
    ```sh

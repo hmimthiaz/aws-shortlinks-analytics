@@ -58,39 +58,6 @@ export class McpDistribution extends Construct {
       responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
     }
 
-    const mcpHeaders =
-      config.mcpPricingPlan === 'pro'
-        ? new cloudfront.ResponseHeadersPolicy(this, 'McpHeaders', {
-            responseHeadersPolicyName: names.mcpResponseHeaders,
-            securityHeadersBehavior: {
-              contentTypeOptions: { override: true },
-              frameOptions: {
-                frameOption: cloudfront.HeadersFrameOption.SAMEORIGIN,
-                override: false,
-              },
-              referrerPolicy: {
-                referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN,
-                override: false,
-              },
-              strictTransportSecurity: {
-                accessControlMaxAge: cdk.Duration.seconds(31_536_000),
-                override: false,
-              },
-              xssProtection: { protection: true, modeBlock: true, override: false },
-            },
-            customHeadersBehavior: {
-              customHeaders: [
-                {
-                  header: 'www-authenticate',
-                  value: `Bearer resource_metadata="https://${hosts.mcp}/.well-known/oauth-protected-resource"`,
-                  override: false,
-                },
-              ],
-            },
-            removeHeaders: ['x-amzn-remapped-www-authenticate'],
-          })
-        : cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS
-
     this.distribution = new cloudfront.Distribution(this, 'Distribution', {
       domainNames: [hosts.mcp],
       certificate,
@@ -102,7 +69,6 @@ export class McpDistribution extends Construct {
       additionalBehaviors: {
         '/mcp': {
           ...behavior,
-          responseHeadersPolicy: mcpHeaders,
           functionAssociations: [
             { function: tokenFn, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST },
           ],

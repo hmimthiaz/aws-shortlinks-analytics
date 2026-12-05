@@ -70,7 +70,6 @@ describe('siteNames', () => {
       mcpAcl: 'shortlinks-example-com-mcp-acl',
       mcpTokenFunction: 'shortlinks-example-com-mcp-token',
       mcpKeyStore: 'shortlinks-example-com-mcp-keys',
-      mcpResponseHeaders: 'shortlinks-example-com-mcp-headers',
       mcpOriginSecret: 'shortlinks-example-com/mcp-origin',
       mcpTokenSecret: 'shortlinks-example-com/mcp-token',
       appRoutesFunction: 'shortlinks-example-com-app-routes',

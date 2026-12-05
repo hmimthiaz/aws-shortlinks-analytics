@@ -123,47 +123,14 @@ describe('McpDistribution', () => {
     free.resourceCountIs('AWS::CloudFront::KeyValueStore', 0)
   })
 
-  it('keeps the managed security headers on /mcp on free, which refuses a custom policy', () => {
-    free.resourceCountIs('AWS::CloudFront::ResponseHeadersPolicy', 0)
-    const dist = distributionConfig(free)
+  it.each([
+    ['free', free],
+    ['pro', pro],
+  ])('keeps the managed security headers on /mcp on %s, which refuses a custom policy', (_, t) => {
+    t.resourceCountIs('AWS::CloudFront::ResponseHeadersPolicy', 0)
+    const dist = distributionConfig(t)
     const mcp = dist.CacheBehaviors.find((b) => b.PathPattern === '/mcp')
     expect(mcp?.ResponseHeadersPolicyId).toBe(SECURITY_HEADERS)
-    expect(dist.DefaultCacheBehavior.ResponseHeadersPolicyId).toBe(SECURITY_HEADERS)
-  })
-
-  it('restores www-authenticate on /mcp only on pro, keeping the security headers', () => {
-    const policies = pro.findResources('AWS::CloudFront::ResponseHeadersPolicy')
-    const [logicalId, policy] = Object.entries(policies)[0]!
-    expect(Object.keys(policies)).toHaveLength(1)
-    expect(policy).toEqual({
-      Type: 'AWS::CloudFront::ResponseHeadersPolicy',
-      Properties: {
-        ResponseHeadersPolicyConfig: {
-          Name: 'shortlinks-example-com-mcp-headers',
-          CustomHeadersConfig: {
-            Items: [
-              {
-                Header: 'www-authenticate',
-                Value:
-                  'Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"',
-                Override: false,
-              },
-            ],
-          },
-          RemoveHeadersConfig: { Items: [{ Header: 'x-amzn-remapped-www-authenticate' }] },
-          SecurityHeadersConfig: {
-            ContentTypeOptions: { Override: true },
-            FrameOptions: { FrameOption: 'SAMEORIGIN', Override: false },
-            ReferrerPolicy: { ReferrerPolicy: 'strict-origin-when-cross-origin', Override: false },
-            StrictTransportSecurity: { AccessControlMaxAgeSec: 31536000, Override: false },
-            XSSProtection: { Protection: true, ModeBlock: true, Override: false },
-          },
-        },
-      },
-    })
-    const dist = distributionConfig(pro)
-    const mcp = dist.CacheBehaviors.find((b) => b.PathPattern === '/mcp')
-    expect(mcp?.ResponseHeadersPolicyId).toEqual({ Ref: logicalId })
     expect(dist.DefaultCacheBehavior.ResponseHeadersPolicyId).toBe(SECURITY_HEADERS)
   })
 

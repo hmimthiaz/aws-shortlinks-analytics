@@ -22,7 +22,8 @@ An optional connector that lets members manage their own short links from an AI 
 - `mcpPaused` stops the Lambda at once; the public page says so.
 - Apps running inside a web page are refused: a request with an `Origin` header other than `https://mcp.<domain>` gets 403 `forbidden_origin`. Desktop and command-line apps send no `Origin`.
 - With `mcpPricingPlan: "free"`, the edge checks only the JWT's header, shape, audience and expiry. CloudFront has no KeyValueStore on the Free plan.
-- With `mcpPricingPlan: "pro"`, the edge also checks the JWT's HS256 signature with the key from the KeyValueStore. Until the owner writes the key, `/mcp` is refused at the edge (fail closed). A 401 from the Lambda also carries `www-authenticate`.
+- With `mcpPricingPlan: "pro"`, the edge also checks the JWT's HS256 signature with the key from the KeyValueStore. Until the owner writes the key, `/mcp` is refused at the edge (fail closed).
+- On every plan the edge's 401s carry `www-authenticate`. The Lambda's own 401 does not, because the Function URL renames it; apps find the sign-in through the well-known metadata.
 - The Lambda always checks the token and the live connection itself.
 
 ## How a member connects
