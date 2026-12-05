@@ -13,6 +13,7 @@ import { errorName } from '../../src/shared/error-name.js'
 import {
   addrKey,
   BLOCKLIST_PK,
+  grantKey,
   jobStateKey,
   requestKey,
   type ItemKey,
@@ -72,7 +73,7 @@ type Users = Map<string, PoolUser[]>
 type Item = Record<string, unknown>
 type StartKey = Record<string, unknown> | undefined
 
-const GRANT_PREFIX = 'MCPGRANT#'
+const GRANT_PREFIX = grantKey('').pk
 
 const TABLE_FILTER = {
   FilterExpression:
@@ -243,7 +244,7 @@ async function expireRequest(deps: CleanupDeps, item: Item, users: Users, now: n
   users.delete(sub)
 }
 
-// The partition prefix only (MEMBER, REQUEST, INVITE, LINK, BLOCKLIST, MCPGRANT): keys can carry Google IDs.
+// The partition prefix only: keys can carry Google IDs.
 function itemKind(item: Item): string {
   return String(item.pk).split('#')[0] ?? ''
 }
