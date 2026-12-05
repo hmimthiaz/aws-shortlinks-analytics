@@ -50,6 +50,7 @@ function setup(actor: McpActor) {
     clearSafety: vi.fn(),
     softDelete: vi.fn(),
     restore: vi.fn(),
+    markRemovedByAdmin: vi.fn(),
   }
   const readDays = vi.fn().mockResolvedValue([
     {
@@ -259,6 +260,24 @@ describe('write MCP tools', () => {
     expect(links.softDelete).toHaveBeenCalledWith('k7f2qax', '2026-12-05T10:00:00.000Z', '42')
     expect(result?.structuredContent).toMatchObject({ code: 'k7f2qax', deleted: true })
     expect(typeof result?.structuredContent?.restoreUntil).toBe('string')
+  })
+
+  it('marks a link the site removed and refuses to restore it', async () => {
+    const { tools, links } = setup(MEMBER)
+    const removed: LinkView = {
+      ...LINK,
+      status: 'disabled',
+      deletedAt: '2026-12-04T10:00:00.000Z',
+      deletedBy: 'admin',
+    }
+    links.get.mockResolvedValue(removed)
+    const shown = await tools.call('get_link', { code: 'k7f2qax' })
+    expect(shown?.structuredContent?.link).toMatchObject({ removedBySite: true })
+    expect(shown?.structuredContent?.link).not.toHaveProperty('restoreUntil')
+    const result = await tools.call('restore_link', { code: 'k7f2qax' })
+    expect(result?.isError).toBe(true)
+    expect(result?.content[0]?.text).toContain('An admin removed this link')
+    expect(links.restore).not.toHaveBeenCalled()
   })
 })
 

@@ -2,7 +2,7 @@ import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import type { DeployConfig } from '../config/schema.js'
-import { AppSiteStack } from '../lib/app-site-stack.js'
+import { AppSiteStack, digestHours } from '../lib/app-site-stack.js'
 import { EdgeStack } from '../lib/edge-stack.js'
 import { CLOUDFRONT_LOGGING_V2 } from '../lib/nag.js'
 import { testApp } from './helpers/app.js'
@@ -266,6 +266,16 @@ describe('cleanup schedule', () => {
         Input: '{"mode":"cleanup"}',
       }),
     })
+  })
+
+  it.each([
+    [9, false, '9'],
+    [9, 6, '3,9,15,21'],
+    [9, 4, '1,5,9,13,17,21'],
+    [0, 2, '0,2,4,6,8,10,12,14,16,18,20,22'],
+    [23, 6, '5,11,17,23'],
+  ] as const)('runs the digest from hour %i every %s hours at %s', (start, every, hours) => {
+    expect(digestHours(start, every)).toBe(hours)
   })
 
   it('invokes the jobs function daily in digest mode', () => {

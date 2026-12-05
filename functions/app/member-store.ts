@@ -1,12 +1,15 @@
-import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
+import {
+  ConditionalCheckFailedException,
+  TransactionCanceledException,
+} from '@aws-sdk/client-dynamodb'
 import {
   BatchGetCommand,
   DeleteCommand,
   GetCommand,
   PutCommand,
   QueryCommand,
+  TransactWriteCommand,
   UpdateCommand,
-  type TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb'
 import {
   addrKey,
@@ -79,13 +82,15 @@ export interface MemberStore {
     now: string,
     deletedBy?: DeletedBy,
   ): Promise<MemberItem | undefined>
-  // Holds only while the account is still the self-deletion the member saw, inside the window.
+  // Holds only while the account is still the self-deletion the member saw, inside the window,
+  // and no block exists for the sub or any of the given normalised emails.
   restoreSelfDeleted(
     googleSub: string,
+    emailNorms: string[],
     seenDeletedAt: string,
     cutoff: string,
     now: string,
-  ): Promise<MemberItem | undefined>
+  ): Promise<boolean>
   setAdminFields(
     googleSub: string,
     patch: { invitesOff?: boolean; extraInvites?: number },
@@ -340,25 +345,47 @@ export function dynamoMemberStore(tableName: string, send: DocSend): MemberStore
       }, undefined)
     },
 
-    async restoreSelfDeleted(googleSub, seenDeletedAt, cutoff, now) {
+    async restoreSelfDeleted(googleSub, emailNorms, seenDeletedAt, cutoff, now) {
       const input = statusUpdateInput(googleSub, ['deleted'], 'active', now)
-      return await conditional(async () => {
-        const out = await send(
-          new UpdateCommand({
-            TableName: tableName,
-            ...input,
-            ConditionExpression: `${input.ConditionExpression} AND deletedAt = :seen AND deletedBy <> :admin AND deletedAt > :cutoff`,
-            ExpressionAttributeValues: {
-              ...input.ExpressionAttributeValues,
-              ':seen': seenDeletedAt,
-              ':admin': 'admin',
-              ':cutoff': cutoff,
-            },
-            ReturnValues: 'ALL_NEW',
+      const absent = (Key: ItemKey): TransactItem => ({
+        ConditionCheck: {
+          TableName: tableName,
+          Key,
+          ConditionExpression: 'attribute_not_exists(pk)',
+        },
+      })
+      try {
+        await send(
+          new TransactWriteCommand({
+            TransactItems: [
+              {
+                Update: {
+                  TableName: tableName,
+                  ...input,
+                  ConditionExpression: `${input.ConditionExpression} AND deletedAt = :seen AND deletedBy <> :admin AND deletedAt > :cutoff`,
+                  ExpressionAttributeValues: {
+                    ...input.ExpressionAttributeValues,
+                    ':seen': seenDeletedAt,
+                    ':admin': 'admin',
+                    ':cutoff': cutoff,
+                  },
+                },
+              },
+              absent(blockBySubKey(googleSub)),
+              ...[...new Set(emailNorms)].map((email) => absent(blockByEmailKey(email))),
+            ],
           }),
         )
-        return out.Attributes ? toMember(out.Attributes) : undefined
-      }, undefined)
+        return true
+      } catch (error) {
+        const refused =
+          error instanceof TransactionCanceledException &&
+          (error.CancellationReasons ?? []).some(
+            (reason) => reason.Code === 'ConditionalCheckFailed',
+          )
+        if (refused) return false
+        throw error
+      }
     },
 
     async setAdminFields(googleSub, patch) {

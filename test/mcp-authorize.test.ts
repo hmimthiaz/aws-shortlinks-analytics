@@ -169,80 +169,37 @@ describe('authorize', () => {
     expect(location(result.headers)).toBeUndefined()
   })
 
-  const errorLocation = (error: string, description: string, state?: string) => {
-    const params = new URLSearchParams({ error, error_description: description })
-    if (state !== undefined) params.set('state', state)
-    params.set('iss', 'https://mcp.example.com')
-    return `https://app.example.org/cb?${params.toString()}`
-  }
-
   it.each([
     [
       'an unsupported response type',
       { response_type: 'token' },
-      'unsupported_response_type',
       'Only the code response type is supported.',
     ],
-    [
-      'a foreign resource',
-      { resource: 'https://mcp.example.com/other' },
-      'invalid_target',
-      'Unknown resource.',
-    ],
+    ['a foreign resource', { resource: 'https://mcp.example.com/other' }, 'Unknown resource.'],
     [
       'a plain challenge method',
       { code_challenge_method: 'plain' },
-      'invalid_request',
       'A S256 code challenge is required.',
     ],
-    [
-      'a short challenge',
-      { code_challenge: 'abc' },
-      'invalid_request',
-      'A S256 code challenge is required.',
-    ],
-    [
-      'a missing challenge',
-      { code_challenge: undefined },
-      'invalid_request',
-      'A S256 code challenge is required.',
-    ],
-    [
-      'another scope',
-      { scope: 'links admin' },
-      'invalid_scope',
-      'Only the links scope is supported.',
-    ],
+    ['a short challenge', { code_challenge: 'abc' }, 'A S256 code challenge is required.'],
+    ['a missing challenge', { code_challenge: undefined }, 'A S256 code challenge is required.'],
+    ['another scope', { scope: 'links admin' }, 'Only the links scope is supported.'],
+    ['a long state', { state: 'x'.repeat(1025) }, 'state is too long.'],
   ])(
-    'redirects %s back to the app once the client and redirect are checked and counted',
-    async (_label, overrides, error, description) => {
+    'refuses %s with an HTML page before any lookup, count or redirect',
+    async (_label, overrides, description) => {
       const d = deps()
       const result = await authorize(query(overrides), d.value)
-      expect(result.statusCode).toBe(302)
-      expect(location(result.headers)).toBe(errorLocation(error, description, 's1'))
-      expect(d.getClient).toHaveBeenCalledWith(DCR_ID, NOW)
-      expect(d.capSite).toHaveBeenCalledTimes(1)
-      expect(d.touchClient).not.toHaveBeenCalled()
+      expect(result.statusCode).toBe(400)
+      expect(result.headers?.['content-type']).toContain('text/html')
+      expect(result.body).toContain(description)
+      expect(location(result.headers)).toBeUndefined()
+      expect(d.getClient).not.toHaveBeenCalled()
+      expect(d.fetchClientDoc).not.toHaveBeenCalled()
+      expect(d.capSite).not.toHaveBeenCalled()
       expect(d.putPending).not.toHaveBeenCalled()
     },
   )
-
-  it('redirects a long state back to the app without the state', async () => {
-    const d = deps()
-    const result = await authorize(query({ state: 'x'.repeat(1025) }), d.value)
-    expect(location(result.headers)).toBe(errorLocation('invalid_request', 'state is too long.'))
-  })
-
-  it('keeps the query of a registered redirect_uri when redirecting an error', async () => {
-    const d = deps({ client: { ...dcrClient, redirectUris: ['https://app.example.org/cb?x=1'] } })
-    const result = await authorize(
-      query({ redirect_uri: 'https://app.example.org/cb?x=1', response_type: 'token' }),
-      d.value,
-    )
-    expect(location(result.headers)).toMatch(
-      /^https:\/\/app\.example\.org\/cb\?x=1&error=unsupported_response_type&/,
-    )
-  })
 
   it('refuses a redirect_uri that is not a URL with an HTML page before any lookup or count', async () => {
     const d = deps()
@@ -257,28 +214,19 @@ describe('authorize', () => {
   })
 
   it.each([
-    ['an unknown client', { client_id: `dcr_${'z'.repeat(22)}` }, ALLOWED, 400, 'Unknown app'],
-    [
-      'a wrong redirect',
-      { redirect_uri: 'https://evil.example/cb' },
-      ALLOWED,
-      400,
-      'Wrong return address',
-    ],
-    ['a refused cap', {}, REFUSED, 429, 'Try again later.'],
+    ['an unknown client', { client_id: `dcr_${'z'.repeat(22)}` }, ALLOWED],
+    ['a wrong redirect', { redirect_uri: 'https://evil.example/cb' }, ALLOWED],
+    ['a refused cap', {}, REFUSED],
   ])(
-    'answers a malformed request with %s with an HTML page, never a redirect',
-    async (_label, overrides, cap, status, text) => {
+    'answers a malformed request with %s as a bad request, before the client or cap',
+    async (_label, overrides, cap) => {
       const d = deps({ cap })
-      d.getClient.mockImplementation((id: string) =>
-        Promise.resolve(id === DCR_ID ? dcrClient : undefined),
-      )
       const result = await authorize(query({ ...overrides, response_type: 'token' }), d.value)
-      expect(result.statusCode).toBe(status)
-      expect(result.headers?.['content-type']).toContain('text/html')
-      expect(result.body).toContain(text)
+      expect(result.statusCode).toBe(400)
+      expect(result.body).toContain('Only the code response type is supported.')
       expect(location(result.headers)).toBeUndefined()
-      expect(d.putPending).not.toHaveBeenCalled()
+      expect(d.getClient).not.toHaveBeenCalled()
+      expect(d.capSite).not.toHaveBeenCalled()
     },
   )
 
@@ -383,18 +331,17 @@ describe('authorize', () => {
       expect(f.request).not.toHaveBeenCalled()
     })
 
-    it('counts a malformed request for an uncached https client once before redirecting', async () => {
+    it('refuses a malformed request for an uncached https client without a count or fetch', async () => {
       const f = fetching({ ok: true }, false)
       const result = await authorize(
         query({ client_id: TOOL, redirect_uri: TOOL_CB, code_challenge: undefined }),
         f.value,
       )
-      expect(result.statusCode).toBe(302)
-      expect(location(result.headers)).toMatch(
-        /^https:\/\/tool\.example\.net\/cb\?error=invalid_request&/,
-      )
-      expect(f.d.capSite).toHaveBeenCalledTimes(1)
-      expect(f.request).toHaveBeenCalledTimes(1)
+      expect(result.statusCode).toBe(400)
+      expect(result.body).toContain('A S256 code challenge is required.')
+      expect(location(result.headers)).toBeUndefined()
+      expect(f.d.capSite).not.toHaveBeenCalled()
+      expect(f.request).not.toHaveBeenCalled()
       expect(f.d.putPending).not.toHaveBeenCalled()
     })
 

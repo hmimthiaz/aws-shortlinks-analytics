@@ -124,3 +124,76 @@ describe('renderEditLink admin notice', () => {
     expect(text).toContain('Contact help@example.com if you think this is a mistake.')
   })
 })
+
+describe('renderEditLink deleted link', () => {
+  let root: FakeNode
+
+  async function render(deletedBy: 'admin' | undefined, isAdmin: boolean): Promise<string> {
+    ;({ root } = installFakeDom('#/links/abc'))
+    apiMock.mockReset()
+    apiMock.mockResolvedValueOnce({
+      status: 200,
+      body: {
+        link: {
+          code: 'abc',
+          status: 'disabled',
+          createdAt: '2026-11-10T00:00:00Z',
+          deletedAt: '2026-12-01T00:00:00Z',
+          restoreUntil: '2026-12-08T00:00:00Z',
+          ...(deletedBy ? { deletedBy } : {}),
+        },
+      },
+    })
+    apiMock.mockResolvedValue({ status: 500, body: { error: 'unavailable' } })
+    const me: Me = {
+      email: 'sam@example.com',
+      name: 'Sam',
+      googleSub: 'sub-1',
+      state: 'member',
+      isAdmin,
+      domain: 'example.com',
+      contactEmail: 'help@example.com',
+      requestReasonMaxChars: 500,
+      requestsOpen: true,
+      contactForm: false,
+      settings: {
+        timeZone: 'UTC',
+        linksPerUserPerDay: 10,
+        openInvitesPerMember: 3,
+        inviteExpiryDays: 7,
+        deletedLinkRecoveryDays: 7,
+        deletedAccountRecoveryDays: 14,
+        editCooldownHours: 1,
+        recheckIntervalDays: 7,
+        maxRedirectHops: 5,
+        pendingRequestDays: 30,
+        rejectionCooldownDays: 30,
+      },
+    }
+    await renderEditLink(asElement(root), {
+      me,
+      route: { name: 'edit', code: 'abc' },
+      onSignedOut: () => undefined,
+    })
+    await flush()
+    return root.textContent
+  }
+
+  it('offers restore for a link the member deleted', async () => {
+    const text = await render(undefined, false)
+    expect(text).toContain('This link is deleted')
+    expect(text).toContain('Restore link')
+  })
+
+  it('offers no restore to the member for a link an admin removed', async () => {
+    const text = await render('admin', false)
+    expect(text).toContain('This link was removed')
+    expect(text).toContain('An admin removed it, so it cannot be restored.')
+    expect(text).not.toContain('Restore link')
+  })
+
+  it('still offers restore to the admin', async () => {
+    const text = await render('admin', true)
+    expect(text).toContain('Restore link')
+  })
+})

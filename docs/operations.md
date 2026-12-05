@@ -161,7 +161,7 @@ The jobs Lambda `shortlinks-<slug>-jobs` runs the cleanup, the digest, bounce ha
 | Secret `shortlinks-<slug>/address-key` | `secretsmanager:GetSecretValue`, `secretsmanager:DescribeSecret` |
 | Its own log group | `logs:CreateLogStream`, `logs:PutLogEvents` |
 
-- The daily schedules are `shortlinks-<slug>-cleanup` (at `cleanupHourLocal`) and `shortlinks-<slug>-digest` (at `requestDigestHourLocal`), in `timeZone`.
+- The daily schedules are `shortlinks-<slug>-cleanup` (at `cleanupHourLocal`) and `shortlinks-<slug>-digest` (at `requestDigestHourLocal`, repeated every `requestDigestEveryHours` hours when set), in `timeZone`.
 - The rule `shortlinks-<slug>-mail-events` sends every SES bounce to the Lambda. It acts only on permanent invite bounces. See [Email](email.md#bounces-and-complaints).
 
 ## Lambda concurrency

@@ -146,6 +146,7 @@ Every setting in `config/deploy.json`, grouped, with its default, allowed values
 | Setting | Default | Allowed | What it does | Change later? |
 | --- | --- | --- | --- | --- |
 | `limits.requestDigestHourLocal` | 9 | 0-23 | Hour, in `timeZone`, of the daily join-request email to the admin. | Yes |
+| `limits.requestDigestEveryHours` | false | false, 2, 4, 6 | `false` sends the join-request email once a day at `requestDigestHourLocal`. A number repeats it every that many hours from that hour, round the clock (6 with hour 9: 3:00, 9:00, 15:00, 21:00). Each run emails only when requests are waiting. | Yes |
 | `limits.cleanupHourLocal` | 3 | 0-23 | Hour, in `timeZone`, of the daily cleanup and purge job. | Yes |
 
 ### Contact

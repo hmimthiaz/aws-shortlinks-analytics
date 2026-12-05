@@ -195,6 +195,28 @@ describe('renderLinks', () => {
     expect(toastMock).toHaveBeenCalledWith('Link restored. It works again within 60 seconds.')
     expect(text(root)).toContain('Nothing deleted')
   })
+
+  it('offers no restore for a link an admin removed, except to the admin', async () => {
+    const removed = {
+      code: 'gone',
+      status: 'disabled',
+      createdAt: '2026-11-01T10:00:00Z',
+      destination: 'https://example.com',
+      restoreUntil: '2026-12-20T00:00:00Z',
+      deletedBy: 'admin',
+    }
+    apiMock.mockResolvedValueOnce(page([removed]))
+    await renderLinks(asElement(root), ctx({ name: 'deleted' }))
+    await flush()
+    expect(text(root)).toContain('Removed by an admin')
+    expect(button(root, 'Restore')).toBeUndefined()
+
+    apiMock.mockResolvedValueOnce(page([removed]))
+    await renderLinks(asElement(root), ctx({ name: 'deleted' }, true))
+    await flush()
+    expect(text(root)).toContain('Restore until 20 Dec 2026')
+    expect(button(root, 'Restore')).toBeDefined()
+  })
 })
 
 const invite = (state: string, extra: Record<string, unknown> = {}) => ({

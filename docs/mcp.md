@@ -32,6 +32,7 @@ An optional connector that lets members manage their own short links from an AI 
 2. The app finds the sign-in endpoints on `mcp.<domain>` (`/.well-known/oauth-authorization-server`) and registers itself (`/oauth/register`), or names its own metadata document, an `https` `client_id` URL of at most 512 printable ASCII characters (longer or non-ASCII is refused, which keeps the access token under 2,048 characters).
    Its return addresses must be `https`, or `http` on `localhost` or `127.0.0.1` with or without a port; no user name or fragment. A loopback address matches at any port (RFC 8252), with the host, path and query exactly as registered.
 3. The app sends the member to `/oauth/authorize` on `mcp.<domain>`. That page keeps the request for 10 minutes and redirects to `/connect` on `app.<domain>`.
+   A malformed request (wrong response type, scope or resource, a missing or `plain` PKCE challenge, or a `state` over 1,024 characters) gets an error page on `mcp.<domain>` before any app lookup or count, not an OAuth error redirect, so the sign-in host never forwards a visitor to an address its owner chose (RFC 9700 §4.11.2).
 4. The member signs in with Google on `app.<domain>` if needed. Only members can connect apps.
 5. The `/connect` screen shows the app's name and domain and what it can do. The member chooses Allow or Deny.
 6. On Allow, the member returns to the app with a one-time code. The app exchanges it at `/oauth/token` for an access token (1 hour) and a refresh token (30 days, replaced at every use). The access token is a signed JWT (HS256, RFC 9068 claims: `iss`, `sub`, `aud`, `exp`, `iat`, `jti`, `client_id`, plus `grant_id`); its header must be exactly `{"alg":"HS256","typ":"at+jwt"}`. It carries no email, name or Google account ID: `sub` is a per-member pseudonym (an HMAC of the Google account ID under the token key), the same on every connection of that member. The refresh token is a random secret checked against the database. The sign-in response carries `iss` (RFC 9207).
@@ -48,7 +49,7 @@ An optional connector that lets members manage their own short links from an AI 
 | `get_link` | Returns one link by code. |
 | `update_link` | Changes the destination, or pauses or resumes the link. |
 | `delete_link` | Deletes a link. It can be restored until `restoreUntil`. |
-| `restore_link` | Restores a deleted link inside its recovery window. |
+| `restore_link` | Restores a deleted link inside its recovery window. A link the admin removed shows `removedBySite: true`, has no `restoreUntil` and cannot be restored. |
 | `link_stats` | Clicks per day for the last 7 days, with top countries, referrers and devices. |
 | `get_link_qr` | The link's QR code as an SVG file. |
 

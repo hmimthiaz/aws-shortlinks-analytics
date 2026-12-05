@@ -64,6 +64,7 @@ function setup() {
     clearSafety: vi.fn(),
     softDelete: vi.fn(),
     restore: vi.fn(),
+    markRemovedByAdmin: vi.fn(),
   }
   const quota = { reserveLink: vi.fn(), releaseLink: vi.fn() }
   const blocklist = {
@@ -637,7 +638,7 @@ describe('app api', () => {
     expect(links.get).not.toHaveBeenCalled()
     links.softDelete.mockResolvedValue({ ok: true, link: view('abc') })
     await call('DELETE', '/api/links/abc')
-    expect(links.softDelete).toHaveBeenCalledWith('abc', NOW)
+    expect(links.softDelete).toHaveBeenCalledWith('abc', NOW, undefined, true)
   })
 
   it('reads stats for the default and a bad range', async () => {

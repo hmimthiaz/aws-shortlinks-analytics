@@ -329,10 +329,17 @@ export function createLinkActions(deps: LinkActionDeps): LinkActions {
   }
 
   async function softDelete(code: string, link: LinkView, actor: LinkActor): Promise<ActionResult> {
-    if (link.deletedAt !== undefined) return linkDeleted()
+    const removesOthers = actor.isAdmin && link.ownerId !== actor.googleSub
+    if (link.deletedAt !== undefined) {
+      // The owner deleted it first: the admin's delete still has to stop the owner restoring it.
+      if (!removesOthers || link.deletedBy === 'admin') return linkDeleted()
+      const marked = await links.markRemovedByAdmin(code, link.deletedAt)
+      if (marked.ok) return json(200, { link: present(marked.link) })
+      return refusedWrite(code, actor, marked)
+    }
     if (!actor.isAdmin && isLocked(link)) return linkLocked()
     const result = actor.isAdmin
-      ? await links.softDelete(code, nowIso())
+      ? await links.softDelete(code, nowIso(), undefined, removesOthers)
       : await links.softDelete(code, nowIso(), actor.googleSub)
     if (result.ok) return json(200, { link: present(result.link) })
     return refusedWrite(code, actor, result)
@@ -340,6 +347,13 @@ export function createLinkActions(deps: LinkActionDeps): LinkActions {
 
   async function restore(code: string, link: LinkView, actor: LinkActor): Promise<ActionResult> {
     if (link.deletedAt === undefined) return errorResult(409, 'link_not_deleted')
+    if (!actor.isAdmin && link.deletedBy === 'admin') {
+      return errorResult(
+        409,
+        'removed_by_admin',
+        'An admin removed this link, so it cannot be restored.',
+      )
+    }
     const result = actor.isAdmin
       ? await links.restore(code, link, deps.now())
       : await links.restore(code, link, deps.now(), actor.googleSub)

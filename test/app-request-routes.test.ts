@@ -83,6 +83,7 @@ function setup(over: { invitesEnabled?: boolean } = {}) {
       clearSafety: vi.fn(),
       softDelete: vi.fn(),
       restore: vi.fn(),
+      markRemovedByAdmin: vi.fn(),
     },
     quota: { reserveLink: vi.fn(), releaseLink: vi.fn() },
     readDays: vi.fn(),

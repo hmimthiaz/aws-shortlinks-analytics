@@ -52,6 +52,10 @@ export const limitsSchema = z
     responseMarginMs: ranged(500, 10000, 2000),
     blocklistCacheSeconds: ranged(0, 300, 60),
     requestDigestHourLocal: ranged(0, 23, 9),
+    // false: once a day at requestDigestHourLocal; a number repeats it every that many hours.
+    requestDigestEveryHours: z
+      .union([z.literal(false), z.literal(2), z.literal(4), z.literal(6)])
+      .default(false),
     cleanupHourLocal: ranged(0, 23, 3),
     contactMessageDays: ranged(7, 365, 90),
     contactMessagesPerDay: ranged(1, 1000, 50),
