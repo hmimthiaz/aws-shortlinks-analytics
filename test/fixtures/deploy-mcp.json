@@ -1,0 +1,19 @@
+{
+  "awsProfile": "test-profile",
+  "expectedAccountId": "111111111111",
+  "region": "eu-west-1",
+  "domain": "example.com",
+  "hostedZoneId": "ZEXAMPLE0000000000000",
+  "adminEmail": "ops@example.com",
+  "adminGoogleSub": "1234567890",
+  "contactEmail": "contact@example.com",
+  "operatorName": "Example Operator",
+  "timeZone": "Asia/Dubai",
+  "limits": {
+    "linksPerUserPerDay": 20,
+    "redirectReservedConcurrency": null,
+    "monthlyBudgetUsd": 30,
+    "wafRateLimitPer5Min": 2000
+  },
+  "mcpEnabled": true
+}
