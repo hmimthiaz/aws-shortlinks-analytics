@@ -1,7 +1,8 @@
 import { GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { clientDocKey, clientKey, pendingRequestKey } from '../../src/shared/mcp-table-keys.js'
 import type { PendingRequest } from '../../src/shared/mcp-oauth.js'
-import { ignoreConditionFailed, type DocSend } from '../app/dynamo.js'
+import { ignoreConditionFailed, type DocCommand, type DocSend } from '../app/dynamo.js'
+import { busyOnThrottle } from './limits.js'
 
 const DAY_MS = 86_400_000
 const CLIENT_LIFE_MS = 30 * DAY_MS
@@ -32,7 +33,8 @@ export interface McpStore {
 
 const epochSeconds = (ms: number) => Math.ceil(ms / 1000)
 
-export function dynamoMcpStore(tableName: string, send: DocSend): McpStore {
+export function dynamoMcpStore(tableName: string, rawSend: DocSend): McpStore {
+  const send = (command: DocCommand) => busyOnThrottle(rawSend(command))
   return {
     async putPending(request) {
       await send(

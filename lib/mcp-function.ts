@@ -89,12 +89,11 @@ export class McpFunction extends Construct {
     })
 
     acknowledge(this.fn, NODE_LTS_RUNTIME)
-    this.fn.addToRolePolicy(sendMailStatement(this, config, { raw: true }))
+    this.fn.addToRolePolicy(sendMailStatement(this, config))
     this.role.addToPolicy(
       new iam.PolicyStatement({
         actions: [
           'dynamodb:GetItem',
-          'dynamodb:BatchGetItem',
           'dynamodb:PutItem',
           'dynamodb:UpdateItem',
           'dynamodb:DeleteItem',

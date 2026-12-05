@@ -200,11 +200,11 @@ async function consumeCode(deps: TokenDeps, code: string): Promise<AuthCode | un
 }
 
 async function exchangeCode(form: CodeForm, deps: TokenDeps): Promise<McpResult> {
-  const siteCap = await deps.caps.site('TOKEN')
-  if (!siteCap.ok) return capRefused(siteCap)
-
   const code = await consumeCode(deps, form.code)
   if (!code) return invalidGrant()
+
+  const siteCap = await deps.caps.site('TOKEN')
+  if (!siteCap.ok) return capRefused(siteCap)
 
   const grantCap = await deps.caps.grantHour(code.grantId)
   if (!grantCap.ok) return capRefused(grantCap)
@@ -363,14 +363,14 @@ async function settle(
 async function refresh(req: RefreshForm, deps: TokenDeps): Promise<McpResult> {
   const warm = deps.caps.warm(req.grantId)
   if (warm && !warm.ok) return capRefused(warm)
-  const siteCap = await deps.caps.site('TOKEN')
-  if (!siteCap.ok) return capRefused(siteCap)
   const grantCap = await deps.caps.grantHour(req.grantId)
   if (!grantCap.ok) return capRefused(grantCap)
 
   const grant = await busyOnThrottle(deps.grants.get(req.grantId))
   const now = deps.now()
   if (!usable(grant, req.clientId, now)) return invalidGrant()
+  const siteCap = await deps.caps.site('TOKEN')
+  if (!siteCap.ok) return capRefused(siteCap)
 
   const member = await deps.members.get(grant.googleSub)
   if (!member || member.status !== 'active' || grantFenced(grant.createdAt, member)) {

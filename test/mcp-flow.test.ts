@@ -626,11 +626,16 @@ describe('MCP sign-in flow against a stateful table', () => {
       await refusedQuietly(w, await register(event, deps), () => register(event, deps))
     })
 
-    it('TOKEN', async () => {
+    it('TOKEN, counted only for real codes', async () => {
       const w = world({ mcpTokenRequestsPerDay: CAP })
-      const bogus = () => w.exchange('b'.repeat(43))
-      for (let i = 0; i < CAP; i++) expect((await bogus()).statusCode).toBe(400)
-      await refusedQuietly(w, await bogus(), bogus)
+      const counterKey = siteCountKey(localDate(w.clock.now, w.site.timeZone), 'TOKEN')
+      for (let i = 0; i < CAP + 2; i++) {
+        expect((await w.exchange('b'.repeat(43))).statusCode).toBe(400)
+      }
+      expect(w.t.get(MCP, counterKey)).toBeUndefined()
+      for (let i = 0; i < CAP; i++) await w.connected()
+      const approved = await w.consent(await w.requestId())
+      expect((await w.exchange(w.codeOf(approved))).statusCode).toBe(429)
     })
 
     it('per grant per hour, refresh and revoke included', async () => {

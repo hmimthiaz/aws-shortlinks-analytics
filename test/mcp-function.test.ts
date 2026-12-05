@@ -134,7 +134,6 @@ describe('McpFunction', () => {
     expect(actionsOn('table/shortlinks-example-com-data"')).toEqual(
       new Set([
         'dynamodb:GetItem',
-        'dynamodb:BatchGetItem',
         'dynamodb:PutItem',
         'dynamodb:UpdateItem',
         'dynamodb:DeleteItem',
@@ -150,6 +149,13 @@ describe('McpFunction', () => {
       new Set(['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem']),
     )
     expect(JSON.stringify(statements())).not.toContain('gsi2')
+  })
+
+  it('grants SES SendEmail only', () => {
+    const ses = statements()
+      .flatMap((st) => list(st.Action))
+      .filter((a) => a.startsWith('ses:'))
+    expect(ses).toEqual(['ses:SendEmail'])
   })
 
   it('never grants Scan, dynamodb:* or DynamoDB on every resource', () => {

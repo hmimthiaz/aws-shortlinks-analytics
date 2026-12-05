@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { authorize, type AuthorizeDeps } from '../functions/mcp/authorize.js'
 import type { ClientDocResult } from '../functions/mcp/client-metadata.js'
 import type { McpSite } from '../functions/mcp/context.js'
-import type { CapResult } from '../functions/mcp/limits.js'
+import { BusyError, type CapResult } from '../functions/mcp/limits.js'
 import type { RegisteredClient } from '../functions/mcp/mcp-store.js'
 
 const NOW = Date.UTC(2026, 11, 5, 10, 0, 0)
@@ -27,7 +27,9 @@ function deps(
   } = {},
 ) {
   const client = 'client' in options ? options.client : dcrClient
-  const getClient = vi.fn(() => Promise.resolve(client))
+  const getClient = vi.fn<(id: string) => Promise<RegisteredClient | undefined>>(() =>
+    Promise.resolve(client),
+  )
   const touchClient = vi.fn(() => Promise.resolve())
   const putPending = vi.fn(() => Promise.resolve())
   const cap: CapResult = options.cap ?? { ok: true }
@@ -190,16 +192,46 @@ describe('authorize', () => {
     expect(location(result.headers)).toMatch(/^https:\/\/app\.example\.com\/connect\?request=/)
   })
 
-  it('refuses with 429 when the cap is hit, before fetching anything', async () => {
+  it('refuses with 429 when the cap is hit, before storing anything', async () => {
     const d = deps({ cap: { ok: false, message: 'Try again later.', resetAt: NOW + 1000 } })
-    const result = await authorize(
-      query({ client_id: 'https://tool.example.net/client.json' }),
-      d.value,
-    )
+    const result = await authorize(query(), d.value)
     expect(result.statusCode).toBe(429)
     expect(result.headers?.['content-type']).toContain('text/html')
-    expect(d.fetchClientDoc).not.toHaveBeenCalled()
+    expect(d.capSite).toHaveBeenCalledWith('AUTHORIZE')
+    expect(d.touchClient).not.toHaveBeenCalled()
+    expect(d.putPending).not.toHaveBeenCalled()
     expect(location(result.headers)).toBeUndefined()
+  })
+
+  it.each([
+    ['no client_id', query({ client_id: undefined })],
+    ['an unknown client', query({ client_id: `dcr_${'z'.repeat(22)}` })],
+    ['a wrong redirect', query({ redirect_uri: 'https://evil.example/cb' })],
+    ['a bad response type', query({ response_type: 'token' })],
+    ['no code challenge', query({ code_challenge: undefined })],
+  ])('leaves the site cap untouched for %s', async (_name, q) => {
+    const d = deps()
+    d.getClient.mockImplementation((id: string) =>
+      Promise.resolve(id === DCR_ID ? dcrClient : undefined),
+    )
+    await authorize(q, d.value)
+    expect(d.capSite).not.toHaveBeenCalled()
+    expect(d.putPending).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['cap check', (d: ReturnType<typeof deps>) => d.capSite.mockRejectedValue(new BusyError())],
+    ['client read', (d: ReturnType<typeof deps>) => d.getClient.mockRejectedValue(new BusyError())],
+    [
+      'pending write',
+      (d: ReturnType<typeof deps>) => d.putPending.mockRejectedValue(new BusyError()),
+    ],
+  ])('answers 503 busy when the %s is throttled', async (_name, arrange) => {
+    const d = deps()
+    arrange(d)
+    const result = await authorize(query(), d.value)
+    expect(result.statusCode).toBe(503)
+    expect(result.body).toContain('Busy, try later.')
   })
 
   it('refuses an expired registration as an unknown app', async () => {

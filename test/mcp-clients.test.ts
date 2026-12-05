@@ -173,15 +173,34 @@ describe('register', () => {
     expect(d.putClient).not.toHaveBeenCalled()
   })
 
-  it('returns 429 when the cap is refused, before parsing the body', async () => {
+  it('returns 429 when the cap is refused, before storing anything', async () => {
     const d = deps({ ok: false, message: 'Too many registrations today.', resetAt: NOW + 1 })
-    const result = await register(event('{not json'), d.value)
+    const result = await register(event({ redirect_uris: ['https://a.example/cb'] }), d.value)
     expect(result.statusCode).toBe(429)
     expect(parse(result.body)).toEqual({
       error: 'temporarily_unavailable',
       error_description: 'Too many registrations today.',
     })
     expect(d.putClient).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['unreadable JSON', '{not json'],
+    ['no redirect URIs', {}],
+    ['a bad redirect URI', { redirect_uris: ['http://example.com/cb'] }],
+  ])('leaves the site cap untouched for %s', async (_name, body) => {
+    const d = deps()
+    const result = await register(event(body), d.value)
+    expect(result.statusCode).toBe(400)
+    expect(d.site).not.toHaveBeenCalled()
+  })
+
+  it('returns 503 when storing the client is throttled', async () => {
+    const d = deps()
+    d.putClient.mockRejectedValue(new BusyError())
+    const result = await register(event({ redirect_uris: ['https://a.example/cb'] }), d.value)
+    expect(result.statusCode).toBe(503)
+    expect(parse(result.body).error_description).toBe('Busy, try later.')
   })
 
   it('returns 503 when the cap check is busy', async () => {
@@ -197,7 +216,9 @@ describe('register', () => {
 
   it('rethrows other cap errors', async () => {
     const d = deps(new Error('boom'))
-    await expect(register(event({}), d.value)).rejects.toThrow('boom')
+    await expect(
+      register(event({ redirect_uris: ['https://a.example/cb'] }), d.value),
+    ).rejects.toThrow('boom')
   })
 
   it('builds the client id from the random source', async () => {

@@ -301,7 +301,7 @@ describe('token: authorization_code', () => {
     expect(d.send).not.toHaveBeenCalled()
   })
 
-  it('answers 429 when the token cap is reached, without touching the table', async () => {
+  it('answers 429 when the token cap is reached, after burning the code', async () => {
     const d = deps({ siteCap: { ok: false, message: 'Too many token requests.', resetAt: NOW } })
     const result = await token(event(form()), d.value)
     expect(result.statusCode).toBe(429)
@@ -309,7 +309,17 @@ describe('token: authorization_code', () => {
       error: 'temporarily_unavailable',
       error_description: 'Too many token requests.',
     })
-    expect(d.send).not.toHaveBeenCalled()
+    expect(d.capSite).toHaveBeenCalledWith('TOKEN')
+    expect(d.deletes()).toHaveLength(1)
+    expect(d.transactions()).toHaveLength(0)
+  })
+
+  it('leaves the site cap untouched for unknown codes', async () => {
+    const d = deps({ code: 'missing' })
+    for (let i = 0; i < 3; i++) {
+      await expectInvalidGrant(token(event(form()), d.value))
+    }
+    expect(d.capSite).not.toHaveBeenCalled()
   })
 
   it('answers 429 when the grant hour cap is reached, after burning the code', async () => {
@@ -436,6 +446,27 @@ describe('token: refresh_token', () => {
       ),
     )
   }
+
+  it('leaves the site cap untouched for an unknown grant or a foreign client', async () => {
+    const missing = refreshDeps({ grant: undefined })
+    await expectInvalidGrant(token(refreshForm(), missing.value))
+    expect(missing.capSite).not.toHaveBeenCalled()
+    const foreign = refreshDeps()
+    await expectInvalidGrant(
+      token(refreshForm({ client_id: `dcr_${'b'.repeat(22)}` }), foreign.value),
+    )
+    expect(foreign.capSite).not.toHaveBeenCalled()
+  })
+
+  it('counts the site cap for a real grant and refuses when it is hit', async () => {
+    const d = refreshDeps()
+    d.capSite.mockResolvedValue({ ok: false, message: 'Too many token requests.', resetAt: RNOW })
+    const result = await token(refreshForm(), d.value)
+    expect(result.statusCode).toBe(429)
+    expect(d.capSite).toHaveBeenCalledWith('TOKEN')
+    expect(d.updates).toHaveLength(0)
+    expect(d.revoke).not.toHaveBeenCalled()
+  })
 
   it('rotates the refresh token and records the previous hash', async () => {
     const d = refreshDeps()

@@ -170,7 +170,13 @@ export function protocolGate(
     return { ok: false, result: unsupportedVersion(id, headerVersion) }
   }
   const bodyVersion = asString(metaVersion)
-  if (bodyVersion !== undefined && !MODERN_PROTOCOL_VERSIONS.includes(bodyVersion)) {
+  if (bodyVersion === undefined) {
+    return {
+      ok: false,
+      result: fail(id, INVALID_PARAMS, `_meta["${VERSION_META_KEY}"] must be a string.`, 400),
+    }
+  }
+  if (!MODERN_PROTOCOL_VERSIONS.includes(bodyVersion)) {
     return { ok: false, result: unsupportedVersion(id, bodyVersion) }
   }
   if (headerVersion === undefined || headerVersion !== bodyVersion) {
@@ -251,7 +257,9 @@ export async function handleRpc(
       return reply(id, { result: complete({ tools: deps.tools.list() }) })
     case 'tools/call': {
       const params = callParams.safeParse(message.params)
-      if (!params.success) return fail(id, INVALID_PARAMS, 'Invalid tools/call params.')
+      if (!params.success) {
+        return fail(id, INVALID_PARAMS, 'Invalid tools/call params.', modern ? 400 : 200)
+      }
       const result = await deps.tools.call(params.data.name, params.data.arguments ?? {})
       if (result === undefined) return fail(id, INVALID_PARAMS, `Unknown tool: ${params.data.name}`)
       return reply(id, { result: complete(result) })

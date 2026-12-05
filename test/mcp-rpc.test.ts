@@ -300,3 +300,41 @@ describe('handleRpc modern', () => {
     expect(discover.result.statusCode).toBe(200)
   })
 })
+
+describe('modern invalid params', () => {
+  const versionless = (meta?: Record<string, unknown>): RpcMessage => ({
+    method: 'tools/call',
+    id: 9,
+    params: { name: 'list_links', arguments: {}, ...(meta ? { _meta: meta } : {}) },
+  })
+
+  it.each([
+    ['missing', versionless()],
+    ['missing from _meta', versionless({})],
+    ['not a string', versionless({ 'io.modelcontextprotocol/protocolVersion': 20260728 })],
+  ])('answers 400 -32602 when the body version is %s', (_name, message) => {
+    const body = gateError(modernHeaders, message)
+    expect(body.id).toBe(9)
+    expect(body.error.code).toBe(-32602)
+  })
+
+  it('answers malformed modern tools/call params with 400 -32602', async () => {
+    const message: RpcMessage = {
+      method: 'tools/call',
+      id: 4,
+      params: { _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN } },
+    }
+    const result = await handleRpc(message, deps(), 'modern')
+    expect(result.statusCode).toBe(400)
+    expect(parse(result.body).error.code).toBe(-32602)
+  })
+
+  it('keeps malformed legacy params at 200 -32602', async () => {
+    const call = await handleRpc({ method: 'tools/call', id: 4, params: {} }, deps(), 'legacy')
+    expect(call.statusCode).toBe(200)
+    expect(parse(call.body).error.code).toBe(-32602)
+    const init = await handleRpc({ method: 'initialize', id: 5, params: {} }, deps(), 'legacy')
+    expect(init.statusCode).toBe(200)
+    expect(parse(init.body).error.code).toBe(-32602)
+  })
+})

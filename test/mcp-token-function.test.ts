@@ -66,6 +66,16 @@ describe('mcp-token function, signature mode', () => {
     expect(result).toBe(req)
   })
 
+  it.each(['Bearer', 'bearer', 'BEARER'])(
+    'accepts the %s scheme and extra spaces',
+    async (scheme) => {
+      for (const gap of [' ', '  ']) {
+        const { req, result } = await run(`${scheme}${gap}${token()}`)
+        expect(result).toBe(req)
+      }
+    },
+  )
+
   it.each([
     ['no header', undefined],
     ['a Basic header', 'Basic dXNlcjpwYXNz'],
@@ -92,6 +102,13 @@ describe('mcp-token function, shape mode', () => {
   it('passes a wrong signature with the right aud and a future exp', () => {
     const { req, result } = run(`Bearer ${token({}, 'x'.repeat(64))}`)
     expect(result).toBe(req)
+  })
+
+  it.each(['Bearer', 'bearer', 'BEARER'])('accepts the %s scheme and extra spaces', (scheme) => {
+    for (const gap of [' ', '  ']) {
+      const { req, result } = run(`${scheme}${gap}${token({}, 'x'.repeat(64))}`)
+      expect(result).toBe(req)
+    }
   })
 
   it.each([

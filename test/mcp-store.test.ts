@@ -1,15 +1,21 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
 import { mcpSiteFromSettings } from '../functions/mcp/context.js'
+import { authorize } from '../functions/mcp/authorize.js'
+import type { McpSite } from '../functions/mcp/context.js'
+import { BusyError } from '../functions/mcp/limits.js'
 import {
   dynamoMcpStore,
   type ClientDoc,
+  type McpStore,
   type RegisteredClient,
 } from '../functions/mcp/mcp-store.js'
+import type { PendingRequest } from '../src/shared/mcp-oauth.js'
 import type { DocCommand, DocOutput, DocSend } from '../functions/app/dynamo.js'
 import type { RuntimeSettings } from '../src/shared/settings.js'
 
 const NOW = Date.parse('2026-12-05T10:00:00Z')
+const DCR = `dcr_${'a'.repeat(22)}`
 
 interface Input {
   Item?: Record<string, unknown>
@@ -126,5 +132,96 @@ describe('mcpSiteFromSettings', () => {
       expect(site.published).toBe(published)
       expect(site.mcpHost).toBe('mcp.dxb.io')
     }
+  })
+})
+
+function hasUndefined(value: unknown): boolean {
+  if (value === undefined) return true
+  if (Array.isArray(value)) return value.some(hasUndefined)
+  if (typeof value === 'object' && value !== null) return Object.values(value).some(hasUndefined)
+  return false
+}
+
+// Throws like lib-dynamodb's marshaller without removeUndefinedValues.
+function strictSend(out: DocOutput = {}): { send: DocSend; inputs: Input[] } {
+  const inputs: Input[] = []
+  const send = (command: DocCommand) => {
+    const input = command.input as Input
+    if (hasUndefined([input.Item ?? {}, input.ExpressionAttributeValues ?? {}])) {
+      return Promise.reject(new Error('Pass options.removeUndefinedValues=true'))
+    }
+    inputs.push(input)
+    return Promise.resolve(out)
+  }
+  return { send, inputs }
+}
+
+describe('mcp store writes no undefined values', () => {
+  it('keeps every item free of undefined', async () => {
+    const { send, inputs } = strictSend()
+    const store = dynamoMcpStore('t', send)
+    await store.putPending({
+      requestId: 'r',
+      clientId: 'c',
+      clientName: 'n',
+      clientDomain: 'd',
+      redirectUri: 'https://x/cb',
+      codeChallenge: 'ch',
+      resource: 'https://x/mcp',
+      expiresAt: NOW + 1,
+    })
+    await store.putClient({ clientId: 'c', clientName: 'n', redirectUris: [], createdAt: 't' }, NOW)
+    await store.touchClient('c', NOW)
+    await store.putClientDoc('h', { clientId: 'c', clientName: 'n', redirectUris: [] }, NOW)
+    expect(inputs).toHaveLength(4)
+  })
+
+  it('stores a sign-in request that has no state', async () => {
+    const { send, inputs } = strictSend({
+      Item: {
+        clientId: DCR,
+        clientName: 'A',
+        redirectUris: ['https://a.example/cb'],
+        expiresAt: NOW + 1,
+      },
+    })
+    const result = await authorize(
+      {
+        response_type: 'code',
+        client_id: DCR,
+        redirect_uri: 'https://a.example/cb',
+        code_challenge: 'b'.repeat(43),
+        code_challenge_method: 'S256',
+      },
+      {
+        site: { mcpHost: 'mcp.example.com', appOrigin: 'https://app.example.com' } as McpSite,
+        store: dynamoMcpStore('t', send),
+        caps: { site: () => Promise.resolve({ ok: true }) },
+        fetchClientDoc: () => Promise.reject(new Error('unused')),
+        now: () => NOW,
+      },
+    )
+    expect(result.statusCode).toBe(302)
+    const pending = inputs.find((input) => input.ConditionExpression === 'attribute_not_exists(pk)')
+    expect(pending?.Item).not.toHaveProperty('state')
+  })
+})
+
+describe('mcp store under throttling', () => {
+  const throttled = () => {
+    const error = new Error('slow down')
+    error.name = 'ProvisionedThroughputExceededException'
+    return vi.fn(() => Promise.reject(error)) as unknown as DocSend
+  }
+
+  it.each([
+    ['putPending', (s: McpStore) => s.putPending({} as PendingRequest)],
+    ['putClient', (s: McpStore) => s.putClient({} as RegisteredClient, NOW)],
+    ['getClient', (s: McpStore) => s.getClient('c', NOW)],
+    ['touchClient', (s: McpStore) => s.touchClient('c', NOW)],
+    ['getClientDoc', (s: McpStore) => s.getClientDoc('h', NOW)],
+    ['putClientDoc', (s: McpStore) => s.putClientDoc('h', {} as ClientDoc, NOW)],
+  ])('%s throws BusyError', async (_name, run) => {
+    await expect(run(dynamoMcpStore('t', throttled()))).rejects.toBeInstanceOf(BusyError)
   })
 })

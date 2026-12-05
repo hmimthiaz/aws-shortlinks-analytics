@@ -104,13 +104,14 @@ function errorRedirect(
 
 export async function authorize(query: Query, deps: AuthorizeDeps): Promise<McpResult> {
   try {
-    const cap = await deps.caps.site('AUTHORIZE')
-    if (!cap.ok) return htmlError(429, 'Too many sign-in requests', cap.message)
+    return await authorizeRequest(query, deps)
   } catch (error) {
     if (error instanceof BusyError) return htmlError(503, 'Busy', 'Busy, try later.')
     throw error
   }
+}
 
+async function authorizeRequest(query: Query, deps: AuthorizeDeps): Promise<McpResult> {
   const clientId = query.client_id
   const redirectUri = query.redirect_uri
   if (!presentParam(clientId) || !presentParam(redirectUri)) {
@@ -140,6 +141,9 @@ export async function authorize(query: Query, deps: AuthorizeDeps): Promise<McpR
     )
   }
 
+  const cap = await deps.caps.site('AUTHORIZE')
+  if (!cap.ok) return htmlError(429, 'Too many sign-in requests', cap.message)
+
   if (client.registered) await deps.store.touchClient(clientId, now)
   const random = deps.random ?? randomBytes
   const requestId = random(16).toString('base64url')
@@ -150,7 +154,7 @@ export async function authorize(query: Query, deps: AuthorizeDeps): Promise<McpR
     clientDomain: client.clientDomain,
     redirectUri,
     codeChallenge: query.code_challenge as string,
-    state: query.state,
+    ...(query.state === undefined ? {} : { state: query.state }),
     resource,
     expiresAt: now + PENDING_TTL_MS,
   })

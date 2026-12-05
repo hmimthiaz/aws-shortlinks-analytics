@@ -119,17 +119,25 @@ export async function register(
   deps: RegisterDeps,
 ): Promise<McpResult> {
   try {
-    const cap = await deps.caps.site('REGISTER')
-    if (!cap.ok) return oauthError(429, 'temporarily_unavailable', cap.message)
+    return await registerClient(event, deps)
   } catch (error) {
     if (error instanceof BusyError) {
       return oauthError(503, 'temporarily_unavailable', 'Busy, try later.')
     }
     throw error
   }
+}
 
+async function registerClient(
+  event: APIGatewayProxyEventV2,
+  deps: RegisterDeps,
+): Promise<McpResult> {
   const parsed = parseMetadata(event)
   if (!parsed.ok) return parsed.result
+
+  const cap = await deps.caps.site('REGISTER')
+  if (!cap.ok) return oauthError(429, 'temporarily_unavailable', cap.message)
+
   const { redirectUris } = parsed.value
   const firstHost = new URL(redirectUris[0] as string).hostname
   const clientName = cleanClientName(parsed.value.clientName, firstHost)
