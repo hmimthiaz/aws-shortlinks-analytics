@@ -187,7 +187,7 @@ Leave all three `null` until your account's Lambda concurrency limit is raised. 
 
 - Set `SHORTLINKS_BLOCKED_CODES` to use another path.
 - The file holds `groups`, each a list of entries, and an optional `credits` list. Group names are only labels; every entry in every group applies.
-- The config check, and so synth, fails if the file is missing, empty, not valid JSON, has an unknown top-level key, or has an entry that does not compile.
+- The check in [step 9](deploy/09-install.md) and synth, diff and deploy fail if the file is missing, empty, not valid JSON, has an unknown top-level key, or has an entry that does not compile.
 - The file is copied next to the app and MCP Lambda bundles and read at cold start. If it cannot be read, the Lambda fails to start, so a missing list never lets a code through.
 - Matching ignores case, `-` and `_`, and treats look-alikes as the letter they imitate: `0` as `o`, `1` and `l` as `i`, `3` as `e`, `4` as `a`, `5` as `s`, `7` as `t`, `8` as `b`. This is the canonical form.
 
