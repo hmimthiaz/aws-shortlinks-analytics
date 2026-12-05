@@ -48,7 +48,7 @@ const features = (more: Partial<SiteValues> = {}, limits: Partial<Limits> = {}):
 const articles = (html: string): string[] => html.match(/<article class="[^"]*"/g) ?? []
 
 describe('home features', () => {
-  it('renders the six cards with UTM pass-through on', () => {
+  it('renders the seven cards with UTM pass-through on', () => {
     const html = features()
     expect(html).toContain('Everything a short link should do. Nothing creepy.')
     expect(html).toContain('Click stats per link')
@@ -62,7 +62,8 @@ describe('home features', () => {
       '<article class="bento-card md:col-span-2"',
       '<article class="bento-card md:col-span-2"',
       '<article class="bento-card md:col-span-2"',
-      '<article class="bento-card bento-wide md:col-span-6"',
+      '<article class="bento-card md:col-span-4"',
+      '<article class="bento-card md:col-span-2"',
     ])
   })
 
@@ -73,8 +74,38 @@ describe('home features', () => {
     expect(articles(html).slice(2)).toEqual([
       '<article class="bento-card md:col-span-3"',
       '<article class="bento-card md:col-span-3"',
-      '<article class="bento-card bento-wide md:col-span-6"',
+      '<article class="bento-card md:col-span-4"',
+      '<article class="bento-card md:col-span-2"',
     ])
+  })
+
+  it.each([
+    [false, false, 6],
+    [true, false, 7],
+    [false, true, 7],
+    [true, true, 8],
+  ])('lays out utm %s mcp %s as %i cards in rows of six', (utm, mcp, count) => {
+    const html = features({
+      passUtmTags: utm,
+      ...(mcp ? { mcp: { host: 'mcp.example.com', paused: false, callsPerDay: 200 } } : {}),
+    })
+    const tags = articles(html)
+    expect(tags).toHaveLength(count)
+    const spans = tags.map((t) => Number(/md:col-span-(\d)/.exec(t)?.[1]))
+    expect(spans.reduce((a, b) => a + b, 0) % 6).toBe(0)
+    let row = 0
+    for (const span of spans) {
+      row += span
+      expect(row).toBeLessThanOrEqual(6)
+      if (row === 6) row = 0
+    }
+    expect(row).toBe(0)
+    expect(html).toContain('QR codes')
+    expect(html).toContain('<svg')
+    expect(html).not.toContain('qr-code')
+    expect(html).toContain('<b>Delete</b>')
+    expect(html.includes('Works with your AI')).toBe(mcp)
+    expect(html.includes('href="/mcp"')).toBe(mcp)
   })
 
   it.each([
@@ -118,6 +149,6 @@ describe('home features', () => {
 
   it('hides every illustration from assistive technology', () => {
     const html = features()
-    expect(html.match(/class="bento-art[^"]*" aria-hidden="true"/g)).toHaveLength(6)
+    expect(html.match(/class="bento-art[^"]*" aria-hidden="true"/g)).toHaveLength(7)
   })
 })

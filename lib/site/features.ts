@@ -1,3 +1,4 @@
+import { qrMatrix, qrSvgText, qrUrl } from '../../src/shared/qr.js'
 import type { HtmlValues } from '../site-bucket.js'
 import { lucideIcon } from './icons.js'
 import type { PageContext } from './sections.js'
@@ -125,14 +126,40 @@ function controlCard(editCooldownHours: number, html: HtmlValues): string {
   const art = `<div class="bento-art grid content-center gap-2 sm:grid-cols-2" aria-hidden="true">
             <div class="ctrl">${lucideIcon('pencil', 'size-4')}<div><b>Edit</b><span>New destination, same link</span></div></div>
             <div class="ctrl"><span class="toggle-demo"><i></i></span><div><b>Pause</b><span>Switch it off, keep it</span></div></div>
-            <div class="ctrl">${lucideIcon('qr-code', 'size-4')}<div><b>QR code</b><span>PNG or SVG; scans count as clicks</span></div></div>
+            <div class="ctrl">${lucideIcon('trash-2', 'size-4')}<div><b>Delete</b><span>Off your list, not gone yet</span></div></div>
             <div class="ctrl">${lucideIcon('undo-2', 'size-4')}<div><b>Restore</b><span>Within ${recovery}</span></div></div>
+          </div>`
+  return card(
+    'md:col-span-4',
+    art,
+    'Yours to control',
+    `${editWording(editCooldownHours)}, pause it, or delete it and restore it within ${recovery}.`,
+  )
+}
+
+function qrCard(domain: string): string {
+  const qr = qrSvgText(qrMatrix(qrUrl(domain, 'k7f2qax')), 160)
+  const art = `<div class="bento-art flex items-center justify-center" aria-hidden="true">
+            ${qr}
+          </div>`
+  return card(
+    'md:col-span-2',
+    art,
+    'QR codes',
+    'Every link has a QR code. Download it as PNG or SVG; scans count as clicks.',
+  )
+}
+
+function aiCard(siteName: string): string {
+  const art = `<div class="bento-art flex flex-col justify-center gap-3 text-sm" aria-hidden="true">
+            <div class="chip self-start">Make a short link for example.org/launch</div>
+            <div class="url-box self-end">Done: ${siteName}/m3xw9pe</div>
           </div>`
   return card(
     'bento-wide md:col-span-6',
     art,
-    'Yours to control',
-    `${editWording(editCooldownHours)}, pause it, or delete it and restore it within ${recovery}. Download a QR code as PNG or SVG; scans count as clicks.`,
+    'Works with your AI',
+    'Members can connect Claude, ChatGPT, Cursor and other MCP apps to create links and check clicks. <a class="link" href="/mcp">How it works</a>',
   )
 }
 
@@ -147,6 +174,8 @@ export function renderFeatures(ctx: PageContext): string {
     inviteCard(rowTwoSpan, invitesEnabled, siteName),
     passUtmTags ? campaignCard(rowTwoSpan, siteName) : '',
     controlCard(limits.editCooldownHours, ctx.html),
+    qrCard(ctx.values.domain),
+    ctx.values.mcp ? aiCard(siteName) : '',
   ]
   return `<section id="features" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-16">
       <div class="mx-auto max-w-2xl text-center">
