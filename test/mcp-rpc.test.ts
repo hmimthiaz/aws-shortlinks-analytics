@@ -311,17 +311,9 @@ describe('modern invalid params', () => {
   it.each([
     ['missing', versionless()],
     ['missing from _meta', versionless({})],
-  ])('answers 400 -32020 when a modern header comes with the body version %s', (_name, message) => {
+    ['not a string', versionless({ 'io.modelcontextprotocol/protocolVersion': 20260728 })],
+  ])('answers 400 -32602 when the body version is %s', (_name, message) => {
     const body = gateError(modernHeaders, message)
-    expect(body.id).toBe(9)
-    expect(body.error.code).toBe(-32020)
-  })
-
-  it('answers 400 -32602 when the body version is not a string', () => {
-    const body = gateError(
-      modernHeaders,
-      versionless({ 'io.modelcontextprotocol/protocolVersion': 20260728 }),
-    )
     expect(body.id).toBe(9)
     expect(body.error).toEqual({
       code: -32602,
