@@ -60,8 +60,8 @@ An optional connector that lets members manage their own short links from an AI 
 | `limits.mcpCallsPerDay` | plan default | Tool calls per day for the whole site: 20,000 on `free`, 50,000 on `pro`, unless set. |
 | `limits.mcpConnectionsPerMember` | 3 | Apps one member can have connected. |
 | `limits.mcpRegistrationsPerDay` | 100 | Valid app registrations per day, whole site. |
-| `limits.mcpAuthorizeRequestsPerDay` | 2,000 | Valid sign-in starts per day, whole site. |
-| `limits.mcpTokenRequestsPerDay` | 20,000 | Token requests for a real code or connection, and revoke requests, per day, whole site. |
+| `limits.mcpAuthorizeRequestsPerDay` | 2,000 | Sign-in starts per day, whole site: valid ones, and any that must fetch an app's client document. |
+| `limits.mcpTokenRequestsPerDay` | 20,000 | Token and revoke requests for a real code or connection, per day, whole site. |
 | `limits.mcpTokenRequestsPerGrantPerHour` | 30 | Token and revoke requests per connection per hour. |
 
 - Link limits are the app's, and they apply to the admin too: `linksPerUserPerDay`, `editCooldownHours`, the safety check limits and the recovery window. See [Members](members.md#links) and [Link safety](link-safety.md).

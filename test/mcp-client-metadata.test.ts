@@ -50,8 +50,15 @@ function harness(
       return response instanceof Error ? Promise.reject(response) : Promise.resolve(response)
     },
   }
+  const fetcher = createClientMetadataFetcher(deps)
+  const gates: string[] = []
   return {
-    fetchDoc: createClientMetadataFetcher(deps),
+    fetchDoc: (clientId: string, allow = true) =>
+      fetcher(clientId, () => {
+        gates.push(clientId)
+        return Promise.resolve(allow)
+      }),
+    gates,
     puts,
     resolved,
     requested,
@@ -62,6 +69,21 @@ function harness(
 }
 
 describe('createClientMetadataFetcher', () => {
+  it('asks before an outbound fetch and stops when refused', async () => {
+    const h = harness()
+    expect(await h.fetchDoc(URL_ID, false)).toEqual({ ok: false, reason: 'refused' })
+    expect(h.gates).toEqual([URL_ID])
+    expect(h.resolved).toEqual([])
+    expect(h.requested).toEqual([])
+  })
+
+  it('serves a cached document without asking', async () => {
+    const h = harness()
+    await h.fetchDoc(URL_ID)
+    await h.fetchDoc(URL_ID)
+    expect(h.gates).toEqual([URL_ID])
+  })
+
   it('fetches, validates and caches a valid document', async () => {
     const h = harness()
     const first: ClientDocResult = await h.fetchDoc(URL_ID)

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { authorize, type AuthorizeDeps } from '../functions/mcp/authorize.js'
-import type { ClientDocResult } from '../functions/mcp/client-metadata.js'
+import {
+  createClientMetadataFetcher,
+  type ClientDocResult,
+} from '../functions/mcp/client-metadata.js'
 import type { McpSite } from '../functions/mcp/context.js'
 import { BusyError, type CapResult } from '../functions/mcp/limits.js'
 import type { RegisteredClient } from '../functions/mcp/mcp-store.js'
@@ -98,7 +101,7 @@ describe('authorize', () => {
       d.value,
     )
     expect(result.statusCode).toBe(302)
-    expect(d.fetchClientDoc).toHaveBeenCalledWith(clientId)
+    expect(d.fetchClientDoc).toHaveBeenCalledWith(clientId, expect.any(Function))
     expect(d.getClient).not.toHaveBeenCalled()
     expect(d.touchClient).not.toHaveBeenCalled()
     expect(d.putPending.mock.calls[0]?.[0 as never]).toMatchObject({
@@ -232,6 +235,67 @@ describe('authorize', () => {
     const result = await authorize(query(), d.value)
     expect(result.statusCode).toBe(503)
     expect(result.body).toContain('Busy, try later.')
+  })
+
+  describe('with a real metadata fetcher', () => {
+    const TOOL = 'https://tool.example.net/client.json'
+    const TOOL_CB = 'https://tool.example.net/cb'
+    const toolDoc = { clientId: TOOL, clientName: 'Tool', redirectUris: [TOOL_CB] }
+
+    function fetching(cap: CapResult, cached: boolean) {
+      const d = deps({ cap })
+      const resolve = vi.fn(() =>
+        Promise.resolve([{ address: '93.184.216.34', family: 4 as const }]),
+      )
+      const request = vi.fn(() =>
+        Promise.resolve({
+          status: 200,
+          body: JSON.stringify({ client_id: TOOL, client_name: 'Tool', redirect_uris: [TOOL_CB] }),
+        }),
+      )
+      const fetcher = createClientMetadataFetcher({
+        store: {
+          getClientDoc: () => Promise.resolve(cached ? toolDoc : undefined),
+          putClientDoc: () => Promise.resolve(),
+        },
+        now: () => NOW,
+        resolve,
+        request,
+      })
+      return { d, resolve, request, value: { ...d.value, fetchClientDoc: fetcher } }
+    }
+
+    it('counts an uncached https client before anything is fetched', async () => {
+      const f = fetching({ ok: false, message: 'Try again later.', resetAt: NOW + 1000 }, false)
+      const result = await authorize(query({ client_id: TOOL, redirect_uri: TOOL_CB }), f.value)
+      expect(result.statusCode).toBe(429)
+      expect(f.d.capSite).toHaveBeenCalledTimes(1)
+      expect(f.resolve).not.toHaveBeenCalled()
+      expect(f.request).not.toHaveBeenCalled()
+      expect(f.d.putPending).not.toHaveBeenCalled()
+    })
+
+    it('counts an uncached https client once', async () => {
+      const f = fetching({ ok: true }, false)
+      const result = await authorize(query({ client_id: TOOL, redirect_uri: TOOL_CB }), f.value)
+      expect(result.statusCode).toBe(302)
+      expect(f.d.capSite).toHaveBeenCalledTimes(1)
+      expect(f.request).toHaveBeenCalledTimes(1)
+    })
+
+    it('counts a cached https client only for a valid request', async () => {
+      const bad = fetching({ ok: true }, true)
+      await authorize(
+        query({ client_id: TOOL, redirect_uri: TOOL_CB, response_type: 'token' }),
+        bad.value,
+      )
+      expect(bad.d.capSite).not.toHaveBeenCalled()
+      const good = fetching({ ok: true }, true)
+      const result = await authorize(query({ client_id: TOOL, redirect_uri: TOOL_CB }), good.value)
+      expect(result.statusCode).toBe(302)
+      expect(good.d.capSite).toHaveBeenCalledTimes(1)
+      expect(good.request).not.toHaveBeenCalled()
+    })
   })
 
   it('refuses an expired registration as an unknown app', async () => {

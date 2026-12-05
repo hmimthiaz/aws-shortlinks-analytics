@@ -1,18 +1,18 @@
 import { randomBytes } from 'node:crypto'
 import { MCP_SCOPE, PENDING_TTL_MS, mcpIssuer, mcpResource } from '../../src/shared/mcp-oauth.js'
 import { redirect } from '../app/http.js'
-import type { ClientDocResult } from './client-metadata.js'
+import type { ClientDocFetcher } from './client-metadata.js'
 import { DCR_CLIENT_ID, redirectMatches } from './clients.js'
 import type { McpSite } from './context.js'
 import { htmlError, type McpResult } from './http.js'
-import { BusyError, type PreSignInCaps } from './limits.js'
+import { BusyError, type CapResult, type PreSignInCaps } from './limits.js'
 import type { McpStore } from './mcp-store.js'
 
 export interface AuthorizeDeps {
   site: McpSite
   store: Pick<McpStore, 'getClient' | 'touchClient' | 'putPending'>
   caps: Pick<PreSignInCaps, 'site'>
-  fetchClientDoc: (clientId: string) => Promise<ClientDocResult>
+  fetchClientDoc: ClientDocFetcher
   now: () => number
   random?: (n: number) => Buffer
 }
@@ -37,14 +37,28 @@ function presentParam(value: string | undefined): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= MAX_PARAM_LENGTH
 }
 
+// Counts AUTHORIZE at most once per request: before an outbound fetch, or once the request is valid.
+class AuthorizeCap {
+  result: CapResult | undefined
+  constructor(private readonly caps: AuthorizeDeps['caps']) {}
+
+  async count(): Promise<CapResult> {
+    this.result ??= await this.caps.site('AUTHORIZE')
+    return this.result
+  }
+}
+
+const tooMany = (message: string) => htmlError(429, 'Too many sign-in requests', message)
+
 async function resolveClient(
   clientId: string,
   redirectUri: string,
   deps: AuthorizeDeps,
   now: number,
+  cap: AuthorizeCap,
 ): Promise<Client | undefined> {
   if (clientId.startsWith('https://')) {
-    const result = await deps.fetchClientDoc(clientId)
+    const result = await deps.fetchClientDoc(clientId, async () => (await cap.count()).ok)
     if (!result.ok) return undefined
     return {
       clientName: result.doc.clientName,
@@ -119,7 +133,9 @@ async function authorizeRequest(query: Query, deps: AuthorizeDeps): Promise<McpR
   }
 
   const now = deps.now()
-  const client = await resolveClient(clientId, redirectUri, deps, now)
+  const cap = new AuthorizeCap(deps.caps)
+  const client = await resolveClient(clientId, redirectUri, deps, now, cap)
+  if (cap.result && !cap.result.ok) return tooMany(cap.result.message)
   if (!client) return unknownApp()
   if (!redirectMatches(client.redirectUris, redirectUri)) {
     return htmlError(
@@ -141,8 +157,8 @@ async function authorizeRequest(query: Query, deps: AuthorizeDeps): Promise<McpR
     )
   }
 
-  const cap = await deps.caps.site('AUTHORIZE')
-  if (!cap.ok) return htmlError(429, 'Too many sign-in requests', cap.message)
+  const counted = await cap.count()
+  if (!counted.ok) return tooMany(counted.message)
 
   if (client.registered) await deps.store.touchClient(clientId, now)
   const random = deps.random ?? randomBytes

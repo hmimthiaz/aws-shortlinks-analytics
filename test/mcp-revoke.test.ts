@@ -27,10 +27,10 @@ const grantItem = (): GrantItem =>
     expiresAt: NOW + 60_000,
   }) as GrantItem
 
-function setup(options: { siteCap?: CapResult; warm?: CapResult } = {}) {
+function setup(options: { siteCap?: CapResult; warm?: CapResult; grant?: GrantItem } = {}) {
   const capSite = vi.fn((): Promise<CapResult> => Promise.resolve(options.siteCap ?? { ok: true }))
   const grantHour = vi.fn((): Promise<CapResult> => Promise.resolve({ ok: true }))
-  const get = vi.fn(() => Promise.resolve(grantItem()))
+  const get = vi.fn(() => Promise.resolve('grant' in options ? options.grant : grantItem()))
   const revokeGrant = vi.fn(() => Promise.resolve())
   const value = {
     site,
@@ -122,6 +122,18 @@ describe('revoke', () => {
     const g = await revoke(event({ token: 'garbage' }), t.value)
     expect(g.statusCode).toBe(200)
     expect(t.capSite).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the site cap untouched for an unknown grant or a foreign client', async () => {
+    const missing = setup({ grant: undefined })
+    const r = await revoke(event({ token: refreshToken(), client_id: CLIENT_C }), missing.value)
+    expect(r.statusCode).toBe(200)
+    expect(missing.capSite).not.toHaveBeenCalled()
+    const foreign = setup()
+    await revoke(event({ token: refreshToken(), client_id: CLIENT_D }), foreign.value)
+    await revoke(event({ token: refreshToken('r'.repeat(43)), client_id: CLIENT_C }), foreign.value)
+    expect(foreign.capSite).not.toHaveBeenCalled()
+    expect(foreign.revokeGrant).not.toHaveBeenCalled()
   })
 
   it('answers 429 on a warm refusal before any cap write or grant read', async () => {

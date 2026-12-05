@@ -35,15 +35,14 @@ function owns(target: Target, grant: GrantItem, clientId: string | null): boolea
 async function revokeTarget(target: Target, clientId: string | null, deps: TokenDeps) {
   const warm = deps.caps.warm(target.grantId)
   if (warm && !warm.ok) return capRefused(warm)
-  const siteCap = await deps.caps.site('TOKEN')
-  if (!siteCap.ok) return capRefused(siteCap)
   const grantCap = await deps.caps.grantHour(target.grantId)
   if (!grantCap.ok) return capRefused(grantCap)
 
   const grant = await busyOnThrottle(deps.grants.get(target.grantId))
-  if (grant && owns(target, grant, clientId)) {
-    await busyOnThrottle(deps.grants.revoke(grant.grantId, grant.googleSub))
-  }
+  if (!grant || !owns(target, grant, clientId)) return undefined
+  const siteCap = await deps.caps.site('TOKEN')
+  if (!siteCap.ok) return capRefused(siteCap)
+  await busyOnThrottle(deps.grants.revoke(grant.grantId, grant.googleSub))
   return undefined
 }
 

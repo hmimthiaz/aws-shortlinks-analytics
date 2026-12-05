@@ -8,7 +8,7 @@ import { cleanClientName, redirectUriAllowed } from './clients.js'
 import type { ClientDoc, McpStore } from './mcp-store.js'
 
 type FailReason =
-  'bad_url' | 'not_public' | 'unreachable' | 'bad_status' | 'too_large' | 'bad_document'
+  'bad_url' | 'refused' | 'not_public' | 'unreachable' | 'bad_status' | 'too_large' | 'bad_document'
 
 export type ClientDocResult = { ok: true; doc: ClientDoc } | { ok: false; reason: FailReason }
 
@@ -66,10 +66,14 @@ function parseDocument(body: string, clientId: string, host: string): ClientDoc 
   }
 }
 
-export function createClientMetadataFetcher(
-  deps: MetadataDeps,
-): (clientId: string) => Promise<ClientDocResult> {
-  return async (clientId) => {
+/** beforeFetch runs only on a cache miss, before any outbound lookup; false stops the fetch. */
+export type ClientDocFetcher = (
+  clientId: string,
+  beforeFetch: () => Promise<boolean>,
+) => Promise<ClientDocResult>
+
+export function createClientMetadataFetcher(deps: MetadataDeps): ClientDocFetcher {
+  return async (clientId, beforeFetch) => {
     const url = parseClientUrl(clientId)
     if (!url) return fail('bad_url')
 
@@ -77,6 +81,7 @@ export function createClientMetadataFetcher(
     const now = deps.now()
     const cached = await deps.store.getClientDoc(hash, now)
     if (cached) return { ok: true, doc: cached }
+    if (!(await beforeFetch())) return fail('refused')
 
     const host = url.hostname.replace(/^\[(.*)\]$/, '$1')
     let answers: { address: string; family: 4 | 6 }[]
