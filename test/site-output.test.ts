@@ -154,6 +154,39 @@ describe.each(VALUE_SETS)('site output: %s', (_name, siteValues) => {
   })
 })
 
+const PUBLIC_MARKDOWN = ['index.md', 'about.md', 'contact.md', 'terms.md', 'privacy.md']
+const TAG_LIKE = /<[a-z/]/i
+
+const withoutCode = (markdown: string): string =>
+  markdown.replace(/^```[\s\S]*?^```/gm, '').replace(/`[^`\n]*`/g, '')
+
+describe.each(VALUE_SETS)('site Markdown: %s', (_name, siteValues) => {
+  const site = renderSite(SITE_DIR, siteValues)
+  const mcpPublished = siteValues.mcp !== undefined
+  const markdown = [...site].filter(([key]) => key.endsWith('.md'))
+
+  it('writes a Markdown copy of each public page and none for error pages', () => {
+    expect(markdown.map(([key]) => key).sort()).toEqual(
+      [...PUBLIC_MARKDOWN, ...(mcpPublished ? ['mcp.md'] : [])].sort(),
+    )
+    expect(site.has('404.md')).toBe(false)
+  })
+
+  it.each(markdown)('%s is plain Markdown with a title', (_key, text) => {
+    expect(text.startsWith('# ')).toBe(true)
+    expect(text.endsWith('\n')).toBe(true)
+    expect(text.endsWith('\n\n')).toBe(false)
+    expect(text).not.toContain('\n\n\n')
+    expect(withoutCode(text)).not.toMatch(TAG_LIKE)
+  })
+
+  it('carries the About page first heading', () => {
+    const heading = /<main[\s\S]*?<h[1-4][^>]*>([^<]+)</.exec(site.get('about.html') ?? '')?.[1]
+    expect(heading).toBeDefined()
+    expect(site.get('about.md')).toContain(heading?.trim())
+  })
+})
+
 describe('URL attribute scan', () => {
   it('ignores xmlns and reads srcset candidates and meta content', () => {
     const html =

@@ -12,6 +12,7 @@ import { days } from '../src/shared/time.js'
 import { siteHosts } from './naming.js'
 import { acknowledge } from './nag.js'
 import { escapeHtml } from './site/html.js'
+import { pageMarkdown } from './site/markdown.js'
 import { fillValues, renderPage } from './site/page.js'
 import type { PageContext } from './site/sections.js'
 import { BINARY_DIRS } from './typed-files.js'
@@ -249,6 +250,12 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
         ? renderPage(body, pageContext(key, values), analyticsPolicy)
         : fillValues(body, html),
     )
+  }
+  for (const { file } of sitePages({ mcpPublished: values.mcp !== undefined })) {
+    const page = rendered.get(file)
+    if (page !== undefined) {
+      rendered.set(file.replace(/\.html$/, '.md'), pageMarkdown(page, file, values))
+    }
   }
   const cssSource = join(dir, SITE_CSS_SOURCE)
   if (existsSync(cssSource)) rendered.set('assets/site.css', compileTailwindCss(cssSource))

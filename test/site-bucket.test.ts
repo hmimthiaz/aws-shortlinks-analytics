@@ -86,16 +86,21 @@ describe('renderSite', () => {
     expect([...site.keys()].sort()).toEqual([
       '404.html',
       'about.html',
+      'about.md',
       'assets/consent.js',
       'assets/contact.js',
       'assets/menu.js',
       'assets/site.css',
       'contact.html',
+      'contact.md',
       'index.html',
+      'index.md',
       'link-disabled.html',
       'link-removed.html',
       'privacy.html',
+      'privacy.md',
       'terms.html',
+      'terms.md',
     ])
   })
 
