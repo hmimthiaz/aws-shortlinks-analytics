@@ -3,12 +3,7 @@ import {
   ConditionalCheckFailedException,
   TransactionCanceledException,
 } from '@aws-sdk/client-dynamodb'
-import {
-  DeleteCommand,
-  GetCommand,
-  TransactWriteCommand,
-  UpdateCommand,
-} from '@aws-sdk/lib-dynamodb'
+import { GetCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { MAX_CLIENT_ID_LENGTH } from './client-metadata.js'
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import {
@@ -111,6 +106,7 @@ function codeBound(code: AuthCode, form: CodeForm, now: number): boolean {
 function activation(
   tableName: string,
   code: AuthCode,
+  codeHash: string,
   member: MemberItem,
   refreshHash: string,
   now: number,
@@ -170,6 +166,13 @@ function activation(
           ConditionExpression: 'attribute_not_exists(pk)',
         },
       },
+      {
+        Delete: {
+          TableName: tableName,
+          Key: authCodeKey(codeHash),
+          ConditionExpression: 'attribute_exists(pk)',
+        },
+      },
     ],
   })
 }
@@ -183,7 +186,7 @@ async function activate(deps: TokenDeps, command: TransactWriteCommand): Promise
   } catch (error) {
     if (!(error instanceof TransactionCanceledException)) throw error
     const codes = error.CancellationReasons?.map((reason) => reason.Code) ?? []
-    if (codes.includes('ThrottlingError')) return 'busy'
+    if (codes.includes('ThrottlingError') || codes.includes('TransactionConflict')) return 'busy'
     if (codes.includes('ConditionalCheckFailed')) return 'refused'
     throw error
   }
@@ -202,27 +205,10 @@ async function readCode(deps: TokenDeps, code: string): Promise<AuthCode | undef
   return out.Item as AuthCode | undefined
 }
 
-async function consumeCode(deps: TokenDeps, code: string): Promise<boolean> {
-  try {
-    await busyOnThrottle(
-      deps.send(
-        new DeleteCommand({
-          TableName: deps.tableName,
-          Key: authCodeKey(hashSecret(code)),
-          ConditionExpression: 'attribute_exists(pk)',
-        }),
-      ),
-    )
-    return true
-  } catch (error) {
-    if (error instanceof ConditionalCheckFailedException) return false
-    throw error
-  }
-}
-
 async function exchangeCode(form: CodeForm, deps: TokenDeps): Promise<McpResult> {
   const code = await readCode(deps, form.code)
-  if (!code || code.expiresAt <= deps.now()) return invalidGrant()
+  const now = deps.now()
+  if (!code || !codeBound(code, form, now)) return invalidGrant()
 
   const siteCap = await deps.caps.site('TOKEN')
   if (!siteCap.ok) return capRefused(siteCap)
@@ -230,23 +216,18 @@ async function exchangeCode(form: CodeForm, deps: TokenDeps): Promise<McpResult>
   const grantCap = await deps.caps.grantHour(code.grantId)
   if (!grantCap.ok) return capRefused(grantCap)
 
-  if (!(await consumeCode(deps, form.code))) return invalidGrant()
-
-  const now = deps.now()
-  if (!codeBound(code, form, now)) return invalidGrant()
-
   const member = await deps.members.get(code.googleSub)
   if (!member || member.status !== 'active') return invalidGrant()
 
+  const key = await deps.loadTokenKey()
   const secret = newRefreshSecret(deps.random ?? randomBytes)
   const activated = await activate(
     deps,
-    activation(deps.tableName, code, member, hashSecret(secret), now),
+    activation(deps.tableName, code, hashSecret(form.code), member, hashSecret(secret), now),
   )
   if (activated === 'busy') return busy()
   if (activated === 'refused') return invalidGrant()
 
-  const key = await deps.loadTokenKey()
   return issueTokens(deps.site, key, {
     grantId: code.grantId,
     googleSub: code.googleSub,

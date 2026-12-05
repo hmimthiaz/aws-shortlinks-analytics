@@ -90,6 +90,7 @@ function deps(options: Options = {}) {
   const sent: DocCommand[] = []
   let stored: AuthCode | undefined =
     options.code === 'missing' ? undefined : (options.code ?? codeItem())
+  let failure = options.transact
   const send = vi.fn((command: DocCommand): Promise<DocOutput> => {
     sent.push(command)
     const name = command.constructor.name
@@ -100,7 +101,14 @@ function deps(options: Options = {}) {
       return Promise.resolve({})
     }
     if (name === 'TransactWriteCommand') {
-      if (options.transact) return Promise.reject(options.transact)
+      if (failure) {
+        const error = failure
+        failure = undefined
+        return Promise.reject(error)
+      }
+      if (!stored)
+        return Promise.reject(cancelled(['None', 'None', 'None', 'None', 'ConditionalCheckFailed']))
+      stored = undefined
       return Promise.resolve({})
     }
     return Promise.reject(new Error(`unexpected ${name}`))
@@ -209,7 +217,8 @@ describe('token: authorization_code', () => {
     const read = d.gets()[0]!.input
     expect(read.Key).toEqual(authCodeKey(hashSecret(CODE)))
     expect(read.ConsistentRead).toBe(true)
-    const del = d.deletes()[0]!.input
+    expect(d.deletes()).toHaveLength(0)
+    const del = d.transactions()[0]!.input.TransactItems![4]!.Delete!
     expect(del.Key).toEqual(authCodeKey(hashSecret(CODE)))
     expect(del.ConditionExpression).toBe('attribute_exists(pk)')
     expect(d.capSite).toHaveBeenCalledWith('TOKEN')
@@ -230,10 +239,15 @@ describe('token: authorization_code', () => {
     ['wrong redirect_uri', form({ redirect_uri: 'https://app.example.org/other' })],
     ['other client_id', form({ client_id: `dcr_${'b'.repeat(22)}` })],
     ['other resource', form({ resource: 'https://mcp.example.com/x' })],
-  ])('refuses a %s with invalid_grant', async (_name, fields) => {
+  ])('refuses a %s with one read, no count and the code kept', async (_name, fields) => {
     const d = deps()
     await expectInvalidGrant(token(event(fields), d.value))
+    expect(d.send).toHaveBeenCalledTimes(1)
+    expect(d.deletes()).toHaveLength(0)
     expect(d.transactions()).toHaveLength(0)
+    expect(d.capSite).not.toHaveBeenCalled()
+    expect(d.grantHour).not.toHaveBeenCalled()
+    expect((await token(event(form()), d.value)).statusCode).toBe(200)
   })
 
   it('refuses an expired code with one read, no write and no count', async () => {
@@ -264,16 +278,16 @@ describe('token: authorization_code', () => {
     const codes = results.map((r) => r.statusCode).sort()
     expect(codes).toEqual([200, 400])
     expect(body(results.find((r) => r.statusCode === 400)!).error).toBe('invalid_grant')
-    expect(d.transactions()).toHaveLength(1)
+    expect(d.deletes()).toHaveLength(0)
   })
 
-  it('activates the grant in one transaction of four items', async () => {
+  it('activates the grant and deletes the code in one transaction of five items', async () => {
     const d = deps()
     await token(event(form()), d.value)
     const member = activeMember()
     expect(d.transactions()).toHaveLength(1)
     const items = d.transactions()[0]!.input.TransactItems!
-    expect(items).toHaveLength(4)
+    expect(items).toHaveLength(5)
     const update = items[0]!.Update!
     expect(update.Key).toEqual(grantKey(GRANT_ID))
     expect(update.ConditionExpression).toContain('#ca >= :joined')
@@ -327,8 +341,9 @@ describe('token: authorization_code', () => {
   })
 
   it.each([
-    ['fenced grant', ['ConditionalCheckFailed', 'None', 'None', 'None']],
-    ['member changed', ['None', 'ConditionalCheckFailed', 'None', 'None']],
+    ['fenced grant', ['ConditionalCheckFailed', 'None', 'None', 'None', 'None']],
+    ['member changed', ['None', 'ConditionalCheckFailed', 'None', 'None', 'None']],
+    ['code already used', ['None', 'None', 'None', 'None', 'ConditionalCheckFailed']],
   ])('refuses a %s at activation with no tokens', async (_name, codes) => {
     const d = deps({ transact: cancelled(codes) })
     const result = await token(event(form()), d.value)
@@ -339,16 +354,36 @@ describe('token: authorization_code', () => {
     expect(out.refresh_token).toBeUndefined()
   })
 
-  it.each([0, 1, 2, 3])('answers 503 when the transaction is throttled at item %i', async (i) => {
-    const codes = ['None', 'None', 'None', 'None']
-    codes[i] = 'ThrottlingError'
-    const d = deps({ transact: cancelled(codes) })
-    const result = await token(event(form()), d.value)
-    expect(result.statusCode).toBe(503)
-    expect(body(result)).toEqual({
-      error: 'temporarily_unavailable',
-      error_description: 'Busy, try later.',
-    })
+  it.each([0, 1, 2, 3, 4])(
+    'answers 503 when the transaction is throttled at item %i',
+    async (i) => {
+      const codes = ['None', 'None', 'None', 'None', 'None']
+      codes[i] = 'ThrottlingError'
+      const d = deps({ transact: cancelled(codes) })
+      const result = await token(event(form()), d.value)
+      expect(result.statusCode).toBe(503)
+      expect(body(result)).toEqual({
+        error: 'temporarily_unavailable',
+        error_description: 'Busy, try later.',
+      })
+      expect((await token(event(form()), d.value)).statusCode).toBe(200)
+    },
+  )
+
+  it('answers 503 on a transaction conflict and keeps the code usable', async () => {
+    const d = deps({ transact: cancelled(['TransactionConflict', 'None', 'None', 'None', 'None']) })
+    expect((await token(event(form()), d.value)).statusCode).toBe(503)
+    expect((await token(event(form()), d.value)).statusCode).toBe(200)
+  })
+
+  it('keeps the code usable when the token key cannot be loaded', async () => {
+    const d = deps()
+    const load = vi.fn(() => Promise.resolve(KEY))
+    load.mockRejectedValueOnce(new Error('secret unavailable'))
+    d.value.loadTokenKey = load
+    await expect(token(event(form()), d.value)).rejects.toThrow('secret unavailable')
+    expect(d.transactions()).toHaveLength(0)
+    expect((await token(event(form()), d.value)).statusCode).toBe(200)
   })
 
   it.each([
