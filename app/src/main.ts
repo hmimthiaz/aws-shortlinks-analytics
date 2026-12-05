@@ -7,6 +7,7 @@ import { renderAdminMessages } from './admin-messages-view.js'
 import { renderAdminRequests } from './admin-requests-view.js'
 import { api } from './api.js'
 import { renderBlocklist } from './blocklist-view.js'
+import { renderConnect } from './connect-view.js'
 import { h } from './dom.js'
 import { errorText } from './format.js'
 import { captureInvite, clearInvite, pendingInvite, shouldAccept } from './invite-capture.js'
@@ -79,6 +80,12 @@ async function acceptInvite(
   return { reboot: false, notice: errorText(res.body), keep: true }
 }
 
+function connectRequestId(): string | undefined {
+  return location.pathname === '/connect'
+    ? (new URLSearchParams(location.search).get('request') ?? '')
+    : undefined
+}
+
 async function boot(root: HTMLElement): Promise<void> {
   viewSlot = undefined
   currentMe = undefined
@@ -97,11 +104,21 @@ async function boot(root: HTMLElement): Promise<void> {
     return
   }
   const me = res.status === 200 ? parseMe(res.body) : undefined
+  const connectId = connectRequestId()
   if (!me) {
     showSignIn(page, {
       invited: invite !== undefined,
       failed: location.search.includes('signin=failed'),
+      ...(connectId === undefined
+        ? {}
+        : {
+            loginHref: `/api/auth/login?return=${encodeURIComponent(`/connect?request=${connectId}`)}`,
+          }),
     })
+    return
+  }
+  if (connectId !== undefined) {
+    await renderConnect(page, connectId, me)
     return
   }
   let notice: string | undefined
