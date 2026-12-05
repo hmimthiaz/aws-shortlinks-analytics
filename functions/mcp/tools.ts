@@ -298,7 +298,7 @@ export function createTools(deps: ToolDeps, actor: McpActor): ToolSet {
         const result = await actions.listOwn(
           linkActor,
           { status, q: query, deleted: deleted ? '1' : undefined, cursor },
-          LIST_PAGE_SIZE,
+          { limit: LIST_PAGE_SIZE, withCounts: false },
         )
         if (result.status !== 200) return actionFailure(result.body)
         const items = (result.body.items as LinkView[]).map(linkOutput)

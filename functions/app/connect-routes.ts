@@ -340,7 +340,7 @@ export function createConnectRoutes(deps: ConnectDeps): Routes {
       return json(200, { redirectTo: withParams(redirectUri, { code, state, iss: issuer }) })
     }
     if (lastAtMember) return notApproved()
-    return connectionLimit()
+    return busy()
   }
 
   async function deny(id: string): Promise<Result> {

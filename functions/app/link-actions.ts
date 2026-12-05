@@ -48,7 +48,7 @@ export interface LinkActions {
   listOwn(
     actor: LinkActor,
     query: Record<string, string | undefined>,
-    limit?: number,
+    options?: { limit?: number; withCounts?: boolean },
   ): Promise<ActionResult>
   create(actor: LinkActor, body: unknown): Promise<ActionResult>
   visibleLink(code: string, actor: LinkActor): Promise<LinkView | undefined>
@@ -147,7 +147,7 @@ export function createLinkActions(deps: LinkActionDeps): LinkActions {
   async function listOwn(
     actor: LinkActor,
     query: Record<string, string | undefined>,
-    limit?: number,
+    { limit, withCounts = true }: { limit?: number; withCounts?: boolean } = {},
   ): Promise<ActionResult> {
     const parsed = ownListQuery.safeParse(query)
     if (!parsed.success) return errorResult(400, 'invalid_request')
@@ -171,7 +171,7 @@ export function createLinkActions(deps: LinkActionDeps): LinkActions {
         },
         startKey,
       ),
-      startKey || q || status ? undefined : links.ownerCounts(sub),
+      !withCounts || startKey || q || status ? undefined : links.ownerCounts(sub),
     ])
     return page(result, encodeIndexCursor, counts)
   }

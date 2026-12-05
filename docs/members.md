@@ -106,7 +106,7 @@ Settings are named in backticks with their defaults; every limit is listed in [C
 
 ## Connected apps
 
-With the MCP connector published, a member can let an AI app manage their links. See [MCP connector](mcp.md).
+With the MCP connector enabled, a member can let an AI app manage their links. See [MCP connector](mcp.md).
 
 - Connecting: paste `https://mcp.<domain>/mcp` into the app, sign in with Google, check the app's name and domain, and choose Allow.
 - The app can create, list, look up, change, pause, delete and restore the member's own links, see the last 7 days of clicks and make QR codes. It never sees other people's links or does admin work.

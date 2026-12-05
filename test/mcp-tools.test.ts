@@ -127,6 +127,12 @@ describe('read-only MCP tools', () => {
     })
   })
 
+  it('lists links without counting them', async () => {
+    const { tools, links } = setup(MEMBER)
+    await tools.call('list_links', {})
+    expect(links.ownerCounts).not.toHaveBeenCalled()
+  })
+
   it('answers a malformed code as not found without asking the actions', async () => {
     const { tools, links } = setup(MEMBER)
     const result = await tools.call('get_link', { code: 'AB' })

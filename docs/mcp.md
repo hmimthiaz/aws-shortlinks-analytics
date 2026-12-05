@@ -15,7 +15,7 @@ An optional connector that lets members manage their own short links from an AI 
 | Setting | What it does |
 | --- | --- |
 | `mcpEnabled` | Provisions the connector: the `mcp.<domain>` host, its Lambda, table and OAuth endpoints. |
-| `mcpPublished` | Publishes it: the public `/mcp` page, discovery files, `Link` headers, and the app's Connected apps screens. |
+| `mcpPublished` | Publishes it: the public `/mcp` page, discovery files and `Link` headers. The app's Connected apps screens appear as soon as `mcpEnabled` is true. |
 
 - Provision first, check the edge, then publish. See [Configuration](configuration.md#mcp-connector) and the [Deploy guide](deploy/README.md).
 - `mcpPaused` stops the Lambda at once; the public page says so.

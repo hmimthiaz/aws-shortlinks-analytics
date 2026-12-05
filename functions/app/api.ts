@@ -204,7 +204,7 @@ export function createApi(deps: ApiDeps): (req: ApiRequest) => Promise<Result> {
       ...(actor.retryAfter === undefined ? {} : { retryAfter: iso(actor.retryAfter) }),
       ...(actor.restoreUntil === undefined ? {} : { restoreUntil: iso(actor.restoreUntil) }),
       ...(adminSetup ? { adminSetup: true } : {}),
-      ...(settings.mcp?.published && actor.state === 'member'
+      ...(settings.mcp && actor.state === 'member'
         ? { mcp: { connectionsPerMember: limits.mcpConnectionsPerMember } }
         : {}),
     })

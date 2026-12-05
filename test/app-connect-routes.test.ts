@@ -312,9 +312,19 @@ describe('POST /api/connect/<id>', () => {
 
     const at4 = setup({ transactions: [reasonAt(4), reasonAt(4), reasonAt(4)] })
     const res4 = await at4.call('POST', approve)
-    expect([res4.statusCode, parse(res4).error]).toEqual([409, 'connection_limit'])
+    expect([res4.statusCode, parse(res4).error]).toEqual([503, 'busy'])
     expect(at4.transacts()).toHaveLength(3)
     expect(at4.members.get).toHaveBeenCalledTimes(3)
+
+    const raced = setup({
+      transactions: [
+        cancelled(['TransactionConflict']),
+        cancelled(['TransactionConflict']),
+        cancelled(['TransactionConflict']),
+      ],
+    })
+    const resRaced = await raced.call('POST', approve)
+    expect([resRaced.statusCode, parse(resRaced).error]).toEqual([503, 'busy'])
 
     const throttled = setup({ transactions: [reasonAt(0, 'ThrottlingError')] })
     const res503 = await throttled.call('POST', approve)
@@ -534,10 +544,15 @@ describe('connected apps routes', () => {
 })
 
 describe('GET /api/me mcp flag', () => {
-  it('adds mcp only when published', async () => {
-    const off = await setup({ published: false }).call('GET', { path: '/api/me' })
-    expect(parse(off)).not.toHaveProperty('mcp')
-    const on = await setup({ published: true }).call('GET', { path: '/api/me' })
-    expect((parse(on).mcp as { connectionsPerMember: number }).connectionsPerMember).toBe(3)
+  it('adds mcp whenever MCP is enabled, published or not', async () => {
+    for (const published of [false, true]) {
+      const res = await setup({ published }).call('GET', { path: '/api/me' })
+      expect((parse(res).mcp as { connectionsPerMember: number }).connectionsPerMember).toBe(3)
+    }
+  })
+
+  it('leaves mcp out when MCP is not enabled', async () => {
+    const res = await setup({ mcp: false }).call('GET', { path: '/api/me' })
+    expect(parse(res)).not.toHaveProperty('mcp')
   })
 })
