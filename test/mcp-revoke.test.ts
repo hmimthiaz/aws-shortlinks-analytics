@@ -54,13 +54,17 @@ const event = (fields: Record<string, string>) =>
 const body = (result: { body?: string }) =>
   JSON.parse(result.body ?? '{}') as Record<string, unknown>
 const refreshToken = (secret = SECRET) => formatRefreshToken(GRANT_ID, secret)
-const accessToken = () =>
+const accessToken = (clientId = CLIENT_C) =>
   signAccessToken(
     {
-      g: GRANT_ID,
-      s: '42',
+      iss: `https://${site.mcpHost}`,
+      sub: '42',
       aud: mcpResource(site.mcpHost),
       exp: Math.floor(NOW / 1000) + 600,
+      iat: Math.floor(NOW / 1000),
+      jti: 'J'.repeat(22),
+      client_id: clientId,
+      grant_id: GRANT_ID,
     },
     KEY,
   )
@@ -88,6 +92,16 @@ describe('revoke', () => {
     const r = await revoke(event({ token: accessToken(), client_id: CLIENT_C }), t.value)
     expect(r.statusCode).toBe(200)
     expect(t.revokeGrant).toHaveBeenCalledTimes(1)
+    expect(t.revokeGrant).toHaveBeenCalledWith(GRANT_ID, '42')
+  })
+
+  it('revokes for an access token issued to a long client metadata URL', async () => {
+    const clientId = `https://app.example.org/${'c'.repeat(2000)}`
+    const t = setup({ grant: { ...grantItem(), clientId } })
+    const token = accessToken(clientId)
+    expect(token.length).toBeGreaterThan(2048)
+    const r = await revoke(event({ token, client_id: clientId }), t.value)
+    expect(r.statusCode).toBe(200)
     expect(t.revokeGrant).toHaveBeenCalledWith(GRANT_ID, '42')
   })
 

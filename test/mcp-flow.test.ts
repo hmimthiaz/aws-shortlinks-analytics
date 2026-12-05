@@ -301,7 +301,13 @@ function world(limits: Partial<Limits> = {}) {
   }
 
   const grantCheck = () => createGrantCheck({ grants, members, now })
-  const claimsOf = (access: string) => verifyAccessToken(access, KEY, RESOURCE, clock.now)
+  const claimsOf = (access: string) =>
+    verifyAccessToken(
+      access,
+      KEY,
+      { issuer: `https://${baseSite.mcpHost}`, audience: RESOURCE },
+      clock.now,
+    )
 
   return {
     t,
@@ -393,7 +399,7 @@ describe('MCP sign-in flow against a stateful table', () => {
     const tokens = await w.exchange(code)
     expect(tokens.statusCode).toBe(200)
     const issued = parse(tokens)
-    expect(w.claimsOf(issued.access_token ?? '')).toMatchObject({ g: grantId, s: SUB })
+    expect(w.claimsOf(issued.access_token ?? '')).toMatchObject({ grant_id: grantId, sub: SUB })
     const [, secret] = (issued.refresh_token ?? '').split('.')
     expect(w.t.get(DATA, authCodeKey(hashSecret(code)))).toBeUndefined()
     expect(w.t.get(DATA, grantKey(grantId))).toMatchObject({

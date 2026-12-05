@@ -11,10 +11,14 @@ const JOINED = '2026-01-01T00:00:00.000Z'
 const GRANT_CREATED = '2026-06-01T00:00:00.000Z'
 
 const claims = (overrides: Partial<AccessClaims> = {}): AccessClaims => ({
-  g: G,
-  s: SUB,
+  iss: 'https://mcp.example.com',
+  sub: SUB,
   aud: 'https://mcp.example.com/mcp',
   exp: NOW / 1000 + 600,
+  iat: NOW / 1000,
+  jti: 'J'.repeat(22),
+  client_id: `dcr_${'c'.repeat(22)}`,
+  grant_id: G,
   ...overrides,
 })
 
@@ -121,7 +125,7 @@ describe('createGrantCheck', () => {
 
   it('refuses claims naming another member', async () => {
     const { check } = setup()
-    await expect(check(claims({ s: '99' }))).resolves.toBeUndefined()
+    await expect(check(claims({ sub: '99' }))).resolves.toBeUndefined()
   })
 
   it.each([

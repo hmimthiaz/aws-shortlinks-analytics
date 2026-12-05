@@ -18,7 +18,12 @@ import type { MemberItem } from '../functions/app/member-store.js'
 import type { McpSite } from '../functions/mcp/context.js'
 import { createPreSignInCaps, Memo, type CapResult } from '../functions/mcp/limits.js'
 import { token, type TokenDeps } from '../functions/mcp/token.js'
-import { deriveNextSecret, parseRefreshToken, verifyAccessToken } from '../functions/mcp/tokens.js'
+import {
+  accessTokenId,
+  deriveNextSecret,
+  parseRefreshToken,
+  verifyAccessToken,
+} from '../functions/mcp/tokens.js'
 import { hashSecret, type AuthCode, type GrantItem } from '../src/shared/mcp-oauth.js'
 import { authCodeKey, blockByEmailKey, blockBySubKey, grantKey } from '../src/shared/table-keys.js'
 
@@ -31,6 +36,7 @@ const GRANT_ID = 'G'.repeat(22)
 const CLIENT_ID = `dcr_${'a'.repeat(22)}`
 const REDIRECT = 'https://app.example.org/cb'
 const RESOURCE = 'https://mcp.example.com/mcp'
+const EXPECTED = { issuer: 'https://mcp.example.com', audience: RESOURCE }
 const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url')
 
 const site = { mcpHost: 'mcp.example.com', appOrigin: 'https://app.example.com' } as McpSite
@@ -157,9 +163,17 @@ describe('token: authorization_code', () => {
     expect(out.scope).toBe('links')
     const refresh = parseRefreshToken(out.refresh_token as string)
     expect(refresh?.grantId).toBe(GRANT_ID)
-    const claims = verifyAccessToken(out.access_token as string, KEY, RESOURCE, NOW)
-    expect(claims?.s).toBe('42')
-    expect(claims?.g).toBe(GRANT_ID)
+    const claims = verifyAccessToken(out.access_token as string, KEY, EXPECTED, NOW)
+    expect(claims).toEqual({
+      iss: 'https://mcp.example.com',
+      sub: '42',
+      aud: RESOURCE,
+      exp: NOW / 1000 + 3600,
+      iat: NOW / 1000,
+      jti: accessTokenId(KEY, GRANT_ID, 1),
+      client_id: CLIENT_ID,
+      grant_id: GRANT_ID,
+    })
 
     const read = d.gets()[0]!.input
     expect(read.Key).toEqual(authCodeKey(hashSecret(CODE)))
@@ -533,7 +547,13 @@ describe('token: refresh_token', () => {
     const out = body(result)
     expect(out.refresh_token).toBe(`${G}.${S2}`)
     expect(out.expires_in).toBe(3600)
-    expect(verifyAccessToken(out.access_token as string, RKEY, RESOURCE, RNOW)?.g).toBe(G)
+    expect(verifyAccessToken(out.access_token as string, RKEY, EXPECTED, RNOW)).toMatchObject({
+      sub: '42',
+      grant_id: G,
+      client_id: C,
+      iat: Math.floor(RNOW / 1000),
+      jti: accessTokenId(RKEY, G, 2),
+    })
     expect(d.updates).toHaveLength(1)
     const input = d.updates[0]!.input
     expect(input.Key).toEqual(grantKey(G))
@@ -555,6 +575,9 @@ describe('token: refresh_token', () => {
     expect(second.access_token).toBe(first.access_token)
     expect(second.refresh_token).toBe(first.refresh_token)
     expect(second.expires_in).toBe((first.expires_in as number) - 5)
+    const claims = verifyAccessToken(second.access_token as string, RKEY, EXPECTED, RNOW + 5_000)
+    expect(claims?.iat).toBe(Math.floor(RNOW / 1000))
+    expect(claims?.jti).toBe(accessTokenId(RKEY, G, 2))
     expect(d.updates).toHaveLength(1)
     expect(d.revoke).not.toHaveBeenCalled()
   })

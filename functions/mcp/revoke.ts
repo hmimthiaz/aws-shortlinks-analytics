@@ -1,12 +1,12 @@
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
-import { hashSecret, mcpResource, type GrantItem } from '../../src/shared/mcp-oauth.js'
+import { hashSecret, mcpIssuer, mcpResource, type GrantItem } from '../../src/shared/mcp-oauth.js'
 import { json } from '../app/http.js'
 import { oauthError, readForm, type McpResult } from './http.js'
 import { BusyError, busyOnThrottle } from './limits.js'
 import type { TokenDeps } from './token.js'
 import { ACCESS_TOKEN_PATTERN, parseRefreshToken, verifyAccessToken } from './tokens.js'
 
-const MAX_TOKEN_LENGTH = 2048
+const MAX_TOKEN_LENGTH = 4_200
 const BUSY = 'Busy, try later.'
 
 type Target =
@@ -18,8 +18,10 @@ async function classify(token: string, deps: TokenDeps): Promise<Target | undefi
   if (refresh) return { kind: 'refresh', ...refresh }
   if (!ACCESS_TOKEN_PATTERN.test(token)) return undefined
   const key = await deps.loadTokenKey()
-  const claims = verifyAccessToken(token, key, mcpResource(deps.site.mcpHost), deps.now())
-  return claims ? { kind: 'access', grantId: claims.g, googleSub: claims.s } : undefined
+  const host = deps.site.mcpHost
+  const expected = { issuer: mcpIssuer(host), audience: mcpResource(host) }
+  const claims = verifyAccessToken(token, key, expected, deps.now())
+  return claims ? { kind: 'access', grantId: claims.grant_id, googleSub: claims.sub } : undefined
 }
 
 function owns(target: Target, grant: GrantItem, clientId: string | null): boolean {

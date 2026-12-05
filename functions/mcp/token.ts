@@ -17,6 +17,7 @@ import {
   REFRESH_GRACE_MS,
   REFRESH_TTL_MS,
   hashSecret,
+  mcpIssuer,
   mcpResource,
   type AuthCode,
   type GrantItem,
@@ -35,6 +36,7 @@ import type { McpSite } from './context.js'
 import { oauthError, readForm, type McpResult } from './http.js'
 import { BusyError, busyOnThrottle, type CapResult, type PreSignInCaps } from './limits.js'
 import {
+  accessTokenId,
   deriveNextSecret,
   formatRefreshToken,
   newRefreshSecret,
@@ -246,6 +248,8 @@ async function exchangeCode(form: CodeForm, deps: TokenDeps): Promise<McpResult>
   return issueTokens(deps.site, key, {
     grantId: code.grantId,
     googleSub: code.googleSub,
+    clientId: code.clientId,
+    generation: 1,
     secret,
     issuedAt: now,
     now,
@@ -255,15 +259,27 @@ async function exchangeCode(form: CodeForm, deps: TokenDeps): Promise<McpResult>
 interface Issue {
   grantId: string
   googleSub: string
+  clientId: string
+  generation: number
   secret: string
   issuedAt: number
   now: number
 }
 
 function issueTokens(site: McpSite, key: string, issue: Issue): McpResult {
-  const exp = Math.floor(issue.issuedAt / 1000) + ACCESS_TTL_SECONDS
+  const iat = Math.floor(issue.issuedAt / 1000)
+  const exp = iat + ACCESS_TTL_SECONDS
   const accessToken = signAccessToken(
-    { g: issue.grantId, s: issue.googleSub, aud: mcpResource(site.mcpHost), exp },
+    {
+      iss: mcpIssuer(site.mcpHost),
+      sub: issue.googleSub,
+      aud: mcpResource(site.mcpHost),
+      exp,
+      iat,
+      jti: accessTokenId(key, issue.grantId, issue.generation),
+      client_id: issue.clientId,
+      grant_id: issue.grantId,
+    },
     key,
   )
   return json(200, {
@@ -354,10 +370,12 @@ async function settle(
   const h = hashSecret(req.secret)
   const past = grant.pastRefreshHashes ?? []
   const gen = grant.refreshGen
-  const issue = (secret: string, issuedAt: number) =>
+  const issue = (secret: string, generation: number, issuedAt: number) =>
     issueTokens(deps.site, key, {
       grantId: grant.grantId,
       googleSub: grant.googleSub,
+      clientId: grant.clientId,
+      generation,
       secret,
       issuedAt,
       now,
@@ -367,14 +385,14 @@ async function settle(
     if (!mayRotate) return busy()
     const next = deriveNextSecret(key, grant.grantId, gen + 1, req.secret)
     if (await rotated(deps, rotation(deps.tableName, grant, h, hashSecret(next), now))) {
-      return issue(next, now)
+      return issue(next, gen + 1, now)
     }
     const fresh = await busyOnThrottle(deps.grants.get(grant.grantId))
     if (!usable(fresh, req.clientId, now)) return invalidGrant()
     return settle(deps, req, fresh, key, now, false)
   }
   if (h === past[0] && grant.rotatedAt !== undefined && now - grant.rotatedAt <= REFRESH_GRACE_MS) {
-    return issue(deriveNextSecret(key, grant.grantId, gen, req.secret), grant.rotatedAt)
+    return issue(deriveNextSecret(key, grant.grantId, gen, req.secret), gen, grant.rotatedAt)
   }
   return revoked(deps, grant)
 }

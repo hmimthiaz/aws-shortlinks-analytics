@@ -1,45 +1,79 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 
+// RFC 9068 claims, in the order they are signed: a refresh retry inside the grace window must
+// get back the very same bytes.
 export interface AccessClaims {
-  g: string
-  s: string
+  iss: string
+  sub: string
   aud: string
   exp: number
+  iat: number
+  jti: string
+  client_id: string
+  grant_id: string
 }
 
-export const ACCESS_TOKEN_PATTERN = /^[A-Za-z0-9_-]{20,1024}\.[A-Za-z0-9_-]{43}$/
+export interface AccessAudience {
+  issuer: string
+  audience: string
+}
+
+// Base64url of {"alg":"HS256","typ":"at+jwt"}. Any other header is refused, never negotiated.
+const ACCESS_TOKEN_HEADER = 'eyJhbGciOiJIUzI1NiIsInR5cCI6ImF0K2p3dCJ9'
+
+export const ACCESS_TOKEN_PATTERN = new RegExp(
+  `^${ACCESS_TOKEN_HEADER}\\.[A-Za-z0-9_-]{20,4096}\\.[A-Za-z0-9_-]{43}$`,
+)
 const REFRESH_TOKEN_PATTERN = /^([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/
+const ID = /^[A-Za-z0-9_-]{22}$/
 
 const claimsSchema = z.object({
-  g: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
-  s: z.string().regex(/^\d{1,255}$/),
+  iss: z.string().max(300),
+  sub: z.string().regex(/^\d{1,255}$/),
   aud: z.string().max(300),
   exp: z.number().int(),
+  iat: z.number().int(),
+  jti: z.string().regex(ID),
+  client_id: z.string().min(1).max(2048),
+  grant_id: z.string().regex(ID),
 })
 
 const hmac = (key: string, data: string): string =>
   createHmac('sha256', Buffer.from(key, 'utf8')).update(data, 'ascii').digest('base64url')
 
 export function signAccessToken(claims: AccessClaims, key: string): string {
-  const json = JSON.stringify({ g: claims.g, s: claims.s, aud: claims.aud, exp: claims.exp })
-  const payload = Buffer.from(json, 'utf8').toString('base64url')
-  return `${payload}.${hmac(key, payload)}`
+  const json = JSON.stringify({
+    iss: claims.iss,
+    sub: claims.sub,
+    aud: claims.aud,
+    exp: claims.exp,
+    iat: claims.iat,
+    jti: claims.jti,
+    client_id: claims.client_id,
+    grant_id: claims.grant_id,
+  })
+  const signed = `${ACCESS_TOKEN_HEADER}.${Buffer.from(json, 'utf8').toString('base64url')}`
+  return `${signed}.${hmac(key, signed)}`
 }
 
 export function verifyAccessToken(
   token: string,
   key: string,
-  audience: string,
+  expected: AccessAudience,
   nowMs: number,
 ): AccessClaims | undefined {
   if (!ACCESS_TOKEN_PATTERN.test(token)) return undefined
-  const [payload, sig] = token.split('.') as [string, string]
-  const expected = Buffer.from(hmac(key, payload), 'ascii')
-  const given = Buffer.from(sig, 'ascii')
-  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return undefined
+  const cut = token.lastIndexOf('.')
+  const signed = token.slice(0, cut)
+  const givenSig = Buffer.from(token.slice(cut + 1), 'ascii')
+  const expectedSig = Buffer.from(hmac(key, signed), 'ascii')
+  if (expectedSig.length !== givenSig.length || !timingSafeEqual(expectedSig, givenSig)) {
+    return undefined
+  }
   let parsed: unknown
   try {
+    const payload = signed.slice(ACCESS_TOKEN_HEADER.length + 1)
     parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))
   } catch {
     return undefined
@@ -47,9 +81,14 @@ export function verifyAccessToken(
   const result = claimsSchema.safeParse(parsed)
   if (!result.success) return undefined
   const claims = result.data
-  if (claims.aud !== audience) return undefined
+  if (claims.iss !== expected.issuer || claims.aud !== expected.audience) return undefined
   if (claims.exp * 1000 <= nowMs) return undefined
   return claims
+}
+
+// The same grant and generation always give the same id, so a grace retry is byte-identical.
+export function accessTokenId(key: string, grantId: string, generation: number): string {
+  return hmac(key, `${grantId}.${generation}.jti`).slice(0, 22)
 }
 
 export function newGrantId(random: (n: number) => Buffer = randomBytes): string {

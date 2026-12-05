@@ -20,8 +20,8 @@ An optional connector that lets members manage their own short links from an AI 
 - Provision first, check the edge, then publish. See [Configuration](configuration.md#mcp-connector) and the [Deploy guide](deploy/README.md).
 - `mcpPaused` stops the Lambda at once; the public page says so.
 - Apps running inside a web page are refused: a request with an `Origin` header other than `https://mcp.<domain>` gets 403 `forbidden_origin`. Desktop and command-line apps send no `Origin`.
-- With `mcpPricingPlan: "free"`, the edge checks only the token's shape, audience and expiry. CloudFront has no KeyValueStore on the Free plan.
-- With `mcpPricingPlan: "pro"`, the edge also checks the token's signature. Until the owner writes the key, `/mcp` is refused at the edge (fail closed).
+- With `mcpPricingPlan: "free"`, the edge checks only the JWT's header, shape, audience and expiry. CloudFront has no KeyValueStore on the Free plan.
+- With `mcpPricingPlan: "pro"`, the edge also checks the JWT's HS256 signature with the key from the KeyValueStore. Until the owner writes the key, `/mcp` is refused at the edge (fail closed).
 - The Lambda always checks the token and the live connection itself.
 
 ## How a member connects
@@ -31,7 +31,7 @@ An optional connector that lets members manage their own short links from an AI 
 3. The app sends the member to `/oauth/authorize` on `mcp.<domain>`. That page keeps the request for 10 minutes and redirects to `/connect` on `app.<domain>`.
 4. The member signs in with Google on `app.<domain>` if needed. Only members can connect apps.
 5. The `/connect` screen shows the app's name and domain and what it can do. The member chooses Allow or Deny.
-6. On Allow, the member returns to the app with a one-time code. The app exchanges it at `/oauth/token` for an access token (1 hour) and a refresh token (30 days, replaced at every use). The sign-in response carries `iss` (RFC 9207).
+6. On Allow, the member returns to the app with a one-time code. The app exchanges it at `/oauth/token` for an access token (1 hour) and a refresh token (30 days, replaced at every use). The access token is a signed JWT (HS256, RFC 9068 claims: `iss`, `sub`, `aud`, `exp`, `iat`, `jti`, `client_id`, plus `grant_id`); its header must be exactly `{"alg":"HS256","typ":"at+jwt"}`. The refresh token is a random secret checked against the database. The sign-in response carries `iss` (RFC 9207).
 
 - A member holds at most `limits.mcpConnectionsPerMember` apps at once.
 - Disconnecting, blocking or deleting the account ends access within about a minute.

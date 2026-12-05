@@ -27,8 +27,8 @@ export function createGrantCheck(
   const cache = new TtlCache<McpActor | undefined>(deps.ttlMs ?? DEFAULT_TTL_MS, MAX_ENTRIES, now)
 
   async function resolve(claims: AccessClaims): Promise<McpActor | undefined> {
-    const grant = await grants.get(claims.g)
-    if (!grant || grant.googleSub !== claims.s) return undefined
+    const grant = await grants.get(claims.grant_id)
+    if (!grant || grant.googleSub !== claims.sub) return undefined
     if (grant.expiresAt <= now() || grant.refreshHash === undefined) return undefined
     const [member, subBlock] = await Promise.all([
       members.get(grant.googleSub),
@@ -41,10 +41,10 @@ export function createGrantCheck(
   }
 
   return async (claims) => {
-    const cached = cache.get(claims.g)
+    const cached = cache.get(claims.grant_id)
     if (cached) return cached.value
     const actor = await resolve(claims)
-    cache.set(claims.g, actor)
+    cache.set(claims.grant_id, actor)
     return actor
   }
 }

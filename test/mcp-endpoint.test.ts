@@ -172,13 +172,17 @@ function setup(options: { steps?: Step[]; revoked?: boolean } = {}) {
   }
 }
 
-function token(overrides: { g?: string; aud?: string } = {}): string {
+function token(overrides: { grantId?: string; aud?: string } = {}): string {
   return signAccessToken(
     {
-      g: overrides.g ?? ADMIN_GRANT,
-      s: ADMIN_SUB,
+      iss: `https://${site.mcpHost}`,
+      sub: ADMIN_SUB,
       aud: overrides.aud ?? AUDIENCE,
       exp: NOW / 1000 + 600,
+      iat: NOW / 1000,
+      jti: 'J'.repeat(22),
+      client_id: `dcr_${'c'.repeat(22)}`,
+      grant_id: overrides.grantId ?? ADMIN_GRANT,
     },
     KEY,
   )
@@ -315,7 +319,7 @@ describe('mcpEndpoint limits and grant', () => {
       code: -32000,
       message: 'Too many requests for this connection. Try again in a minute.',
     })
-    const other = await t.run(event({ auth: `Bearer ${token({ g: OTHER_GRANT })}` }))
+    const other = await t.run(event({ auth: `Bearer ${token({ grantId: OTHER_GRANT })}` }))
     expect(other.statusCode).toBe(200)
   })
 

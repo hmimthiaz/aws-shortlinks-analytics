@@ -31,7 +31,7 @@ The connector speaks MCP version 2026-07-28 and the older handshakes for 2025-11
    | `mcpPublished` | `false` |
    | `mcpPricingPlan` | the plan you will subscribe in step 5: `"pro"` (recommended) or `"free"` |
 
-   `"free"` has no KeyValueStore, so its edge check verifies only the token's shape, audience and expiry. Pro adds $15 a month, so consider raising `limits.monthlyBudgetUsd`.
+   `"free"` has no KeyValueStore, so its edge check verifies only the access token's header, shape, audience and expiry. On Pro the edge also checks its signature: access tokens are HS256 JWTs signed with the `mcp-token` key. Pro adds $15 a month, so consider raising `limits.monthlyBudgetUsd`.
    ```sh
    pnpm run deploy
    ```

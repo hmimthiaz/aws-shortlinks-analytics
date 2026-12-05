@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import {
   ACCESS_TOKEN_PATTERN,
+  accessTokenId,
   deriveNextSecret,
   formatRefreshToken,
   newGrantId,
@@ -13,64 +14,152 @@ import {
 import type { AccessClaims } from '../functions/mcp/tokens.js'
 
 const KEY = 'test-key-0123456789'
+const ISS = 'https://mcp.example.com'
 const AUD = 'https://mcp.example.com/mcp'
+const EXPECTED = { issuer: ISS, audience: AUD }
 const GRANT = 'A'.repeat(22)
-const claims: AccessClaims = { g: GRANT, s: '42', aud: AUD, exp: 2_000_000_000 }
+const HEADER = Buffer.from('{"alg":"HS256","typ":"at+jwt"}').toString('base64url')
+const claims: AccessClaims = {
+  iss: ISS,
+  sub: '42',
+  aud: AUD,
+  exp: 2_000_000_000,
+  iat: 1_999_996_400,
+  jti: 'J'.repeat(22),
+  client_id: `dcr_${'c'.repeat(22)}`,
+  grant_id: GRANT,
+}
 const NOW = 1_900_000_000_000
+
+const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+const signed = (header: string, payload: string, key = KEY) =>
+  `${header}.${payload}.${createHmac('sha256', key).update(`${header}.${payload}`).digest('base64url')}`
 
 describe('access tokens', () => {
   const token = signAccessToken(claims, KEY)
 
+  it('is a JWT with the fixed HS256 at+jwt header and claims in a fixed order', () => {
+    const [header, payload, sig] = token.split('.')
+    expect(header).toBe(HEADER)
+    expect(Buffer.from(payload!, 'base64url').toString('utf8')).toBe(JSON.stringify(claims))
+    expect(sig).toBe(createHmac('sha256', KEY).update(`${header}.${payload}`).digest('base64url'))
+    expect(token).not.toContain('=')
+  })
+
   it('round-trips before exp', () => {
-    expect(verifyAccessToken(token, KEY, AUD, NOW)).toEqual(claims)
+    expect(verifyAccessToken(token, KEY, EXPECTED, NOW)).toEqual(claims)
   })
 
   it('refuses at exactly exp', () => {
-    expect(verifyAccessToken(token, KEY, AUD, 2_000_000_000_000)).toBeUndefined()
+    expect(verifyAccessToken(token, KEY, EXPECTED, 2_000_000_000_000)).toBeUndefined()
   })
 
   it('refuses another audience', () => {
-    expect(verifyAccessToken(token, KEY, 'https://mcp.example.com/other', NOW)).toBeUndefined()
+    const other = { issuer: ISS, audience: 'https://mcp.example.com/other' }
+    expect(verifyAccessToken(token, KEY, other, NOW)).toBeUndefined()
+  })
+
+  it('refuses another issuer', () => {
+    const other = { issuer: 'https://mcp.example.org', audience: AUD }
+    expect(verifyAccessToken(token, KEY, other, NOW)).toBeUndefined()
   })
 
   it('refuses another key', () => {
-    expect(verifyAccessToken(token, 'other-key-0123456789', AUD, NOW)).toBeUndefined()
+    expect(verifyAccessToken(token, 'other-key-0123456789', EXPECTED, NOW)).toBeUndefined()
   })
 
   it('refuses a changed payload with the old signature', () => {
-    const [payload, sig] = token.split('.')
+    const [header, payload, sig] = token.split('.')
     const json = Buffer.from(payload!, 'base64url').toString('utf8')
-    expect(json).toContain('"s":"42"')
-    const forged = Buffer.from(json.replace('"s":"42"', '"s":"43"')).toString('base64url')
-    expect(verifyAccessToken(`${forged}.${sig}`, KEY, AUD, NOW)).toBeUndefined()
+    expect(json).toContain('"sub":"42"')
+    const forged = Buffer.from(json.replace('"sub":"42"', '"sub":"43"')).toString('base64url')
+    expect(verifyAccessToken(`${header}.${forged}.${sig}`, KEY, EXPECTED, NOW)).toBeUndefined()
+  })
+
+  it.each([
+    ['alg none', { alg: 'none', typ: 'at+jwt' }],
+    ['another alg', { alg: 'HS512', typ: 'at+jwt' }],
+    ['another typ', { alg: 'HS256', typ: 'JWT' }],
+    ['a kid', { alg: 'HS256', typ: 'at+jwt', kid: '1' }],
+    ['reordered fields', { typ: 'at+jwt', alg: 'HS256' }],
+  ])('refuses a correctly signed token with %s in the header', (_name, header) => {
+    const payload = token.split('.')[1]!
+    expect(verifyAccessToken(signed(encode(header), payload), KEY, EXPECTED, NOW)).toBeUndefined()
+  })
+
+  it('refuses an unsigned alg none token', () => {
+    const payload = token.split('.')[1]!
+    const none = `${encode({ alg: 'none', typ: 'at+jwt' })}.${payload}.`
+    expect(verifyAccessToken(none, KEY, EXPECTED, NOW)).toBeUndefined()
+  })
+
+  it('refuses the old two-part format', () => {
+    const payload = token.split('.')[1]!
+    const old = `${payload}.${createHmac('sha256', KEY).update(payload).digest('base64url')}`
+    expect(verifyAccessToken(old, KEY, EXPECTED, NOW)).toBeUndefined()
   })
 
   it('refuses junk without throwing', () => {
-    expect(verifyAccessToken('x.y', KEY, AUD, NOW)).toBeUndefined()
-    expect(verifyAccessToken('', KEY, AUD, NOW)).toBeUndefined()
-    expect(verifyAccessToken('a'.repeat(2000), KEY, AUD, NOW)).toBeUndefined()
+    expect(verifyAccessToken('x.y', KEY, EXPECTED, NOW)).toBeUndefined()
+    expect(verifyAccessToken('', KEY, EXPECTED, NOW)).toBeUndefined()
+    expect(verifyAccessToken('a'.repeat(2000), KEY, EXPECTED, NOW)).toBeUndefined()
   })
 
   it('refuses a correctly signed payload that is not valid claims', () => {
-    const sign = (p: string) => `${p}.${createHmac('sha256', KEY).update(p).digest('base64url')}`
     const notJson = Buffer.from('not json at all!!').toString('base64url')
-    const badShape = Buffer.from(
-      JSON.stringify({ g: 'short', s: '42', aud: AUD, exp: 2_000_000_000 }),
-    ).toString('base64url')
-    expect(verifyAccessToken(sign(notJson), KEY, AUD, NOW)).toBeUndefined()
-    expect(verifyAccessToken(sign(badShape), KEY, AUD, NOW)).toBeUndefined()
+    expect(verifyAccessToken(signed(HEADER, notJson), KEY, EXPECTED, NOW)).toBeUndefined()
+    for (const bad of [
+      { grant_id: 'short' },
+      { sub: 'abc' },
+      { jti: 'short' },
+      { client_id: '' },
+      { iat: 1.5 },
+      { iss: undefined },
+    ]) {
+      const payload = encode({ ...claims, ...bad })
+      expect(verifyAccessToken(signed(HEADER, payload), KEY, EXPECTED, NOW)).toBeUndefined()
+    }
   })
 
   it('never verifies random input', () => {
     for (let i = 0; i < 200; i++) {
-      const junk = `${randomBytes(30).toString('base64url')}.${randomBytes(32).toString('base64url')}`
-      expect(verifyAccessToken(junk, KEY, AUD, NOW)).toBeUndefined()
+      const junk = `${HEADER}.${randomBytes(30).toString('base64url')}.${randomBytes(32).toString('base64url')}`
+      expect(verifyAccessToken(junk, KEY, EXPECTED, NOW)).toBeUndefined()
     }
   })
 
   it('pattern matches a signed token and refuses junk', () => {
     expect(ACCESS_TOKEN_PATTERN.test(token)).toBe(true)
     expect(ACCESS_TOKEN_PATTERN.test('x.y')).toBe(false)
+  })
+
+  it('stays under 1,024 characters for a max-length sub', () => {
+    const long = signAccessToken({ ...claims, sub: '9'.repeat(255) }, KEY)
+    expect(long.length).toBeLessThan(1024)
+    expect(verifyAccessToken(long, KEY, EXPECTED, NOW)?.sub).toBe('9'.repeat(255))
+  })
+
+  it('still verifies with the longest host and client metadata URL', () => {
+    const host = `${'h'.repeat(249)}.com`
+    const longest: AccessClaims = {
+      ...claims,
+      iss: `https://${host}`,
+      aud: `https://${host}/mcp`,
+      sub: '9'.repeat(255),
+      client_id: `https://${'c'.repeat(2032)}.com/x`,
+    }
+    const t = signAccessToken(longest, KEY)
+    const expected = { issuer: longest.iss, audience: longest.aud }
+    expect(verifyAccessToken(t, KEY, expected, NOW)).toEqual(longest)
+  })
+
+  it('derives a stable 22-character token id per grant and generation', () => {
+    const a = accessTokenId(KEY, GRANT, 2)
+    expect(a).toMatch(/^[A-Za-z0-9_-]{22}$/)
+    expect(accessTokenId(KEY, GRANT, 2)).toBe(a)
+    expect(accessTokenId(KEY, GRANT, 3)).not.toBe(a)
+    expect(accessTokenId(KEY, 'B'.repeat(22), 2)).not.toBe(a)
+    expect(accessTokenId('other-key', GRANT, 2)).not.toBe(a)
   })
 })
 

@@ -28,14 +28,45 @@ const storedKey = (name: string) =>
 
 function token(overrides: Partial<AccessClaims> = {}, signingKey = key): string {
   const claims: AccessClaims = {
-    g: 'A'.repeat(22),
-    s: '123',
+    iss: `https://${host}`,
+    sub: '123',
     aud: audience,
     exp: 2_000_000_000,
+    iat: 1_999_996_400,
+    jti: 'J'.repeat(22),
+    client_id: `dcr_${'c'.repeat(22)}`,
+    grant_id: 'A'.repeat(22),
     ...overrides,
   }
   return signAccessToken(claims, signingKey)
 }
+
+const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+
+function withHeader(header: unknown, signingKey = key): string {
+  const head = typeof header === 'string' ? header : encode(header)
+  const payload = token().split('.')[1]!
+  const sig = nodeCrypto
+    .createHmac('sha256', signingKey)
+    .update(`${head}.${payload}`)
+    .digest('base64url')
+  return `${head}.${payload}.${sig}`
+}
+
+const badHeaders: [string, string][] = [
+  ['an alg none header', `Bearer ${withHeader({ alg: 'none', typ: 'at+jwt' })}`],
+  ['an HS512 header', `Bearer ${withHeader({ alg: 'HS512', typ: 'at+jwt' })}`],
+  ['a header with a kid', `Bearer ${withHeader({ alg: 'HS256', typ: 'at+jwt', kid: '1' })}`],
+  [
+    'an upper-cased header',
+    `Bearer ${withHeader(encode({ alg: 'HS256', typ: 'at+jwt' }).toUpperCase())}`,
+  ],
+  [
+    'an unsigned alg none token',
+    `Bearer ${encode({ alg: 'none', typ: 'at+jwt' })}.${token().split('.')[1]!}.`,
+  ],
+  ['the old two-part format', `Bearer ${token().split('.').slice(1).join('.')}`],
+]
 
 function request(authorization?: string) {
   return { uri: '/mcp', headers: authorization ? { authorization: { value: authorization } } : {} }
@@ -82,6 +113,7 @@ describe('mcp-token function, signature mode', () => {
     ['a wrong signature', `Bearer ${token({}, 'x'.repeat(64))}`],
     ['an expired token', `Bearer ${token({ exp: 1_800_000_000 })}`],
     ['a wrong audience', `Bearer ${token({ aud: 'https://mcp.example.com/other' })}`],
+    ...badHeaders,
   ])('answers 401 to %s', async (_name, authorization) => {
     expectUnauthorized((await run(authorization)).result)
   })
@@ -116,6 +148,7 @@ describe('mcp-token function, shape mode', () => {
     ['a wrong audience', `Bearer ${token({ aud: 'https://mcp.example.com/other' })}`],
     ['no header', undefined],
     ['a malformed token', 'Bearer not-a-token'],
+    ...badHeaders,
   ])('answers 401 to %s', (_name, authorization) => {
     expectUnauthorized(run(authorization).result)
   })

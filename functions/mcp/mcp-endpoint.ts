@@ -1,5 +1,5 @@
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
-import { mcpResource } from '../../src/shared/mcp-oauth.js'
+import { mcpIssuer, mcpResource } from '../../src/shared/mcp-oauth.js'
 import { json, readJsonBody } from '../app/http.js'
 import type { McpActor } from './actor.js'
 import type { McpSite } from './context.js'
@@ -83,7 +83,7 @@ export async function mcpEndpoint(
   const claims = verifyAccessToken(
     token,
     await deps.loadTokenKey(),
-    mcpResource(site.mcpHost),
+    { issuer: mcpIssuer(site.mcpHost), audience: mcpResource(site.mcpHost) },
     deps.now(),
   )
   if (!claims) return invalidToken()
@@ -100,7 +100,7 @@ export async function mcpEndpoint(
   const id = message.id ?? null
   const isCall = message.method === 'tools/call'
 
-  if (!isCall && !deps.nonCall.take(claims.g)) {
+  if (!isCall && !deps.nonCall.take(claims.grant_id)) {
     onRefused?.('limit')
     return rpcReply(
       id,
@@ -123,7 +123,7 @@ export async function mcpEndpoint(
   const isStats = toolName(message.params) === STATS_TOOL
 
   if (isCall) {
-    const blocked = deps.counters.blocked(claims.s, isStats)
+    const blocked = deps.counters.blocked(claims.sub, isStats)
     if (blocked && !blocked.ok) {
       onRefused?.('limit')
       return refusedCall(blocked.message)
