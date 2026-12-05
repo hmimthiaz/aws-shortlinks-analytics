@@ -95,5 +95,5 @@ An optional connector that lets members manage their own short links from an AI 
 ## Related
 
 - [Configuration](configuration.md): every `mcp*` setting.
-- [Deploy guide](deploy/README.md): provisioning and publishing.
+- [Deploy guide](deploy/README.md): provisioning and publishing, step by step in [Step 21](deploy/21-mcp.md).
 - [Privacy](privacy.md#connected-apps): what is stored.

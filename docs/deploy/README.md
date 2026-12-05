@@ -44,6 +44,7 @@ Do the parts in order. Each step links to its own page.
 18. [Contact form](18-contact-form.md)
 19. [Go live](19-go-live.md)
 20. [Turn invites on](20-invites-on.md)
+21. [MCP connector](21-mcp.md)
 
 ### Part D: Remove
 
@@ -62,6 +63,8 @@ Run `pnpm run deploy` each time. It is safe to re-run.
 | 5 | Contact API on, form hidden. | `recaptcha` with `publishForm: false` |
 | 6 | Contact form shown. | `recaptcha.publishForm` removed or `true` |
 | 7 | Invites and join requests on. | `invitesEnabled` |
+| 8 | MCP connector provisioned, unpublished. | `mcpEnabled`, `mcpPricingPlan` |
+| 9 | MCP connector published. | `mcpPublished`, `mcpDistributionId` |
 
 - No deploy is needed for the Web Risk secret.
 - A CloudFront plan change needs a deploy only when `appPricingPlan` moves to or from `free`. See [Step 14](14-cloudfront-plans.md).
