@@ -173,6 +173,18 @@ describe('register', () => {
     expect(d.putClient).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['a CR LF', 'https://a.example/cb\r\nX: 1'],
+    ['a space', 'https://a.example/c b'],
+    ['a tab', 'https://a.example/c\tb'],
+  ])('refuses a redirect URI with %s', async (_name, uri) => {
+    const d = deps()
+    const result = await register(event({ redirect_uris: [uri] }), d.value)
+    expect(result.statusCode).toBe(400)
+    expect(parse(result.body).error).toBe('invalid_redirect_uri')
+    expect(d.putClient).not.toHaveBeenCalled()
+  })
+
   it('returns 429 when the cap is refused, before storing anything', async () => {
     const d = deps({ ok: false, message: 'Too many registrations today.', resetAt: NOW + 1 })
     const result = await register(event({ redirect_uris: ['https://a.example/cb'] }), d.value)

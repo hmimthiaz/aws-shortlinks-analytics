@@ -37,7 +37,10 @@ const documentSchema = z.object({
 const fail = (reason: FailReason): ClientDocResult => ({ ok: false, reason })
 
 function parseClientUrl(clientId: string): URL | undefined {
-  if (clientId.length > MAX_CLIENT_ID_LENGTH || clientId.includes('#')) return undefined
+  const printableAscii = /^[!-~]+$/.test(clientId)
+  if (clientId.length > MAX_CLIENT_ID_LENGTH || !printableAscii || clientId.includes('#')) {
+    return undefined
+  }
   let url: URL
   try {
     url = new URL(clientId)

@@ -116,6 +116,8 @@ describe('createClientMetadataFetcher', () => {
     'https://app.example.com/x.json#frag',
     `https://app.example.com/${'a'.repeat(513 - 24)}`,
     'not a url',
+    `https://app.example.com/${'€'.repeat(400)}`,
+    'https://аpp.example.com/x.json',
   ])('refuses %s as bad_url without resolving', async (clientId) => {
     const h = harness()
     expect(await h.fetchDoc(clientId)).toEqual({ ok: false, reason: 'bad_url' })

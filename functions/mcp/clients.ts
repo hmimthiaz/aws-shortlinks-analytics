@@ -16,7 +16,9 @@ const GRANT_TYPES = ['authorization_code', 'refresh_token']
 const RESPONSE_TYPES = ['code']
 
 export function redirectUriAllowed(uri: string): boolean {
-  if (uri.length > MAX_URI_LENGTH || uri.includes('#')) return false
+  if (uri.length > MAX_URI_LENGTH || uri.includes('#') || /[\s\p{Cc}]/u.test(uri)) {
+    return false
+  }
   let url: URL
   try {
     url = new URL(uri)
