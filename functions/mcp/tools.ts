@@ -167,7 +167,7 @@ const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: 'delete_link',
     title: 'Delete a link',
     description:
-      'Deletes one of your links. It stops working at once; you can restore it until restoreUntil.',
+      'Deletes one of your links. It stops working within about a minute; you can restore it until restoreUntil.',
     inputSchema: codeOnlySchema,
     annotations: { ...DELETE_HINTS, title: 'Delete a link' },
   },

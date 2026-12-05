@@ -3,7 +3,7 @@ import { loadConfig } from '../config/load.js'
 import { createLinkActions } from '../functions/app/link-actions.js'
 import type { LinkView } from '../functions/app/link-store.js'
 import type { McpActor } from '../functions/mcp/actor.js'
-import { createTools, STATS_TOOL } from '../functions/mcp/tools.js'
+import { createTools, STATS_TOOL, toolDefinitions } from '../functions/mcp/tools.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
 
 const config = loadConfig('test/fixtures/deploy.json')
@@ -259,5 +259,14 @@ describe('write MCP tools', () => {
     expect(links.softDelete).toHaveBeenCalledWith('k7f2qax', '2026-12-05T10:00:00.000Z', '42')
     expect(result?.structuredContent).toMatchObject({ code: 'k7f2qax', deleted: true })
     expect(typeof result?.structuredContent?.restoreUntil).toBe('string')
+  })
+})
+
+describe('delete_link description', () => {
+  it('promises the link stops within about a minute, not at once', () => {
+    const tool = toolDefinitions().find((t) => t.name === 'delete_link')
+    expect(tool?.description).toBe(
+      'Deletes one of your links. It stops working within about a minute; you can restore it until restoreUntil.',
+    )
   })
 })
