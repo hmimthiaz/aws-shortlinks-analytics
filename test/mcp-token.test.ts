@@ -653,20 +653,30 @@ describe('token: refresh_token', () => {
     expect(d.updates).toHaveLength(0)
   })
 
-  it('revokes on an unknown secret for the right client only', async () => {
-    const random = `${G}.${'r'.repeat(43)}`
+  it('refuses an unknown secret with one read, no count, no revoke', async () => {
     const d = refreshDeps()
-    await expectInvalidGrant(token(refreshForm({ refresh_token: random }), d.value))
-    expect(d.revoke).toHaveBeenCalledWith(G, '42')
-
-    const other = refreshDeps()
     await expectInvalidGrant(
-      token(
-        refreshForm({ refresh_token: random, client_id: `dcr_${'b'.repeat(22)}` }),
-        other.value,
-      ),
+      token(refreshForm({ refresh_token: `${G}.${'r'.repeat(43)}` }), d.value),
     )
-    expect(other.revoke).not.toHaveBeenCalled()
+    expect(d.get).toHaveBeenCalledTimes(1)
+    expect(d.revoke).not.toHaveBeenCalled()
+    expect(d.grantHour).not.toHaveBeenCalled()
+    expect(d.capSite).not.toHaveBeenCalled()
+    expect(d.send).not.toHaveBeenCalled()
+    expect((await token(refreshForm(), d.value)).statusCode).toBe(200)
+  })
+
+  it.each([
+    ['past[1] inside the grace window', [h(S2), h(S1)], RNOW - 1_000, RNOW],
+    ['past[0] after the grace window', [h(S1)], RNOW, RNOW + 10_001],
+  ])('revokes when %s is replayed', async (_name, past, rotatedAt, now) => {
+    const d = refreshDeps({
+      grant: { ...G0, refreshGen: 3, refreshHash: h(S3), pastRefreshHashes: past, rotatedAt },
+    })
+    d.setNow(now)
+    await expectInvalidGrant(token(refreshForm(), d.value))
+    expect(d.revoke).toHaveBeenCalledWith(G, '42')
+    expect(d.updates).toHaveLength(0)
   })
 
   it.each([

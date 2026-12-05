@@ -396,7 +396,12 @@ async function settle(
   if (h === past[0] && grant.rotatedAt !== undefined && now - grant.rotatedAt <= REFRESH_GRACE_MS) {
     return issue(deriveNextSecret(key, grant.grantId, gen, req.secret), gen, grant.rotatedAt)
   }
-  return revoked(deps, grant)
+  return past.includes(h) ? revoked(deps, grant) : invalidGrant()
+}
+
+function knownSecret(grant: GrantItem, secret: string): boolean {
+  const h = hashSecret(secret)
+  return h === grant.refreshHash || (grant.pastRefreshHashes ?? []).includes(h)
 }
 
 async function refresh(req: RefreshForm, deps: TokenDeps): Promise<McpResult> {
@@ -405,7 +410,7 @@ async function refresh(req: RefreshForm, deps: TokenDeps): Promise<McpResult> {
 
   const grant = await busyOnThrottle(deps.grants.get(req.grantId))
   const now = deps.now()
-  if (!usable(grant, req.clientId, now)) return invalidGrant()
+  if (!usable(grant, req.clientId, now) || !knownSecret(grant, req.secret)) return invalidGrant()
   const grantCap = await deps.caps.grantHour(req.grantId)
   if (!grantCap.ok) return capRefused(grantCap)
   const siteCap = await deps.caps.site('TOKEN')
