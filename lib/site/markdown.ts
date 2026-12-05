@@ -114,7 +114,10 @@ function find(node: Element, name: string): Element | undefined {
 
 function isDropped(node: Node): boolean {
   return (
-    typeof node !== 'string' && (DROPPED.has(node.name) || node.attrs['aria-hidden'] === 'true')
+    typeof node !== 'string' &&
+    (DROPPED.has(node.name) ||
+      node.attrs['aria-hidden'] === 'true' ||
+      node.attrs['data-md'] === 'skip')
   )
 }
 
@@ -207,7 +210,13 @@ class Converter {
     )
     const lines = items.map((item, index) => {
       const marker = element.name === 'ol' ? `${index + 1}. ` : '- '
-      return `${marker}${this.flow(item.children).join('\n').replaceAll('\n', '\n  ')}`
+      const pad = ' '.repeat(marker.length)
+      const body = this.flow(item.children)
+        .join('\n\n')
+        .split('\n')
+        .map((line, n) => (n === 0 || line === '' ? line : `${pad}${line}`))
+        .join('\n')
+      return `${marker}${body}`
     })
     return lines.length === 0 ? [] : [lines.join('\n')]
   }

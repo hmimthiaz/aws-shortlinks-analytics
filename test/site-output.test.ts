@@ -182,6 +182,11 @@ describe.each(VALUE_SETS)('site Markdown: %s', (_name, siteValues) => {
     expect(withoutCode(text)).not.toMatch(TAG_LIKE)
   })
 
+  it('has one table of contents in privacy.md and spaced badges in about.md', () => {
+    expect(site.get('privacy.md')?.split('On this page')).toHaveLength(2)
+    expect(site.get('about.md')).toContain('CloudFront Lambda')
+  })
+
   it('carries the About page first heading', () => {
     const heading = /<main[\s\S]*?<h[1-4][^>]*>([^<]+)</.exec(site.get('about.html') ?? '')?.[1]
     expect(heading).toBeDefined()

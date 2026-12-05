@@ -291,7 +291,9 @@ describe('privacy page', () => {
     const toc = [...page.matchAll(/<li><a href="#([^"]+)">/g)].map((m) => m[1])
     expect(toc).toEqual([...ids, ...ids])
     expect(page).toContain('<aside class="hidden md:block">')
-    expect(page).toContain('<details class="mt-6 rounded-xl border border-base-300 md:hidden">')
+    expect(page).toContain(
+      '<details class="mt-6 rounded-xl border border-base-300 md:hidden" data-md="skip">',
+    )
   })
 })
 

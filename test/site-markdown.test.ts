@@ -33,9 +33,16 @@ describe('htmlToMarkdown', () => {
     ).toBe('Kept\n')
   })
 
-  it('converts lists, nesting with two spaces', () => {
+  it('converts lists, indenting continuation blocks to the item content', () => {
     expect(md('<ul><li>One</li><li>Two</li></ul>')).toBe('- One\n- Two\n')
-    expect(md('<ol><li>A<ul><li>B</li></ul></li><li>C</li></ol>')).toBe('1. A\n  - B\n2. C\n')
+    expect(md('<ol><li>A<ul><li>B</li></ul></li><li>C</li></ol>')).toBe('1. A\n\n   - B\n2. C\n')
+    expect(md('<ol><li><h3>A</h3><p>B</p></li></ol>')).toBe('1. ### A\n\n   B\n')
+  })
+
+  it('drops a subtree marked data-md="skip"', () => {
+    expect(
+      md('<main><details data-md="skip"><summary>Menu</summary></details><p>Kept</p></main>'),
+    ).toBe('Kept\n')
   })
 
   it('converts a table to GFM', () => {

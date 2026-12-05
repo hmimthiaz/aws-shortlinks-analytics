@@ -118,7 +118,7 @@ export function renderAboutPrinciples(ctx: PageContext): string {
 export function renderAboutBuilt(ctx: PageContext): string {
   const badges = BUILT_WITH.map(
     (name) => `<span class="badge badge-lg border-base-300 bg-base-200">${name}</span>`,
-  ).join('')
+  ).join(' ')
   return `<section class="mx-auto mt-16 max-w-6xl px-4">
       <div class="mx-auto max-w-3xl">
         <h2 class="text-2xl font-bold tracking-tight">How it's built</h2>
