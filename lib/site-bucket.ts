@@ -4,10 +4,10 @@ import { fileURLToPath } from 'node:url'
 import * as cdk from 'aws-cdk-lib'
 import * as s3 from 'aws-cdk-lib/aws-s3'
 import { Construct } from 'constructs'
-import type { DeployConfig } from '../config/schema.js'
+import { type DeployConfig, mcpCallsPerDay, mcpPublic } from '../config/schema.js'
 import type { LoadedSite } from '../config/site-load.js'
 import { contactFormPublished } from '../src/shared/settings.js'
-import { canonicalPath } from '../src/shared/site-pages.js'
+import { sitePages } from '../src/shared/site-pages.js'
 import { days } from '../src/shared/time.js'
 import { siteHosts } from './naming.js'
 import { acknowledge } from './nag.js'
@@ -59,6 +59,7 @@ export interface SiteValues {
   emailsEnabled: boolean
   passUtmTags: boolean
   contactForm?: { siteKey: string }
+  mcp?: { host: string; paused: boolean; callsPerDay: number }
   site: LoadedSite
   year: number
 }
@@ -68,6 +69,7 @@ export function siteValuesFromConfig(
   site: LoadedSite,
   year: number,
 ): SiteValues {
+  const hosts = siteHosts(config.domain, config.subdomains)
   return {
     domain: config.domain,
     contactEmail: config.contactEmail,
@@ -75,11 +77,20 @@ export function siteValuesFromConfig(
     googleAnalyticsId: config.googleAnalyticsId,
     mailDomain: `${config.mailSubdomain}.${config.domain}`,
     limits: config.limits,
-    appHost: siteHosts(config.domain, config.subdomains).app,
+    appHost: hosts.app,
     invitesEnabled: config.invitesEnabled,
     emailsEnabled: config.emailsEnabled,
     passUtmTags: config.passUtmTags,
     ...(contactFormPublished(config) ? { contactForm: { siteKey: config.recaptcha.siteKey } } : {}),
+    ...(mcpPublic(config)
+      ? {
+          mcp: {
+            host: hosts.mcp,
+            paused: config.mcpPaused,
+            callsPerDay: mcpCallsPerDay(config),
+          },
+        }
+      : {}),
     site,
     year,
   }
@@ -205,7 +216,7 @@ export function pageContext(file: string, values: SiteValues): PageContext {
     link: { domain: values.domain, appHost: values.appHost },
     html: htmlValues(values),
     sourceUrl: sourceUrlOf(values),
-    indexed: canonicalPath(file) !== undefined,
+    indexed: sitePages({ mcpPublished: values.mcp !== undefined }).some((p) => p.file === file),
   }
 }
 

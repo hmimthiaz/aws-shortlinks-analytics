@@ -11,6 +11,7 @@ import {
   type PageName,
 } from '../functions/redirect/handler.js'
 import type { LinkItem } from '../src/shared/link-item.js'
+import { robotsTxt } from '../src/shared/site-pages.js'
 import type { OwnerState } from '../src/shared/link-state.js'
 
 type ReadObject = (key: string) => Promise<string>
@@ -37,6 +38,7 @@ function setup(
   item: LinkItem | undefined,
   now: () => number = () => 0,
   owner: OwnerState = 'unknown',
+  mcpPublished = false,
 ) {
   const getLink = vi.fn<GetLink>(() => Promise.resolve(item))
   const getOwner = vi.fn<GetOwner>(() => Promise.resolve(owner))
@@ -47,7 +49,8 @@ function setup(
     getOwner,
     ownerCache,
     handle: createHandler({
-      domain: 'example.com',
+      routes: { domain: 'example.com', mcpPublished },
+      allowAiTraining: false,
       getLink,
       getOwner,
       getPage,
@@ -77,10 +80,30 @@ describe('redirect handler', () => {
     const res = await handle(event('GET', '/robots.txt'))
     expect(res.statusCode).toBe(200)
     expect(res.body).toBe(
-      'User-agent: *\nAllow: /$\nAllow: /about$\nAllow: /contact$\nAllow: /terms$\nAllow: /privacy$\nAllow: /sitemap.xml$\nAllow: /favicon.ico$\nAllow: /site/\nDisallow: /site/*.html\nDisallow: /\n\nSitemap: https://example.com/sitemap.xml\n',
+      robotsTxt({ domain: 'example.com', mcpPublished: false, allowAiTraining: false }),
     )
+    expect(res.body?.split('\n')[1]).toBe('Content-Signal: search=yes, ai-input=yes, ai-train=no')
+    expect(res.body).not.toContain('/mcp')
     expect(res.headers?.['content-type']).toBe('text/plain; charset=utf-8')
     expect(res.headers?.['cache-control']).toBe('public, max-age=3600, s-maxage=3600')
+  })
+
+  it('treats /mcp as a link code while MCP is unpublished', async () => {
+    const { handle, getLink } = setup(undefined)
+    const res = await handle(event('GET', '/mcp'))
+    expect(getLink).toHaveBeenCalledWith('mcp')
+    expect(res.statusCode).toBe(404)
+    expect(res.body).toBe('page:404.html')
+  })
+
+  it('serves the MCP page and lists it once published', async () => {
+    const { handle, getLink } = setup(undefined, () => 0, 'unknown', true)
+    const res = await handle(event('GET', '/mcp'))
+    expect(res.statusCode).toBe(200)
+    expect(res.body).toBe('page:mcp.html')
+    expect(getLink).not.toHaveBeenCalled()
+    const sitemap = await handle(event('GET', '/sitemap.xml'))
+    expect(sitemap.body).toContain('<loc>https://example.com/mcp</loc>')
   })
 
   it('serves a sitemap of the public pages only', async () => {
@@ -229,7 +252,8 @@ describe('redirect handler', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const getLink = vi.fn<GetLink>(() => Promise.reject(new Error('boom')))
     const handle = createHandler({
-      domain: 'example.com',
+      routes: { domain: 'example.com', mcpPublished: false },
+      allowAiTraining: false,
       getLink,
       getOwner: vi.fn<GetOwner>(() => Promise.resolve('unknown')),
       getPage,

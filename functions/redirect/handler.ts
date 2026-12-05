@@ -8,8 +8,9 @@ import { linkKey, type LinkItem } from '../../src/shared/link-item.js'
 import { linkOutcome, type OwnerState } from '../../src/shared/link-state.js'
 import {
   FAVICON_ASSET,
-  pageForPath,
   robotsTxt,
+  routeForPath,
+  type RouteOptions,
   sitemapXml,
   type SitePageFile,
 } from '../../src/shared/site-pages.js'
@@ -24,7 +25,8 @@ export type GetPage = (name: PageName) => Promise<string>
 type Result = APIGatewayProxyStructuredResultV2
 
 export interface RedirectDeps {
-  domain: string
+  routes: RouteOptions
+  allowAiTraining: boolean
   getLink: GetLink
   getOwner: GetOwner
   getPage: GetPage
@@ -145,17 +147,22 @@ export function createHandler(
     }
 
     const path = event.rawPath
-    const sitePage = pageForPath(path)
-    if (sitePage) return htmlPage(getPage, 200, sitePage, SITE_PAGE_CACHE)
+    const route = routeForPath(path, deps.routes)
+    if (route?.kind === 'page' && route.file) {
+      return htmlPage(getPage, 200, route.file, SITE_PAGE_CACHE)
+    }
     if (path === '/favicon.ico') {
       return {
         statusCode: 301,
         headers: { location: FAVICON_ASSET, 'cache-control': 'public, max-age=86400' },
       }
     }
-    if (path === '/robots.txt') return textFile('text/plain; charset=utf-8', robotsTxt(deps.domain))
+    if (path === '/robots.txt') {
+      const robots = robotsTxt({ ...deps.routes, allowAiTraining: deps.allowAiTraining })
+      return textFile('text/plain; charset=utf-8', robots)
+    }
     if (path === '/sitemap.xml') {
-      return textFile('application/xml; charset=utf-8', sitemapXml(deps.domain, deps.lastmod))
+      return textFile('application/xml; charset=utf-8', sitemapXml(deps.routes, deps.lastmod))
     }
 
     const code = codeFromPath(path)
@@ -268,6 +275,14 @@ function requireEnv(name: string): string {
   return value
 }
 
+function requireFlag(name: string): boolean {
+  const value = requireEnv(name)
+  if (value !== 'true' && value !== 'false') {
+    throw new Error(`Environment variable ${name} must be 'true' or 'false'`)
+  }
+  return value === 'true'
+}
+
 const LASTMOD_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
 function readLastmod(): Record<string, string> | undefined {
@@ -297,7 +312,8 @@ export const handler = (event: APIGatewayProxyEventV2): Promise<Result> => {
   if (!liveHandler) {
     const table = requireEnv('TABLE_NAME')
     liveHandler = createHandler({
-      domain: requireEnv('SITE_DOMAIN'),
+      routes: { domain: requireEnv('SITE_DOMAIN'), mcpPublished: requireFlag('MCP_PUBLISHED') },
+      allowAiTraining: requireFlag('ALLOW_AI_TRAINING'),
       getLink: dynamoGetLink(table),
       getOwner: dynamoGetOwner(table),
       getPage: s3GetPage(requireEnv('SITE_BUCKET')),

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import type { LoadedSite } from '../../config/site-load.js'
-import { SITE_PAGES } from '../../src/shared/site-pages.js'
+import { sitePages } from '../../src/shared/site-pages.js'
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const DATED_PATHS = new Set(['/', '/about'])
@@ -21,10 +21,11 @@ function gitDate(file: string): string | undefined {
 
 export function pageLastmod(
   site: LoadedSite,
+  options: { mcpPublished: boolean },
   run: (file: string) => string | undefined = gitDate,
 ): Record<string, string> {
   const result: Record<string, string> = {}
-  for (const { path, file } of SITE_PAGES) {
+  for (const { path, file } of sitePages(options)) {
     const git = run(file)
     const content = DATED_PATHS.has(path) ? site.updatedAt : undefined
     const date =

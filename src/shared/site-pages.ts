@@ -14,7 +14,7 @@ export interface SitePage {
   file: SitePageFile
 }
 
-export const SITE_PAGES: readonly SitePage[] = [
+const BASE_PAGES: readonly SitePage[] = [
   { path: '/', file: 'index.html' },
   { path: '/about', file: 'about.html' },
   { path: '/contact', file: 'contact.html' },
@@ -43,7 +43,7 @@ const JSON_TYPE = 'application/json; charset=utf-8'
 const LINKSET_TYPE = 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"'
 
 export function sitePages(o: Pick<RouteOptions, 'mcpPublished'>): readonly SitePage[] {
-  return o.mcpPublished ? [...SITE_PAGES, MCP_PAGE] : SITE_PAGES
+  return o.mcpPublished ? [...BASE_PAGES, MCP_PAGE] : BASE_PAGES
 }
 
 export function markdownPath(pagePath: string): string {
@@ -107,7 +107,7 @@ export function routeForPath(path: string, o: RouteOptions): SiteRoute | undefin
   return siteRoutes(o).find((route) => route.path === path)
 }
 
-export function siteRobotsTxt(o: RouteOptions & { allowAiTraining: boolean }): string {
+export function robotsTxt(o: RouteOptions & { allowAiTraining: boolean }): string {
   const allows = siteRoutes(o).map(({ path }) => `Allow: ${path === '/' ? '/$' : `${path}$`}`)
   return [
     'User-agent: *',
@@ -125,14 +125,14 @@ export function siteRobotsTxt(o: RouteOptions & { allowAiTraining: boolean }): s
   ].join('\n')
 }
 
-export function siteSitemapXml(
+export function sitemapXml(
   o: RouteOptions,
   lastmod: Readonly<Record<string, string>> = {},
 ): string {
   return urlset(o.domain, sitePages(o), lastmod)
 }
 
-export function siteInvalidationPaths(o: Pick<RouteOptions, 'domain'>): string[] {
+export function invalidationPaths(o: Pick<RouteOptions, 'domain'>): string[] {
   return [
     '/site/*',
     ...siteRoutes({ domain: o.domain, mcpPublished: true }).map((route) => route.path),
@@ -144,32 +144,8 @@ export function siteInvalidationPaths(o: Pick<RouteOptions, 'domain'>): string[]
 
 export const FAVICON_ASSET = '/site/assets/brand/favicon.ico'
 
-export function pageForPath(path: string): SitePageFile | undefined {
-  return SITE_PAGES.find((page) => page.path === path)?.file
-}
-
 export function canonicalPath(file: string): string | undefined {
   return sitePages({ mcpPublished: true }).find((page) => page.file === file)?.path
-}
-
-export function robotsTxt(domain: string): string {
-  const pages = SITE_PAGES.map(({ path }) => `Allow: ${path === '/' ? '/$' : `${path}$`}`)
-  return [
-    'User-agent: *',
-    ...pages,
-    'Allow: /sitemap.xml$',
-    'Allow: /favicon.ico$',
-    'Allow: /site/',
-    'Disallow: /site/*.html',
-    'Disallow: /',
-    '',
-    `Sitemap: https://${domain}/sitemap.xml`,
-    '',
-  ].join('\n')
-}
-
-export function sitemapXml(domain: string, lastmod: Readonly<Record<string, string>> = {}): string {
-  return urlset(domain, SITE_PAGES, lastmod)
 }
 
 function urlset(
@@ -188,14 +164,4 @@ function urlset(
     '</urlset>',
     '',
   ].join('\n')
-}
-
-export function invalidationPaths(): string[] {
-  return [
-    '/site/*',
-    ...SITE_PAGES.map((page) => page.path),
-    '/sitemap.xml',
-    '/robots.txt',
-    '/favicon.ico',
-  ]
 }

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
 import { NEUTRAL_SITE, type LoadedSite } from '../config/site-load.js'
 import { buildApp } from '../lib/app.js'
-import { invalidationPaths } from '../src/shared/site-pages.js'
+import { invalidationPaths, skillName } from '../src/shared/site-pages.js'
 import { testApp } from './helpers/app.js'
 
 const CACHING_OPTIMIZED = '658327ea-f89d-4fab-a63d-7e88639e58f6'
@@ -175,7 +175,7 @@ describe('RedirectDistribution', () => {
     template.hasResourceProperties('Custom::CDKBucketDeployment', {
       DestinationBucketKeyPrefix: 'site/',
       Exclude: ['assets/fonts/*', 'assets/brand/*', 'assets/custom/*'],
-      DistributionPaths: invalidationPaths(),
+      DistributionPaths: invalidationPaths({ domain: 'example.com' }),
       SystemMetadata: { 'cache-control': 'public, max-age=300' },
     })
   })
@@ -333,5 +333,40 @@ describe('site-index function', () => {
     expect(loadSiteIndex()({ request: { uri: '/site/assets/site.css', headers: {} } }).uri).toBe(
       '/site/assets/site.css',
     )
+  })
+})
+
+describe('site cache invalidation across MCP states', () => {
+  function siteFilesPaths(mcpPublished: boolean): string[] {
+    const config = {
+      ...loadConfig('test/fixtures/deploy.json'),
+      mcpEnabled: true,
+      mcpPublished,
+    }
+    const deployments = Template.fromStack(buildApp(config, testApp()).main).findResources(
+      'Custom::CDKBucketDeployment',
+      { Properties: { DestinationBucketKeyPrefix: 'site/', Exclude: Match.anyValue() } },
+    ) as Record<string, { Properties: { DistributionPaths?: string[] } }>
+    const entries = Object.values(deployments).filter(
+      (d) => d.Properties.DistributionPaths?.includes('/robots.txt') === true,
+    )
+    expect(entries).toHaveLength(1)
+    return entries[0]?.Properties.DistributionPaths ?? []
+  }
+
+  it('still invalidates /mcp and every discovery path after unpublishing', () => {
+    const published = siteFilesPaths(true)
+    const unpublished = siteFilesPaths(false)
+    expect(unpublished).toEqual(
+      expect.arrayContaining([
+        '/mcp',
+        '/mcp.md',
+        '/.well-known/api-catalog',
+        '/.well-known/mcp/server-card.json',
+        '/.well-known/agent-skills/index.json',
+        `/.well-known/agent-skills/${skillName('example.com')}/SKILL.md`,
+      ]),
+    )
+    expect(unpublished).toEqual(published)
   })
 })

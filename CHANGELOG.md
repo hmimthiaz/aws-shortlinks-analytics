@@ -14,6 +14,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Changed
 
 - `mcp` is a reserved short code. An existing `mcp` link keeps working while MCP is off; turning MCP on is refused until it is deleted and purged.
+- robots.txt carries `Content-Signal: search=yes, ai-input=yes, ai-train=no` (setting `allowAiTraining`), allows each page's Markdown URL and, with MCP on, the discovery files.
 
 ## [1.1.0] - 2026-12-04
 

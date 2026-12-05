@@ -1,9 +1,14 @@
 import { Match, Template } from 'aws-cdk-lib/assertions'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../config/load.js'
-import type { DeployConfig } from '../config/schema.js'
+import type { APIGatewayProxyEventV2 } from 'aws-lambda'
+import { type DeployConfig, mcpCallsPerDay } from '../config/schema.js'
+import { NEUTRAL_SITE } from '../config/site-load.js'
+import { createHandler } from '../functions/redirect/handler.js'
 import { AppStack } from '../lib/app-stack.js'
 import { EdgeStack } from '../lib/edge-stack.js'
+import { siteHosts } from '../lib/naming.js'
+import { siteValuesFromConfig } from '../lib/site-bucket.js'
 import { testApp } from './helpers/app.js'
 
 const env = { account: '111111111111', region: 'eu-west-1' }
@@ -23,8 +28,8 @@ function appStack(config: DeployConfig): AppStack {
 }
 const FUNCTION_NAME = 'shortlinks-example-com-redirect'
 
-function synth(concurrency?: number): Template {
-  const config = loadConfig('test/fixtures/deploy.json')
+function synth(concurrency?: number, overrides: Partial<DeployConfig> = {}): Template {
+  const config = { ...loadConfig('test/fixtures/deploy.json'), ...overrides }
   if (concurrency !== undefined) {
     config.limits.redirectReservedConcurrency = concurrency
   }
@@ -55,8 +60,61 @@ describe('RedirectFunction', () => {
           SITE_BUCKET: { Ref: Object.keys(template.findResources('AWS::S3::Bucket'))[0] },
           SITE_DOMAIN: 'example.com',
           SITE_LASTMOD: Match.anyValue(),
+          MCP_PUBLISHED: 'false',
+          ALLOW_AI_TRAINING: 'false',
         },
       },
+    })
+  })
+
+  describe('with MCP enabled but unpublished', () => {
+    const rollout = { mcpEnabled: true, mcpPublished: false }
+    const env = (
+      redirectFunction(synth(undefined, rollout)).Environment as {
+        Variables: Record<string, string>
+      }
+    ).Variables
+
+    it('tells the function MCP is unpublished and leaves /mcp out of its lastmod', () => {
+      expect(env.MCP_PUBLISHED).toBe('false')
+      expect(env.SITE_LASTMOD).not.toContain('/mcp')
+    })
+
+    it('gives the site no MCP values', () => {
+      const config = { ...loadConfig('test/fixtures/deploy.json'), ...rollout }
+      expect(siteValuesFromConfig(config, NEUTRAL_SITE, 2026).mcp).toBeUndefined()
+    })
+
+    it('serves robots.txt and the sitemap without /mcp', async () => {
+      const handle = createHandler({
+        routes: { domain: env.SITE_DOMAIN ?? '', mcpPublished: env.MCP_PUBLISHED === 'true' },
+        allowAiTraining: env.ALLOW_AI_TRAINING === 'true',
+        getLink: () => Promise.resolve(undefined),
+        getOwner: () => Promise.resolve('unknown'),
+        getPage: (name) => Promise.resolve(name),
+      })
+      for (const path of ['/robots.txt', '/sitemap.xml']) {
+        const res = await handle({
+          rawPath: path,
+          requestContext: { http: { method: 'GET' } },
+        } as unknown as APIGatewayProxyEventV2)
+        expect(res.statusCode).toBe(200)
+        expect(res.body, path).not.toContain('/mcp')
+      }
+    })
+  })
+
+  it('gives the site MCP values once published', () => {
+    const config = {
+      ...loadConfig('test/fixtures/deploy.json'),
+      mcpEnabled: true,
+      mcpPublished: true,
+      mcpPaused: true,
+    }
+    expect(siteValuesFromConfig(config, NEUTRAL_SITE, 2026).mcp).toEqual({
+      host: siteHosts(config.domain, config.subdomains).mcp,
+      paused: true,
+      callsPerDay: mcpCallsPerDay(config),
     })
   })
 

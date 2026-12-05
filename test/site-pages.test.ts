@@ -3,79 +3,18 @@ import {
   canonicalPath,
   invalidationPaths,
   markdownPath,
-  pageForPath,
   robotsTxt,
   routeForPath,
-  SITE_PAGES,
-  type SitePage,
-  siteInvalidationPaths,
   sitemapXml,
   sitePages,
-  siteRobotsTxt,
   siteRoutes,
-  siteSitemapXml,
   skillName,
 } from '../src/shared/site-pages.js'
 
-describe('site pages', () => {
-  it('lists the five pages in order', () => {
-    const pages: readonly SitePage[] = SITE_PAGES
-    expect(pages.map((p) => p.path)).toEqual(['/', '/about', '/contact', '/terms', '/privacy'])
-  })
-
-  it('builds the robots body', () => {
-    expect(robotsTxt('example.com')).toBe(
-      [
-        'User-agent: *',
-        'Allow: /$',
-        'Allow: /about$',
-        'Allow: /contact$',
-        'Allow: /terms$',
-        'Allow: /privacy$',
-        'Allow: /sitemap.xml$',
-        'Allow: /favicon.ico$',
-        'Allow: /site/',
-        'Disallow: /site/*.html',
-        'Disallow: /',
-        '',
-        'Sitemap: https://example.com/sitemap.xml',
-        '',
-      ].join('\n'),
-    )
-  })
-
-  it('lists five pages without lastmod by default', () => {
-    const xml = sitemapXml('example.com')
-    expect(xml.match(/<loc>/g)).toHaveLength(5)
-    expect(xml).not.toContain('<lastmod>')
-  })
-
-  it('adds lastmod only for the paths in the map', () => {
-    const xml = sitemapXml('example.com', { '/about': '2026-12-04' })
-    expect(xml.match(/<lastmod>/g)).toHaveLength(1)
-    expect(xml).toContain(
-      '<url><loc>https://example.com/about</loc><lastmod>2026-12-04</lastmod></url>',
-    )
-  })
-
-  it('lists the paths to invalidate', () => {
-    expect(invalidationPaths()).toEqual([
-      '/site/*',
-      '/',
-      '/about',
-      '/contact',
-      '/terms',
-      '/privacy',
-      '/sitemap.xml',
-      '/robots.txt',
-      '/favicon.ico',
-    ])
-  })
-
-  it('maps paths and files exactly', () => {
-    expect(pageForPath('/about')).toBe('about.html')
-    expect(pageForPath('/terms/')).toBeUndefined()
+describe('canonical paths', () => {
+  it('maps page files to their paths, /mcp included whatever the published state', () => {
     expect(canonicalPath('privacy.html')).toBe('/privacy')
+    expect(canonicalPath('mcp.html')).toBe('/mcp')
     expect(canonicalPath('404.html')).toBeUndefined()
   })
 })
@@ -165,7 +104,7 @@ describe('site route manifest', () => {
   })
 
   it('builds the robots body from the manifest', () => {
-    expect(siteRobotsTxt({ ...unpublished, allowAiTraining: false })).toBe(
+    expect(robotsTxt({ ...unpublished, allowAiTraining: false })).toBe(
       [
         'User-agent: *',
         'Content-Signal: search=yes, ai-input=yes, ai-train=no',
@@ -193,21 +132,21 @@ describe('site route manifest', () => {
   })
 
   it('signals AI training when allowed', () => {
-    expect(siteRobotsTxt({ ...unpublished, allowAiTraining: true })).toContain(
+    expect(robotsTxt({ ...unpublished, allowAiTraining: true })).toContain(
       'Content-Signal: search=yes, ai-input=yes, ai-train=yes',
     )
   })
 
   it('allows the MCP page and discovery files in robots only when published', () => {
-    const robots = siteRobotsTxt({ ...published, allowAiTraining: false })
+    const robots = robotsTxt({ ...published, allowAiTraining: false })
     expect(robots).toContain('Allow: /mcp$')
     expect(robots).toContain('Allow: /mcp.md$')
     expect(robots).toContain('Allow: /.well-known/api-catalog$')
   })
 
   it('lists pages only in the sitemap', () => {
-    expect(siteSitemapXml(unpublished).match(/<loc>/g)).toHaveLength(5)
-    const xml = siteSitemapXml(published, { '/mcp': '2026-12-05' })
+    expect(sitemapXml(unpublished).match(/<loc>/g)).toHaveLength(5)
+    const xml = sitemapXml(published, { '/mcp': '2026-12-05' })
     expect(xml.match(/<loc>/g)).toHaveLength(6)
     expect(xml).toContain(
       '<url><loc>https://example.com/mcp</loc><lastmod>2026-12-05</lastmod></url>',
@@ -223,7 +162,7 @@ describe('site route manifest', () => {
   })
 
   it('invalidates the full manifest whatever the published state', () => {
-    const paths = siteInvalidationPaths({ domain: 'example.com' })
+    const paths = invalidationPaths({ domain: 'example.com' })
     expect(paths).toContain('/mcp')
     expect(paths).toContain('/mcp.md')
     const full = siteRoutes(published)
@@ -240,13 +179,5 @@ describe('site route manifest', () => {
       ]),
     )
     expect(paths).toHaveLength(full.length + 4)
-  })
-
-  it('leaves the old API without /mcp', () => {
-    expect(SITE_PAGES.map((p) => p.path)).toEqual(['/', '/about', '/contact', '/terms', '/privacy'])
-    expect(pageForPath('/mcp')).toBeUndefined()
-    expect(robotsTxt('example.com')).not.toContain('/mcp')
-    expect(sitemapXml('example.com')).not.toContain('/mcp')
-    expect(canonicalPath('mcp.html')).toBe('/mcp')
   })
 })

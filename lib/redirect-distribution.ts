@@ -139,7 +139,7 @@ export class RedirectDistribution extends Construct {
       exclude: BINARY_DIRS.map((d) => `${d}*`),
       cacheControl: [s3deploy.CacheControl.fromString('public, max-age=300')],
       distribution: this.distribution,
-      distributionPaths: invalidationPaths(),
+      distributionPaths: invalidationPaths({ domain: config.domain }),
       logGroup,
     })
     acknowledgeBucketDeployment(siteFiles)
