@@ -8,6 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Fixed
 
+- On a phone, tab bars scroll sideways instead of wrapping, and the member page's Connected apps tab is now Apps.
 - The admin's own row under Members opens Account instead of a member page that could not load.
 - A member who opens an admin page, the Blocklist included, sees Access denied instead of the page or My links.
 - On `mcpPricingPlan` pro, a 401 from the MCP Lambda carries `www-authenticate`, which the Lambda Function URL renames. On free it does not, and apps find the sign-in through the well-known metadata.

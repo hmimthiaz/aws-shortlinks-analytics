@@ -147,7 +147,10 @@ body {
 
 .tabs-box {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   gap: 2px;
   padding: 4px;
   border-radius: 999px;
@@ -157,6 +160,7 @@ body {
 }
 
 .tabs-box .tab {
+  flex-shrink: 0;
   border-radius: 999px;
 }
 

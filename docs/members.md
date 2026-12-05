@@ -112,7 +112,7 @@ With the MCP connector enabled, a member can let an AI app manage their links. S
 - The app can create, list, look up, change, pause, delete and restore the member's own links, see the last 7 days of clicks and make QR codes. It never sees other people's links or does admin work.
 - Limits are in [MCP connector](mcp.md#limits). Link limits apply as in the app, to the admin too.
 - Disconnecting: the member opens Account and chooses Disconnect on the app. The app loses access within about a minute.
-- The admin can disconnect any app from the member's page, under Connected apps.
+- The admin can disconnect any app from the member's page, under Apps.
 - Blocking or deleting an account disconnects every app.
 
 ## Accounts

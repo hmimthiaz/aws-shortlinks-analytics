@@ -112,6 +112,7 @@ describe('admin member Connected apps tab', () => {
     await render(me({ connectionsPerMember: 5, published: true }), 'links')
     expect(tabs()).toHaveLength(3)
     expect(tabs()[2]?.attrs.href).toBe('#/admin/members/42/apps')
+    expect(tabs()[2]?.textContent).toBe('Apps')
   })
 
   it('lists the member apps and disconnects one', async () => {

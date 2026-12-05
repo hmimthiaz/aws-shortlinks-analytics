@@ -108,6 +108,11 @@ describe('buildAppPages', () => {
         expect(css).toContain(name)
     })
 
+    it('scrolls a tab bar sideways instead of wrapping it', () => {
+      expect(css).toMatch(/\.tabs-box\{[^}]*flex-wrap:\s*nowrap/)
+      expect(css).toMatch(/\.tabs-box\{[^}]*overflow-x:\s*auto/)
+    })
+
     it('follows a dark OS theme', () => {
       expect(css).toMatch(/prefers-color-scheme\s*:\s*dark/)
     })

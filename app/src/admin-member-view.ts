@@ -172,7 +172,7 @@ function tabBar(
     [base, 'Links', a.links, tab === 'links'],
     [`${base}/invites`, 'Invites sent', a.invitesSent, tab === 'invites'],
   ]
-  if (showApps) tabs.push([`${base}/apps`, 'Connected apps', undefined, tab === 'apps'])
+  if (showApps) tabs.push([`${base}/apps`, 'Apps', undefined, tab === 'apps'])
   return h(
     'div',
     { role: 'tablist', class: 'tabs tabs-box mb-4' },
