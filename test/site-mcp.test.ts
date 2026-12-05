@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { NEUTRAL_SITE } from '../config/site-load.js'
 import { renderSite, SITE_DIR, type SiteValues } from '../lib/site-bucket.js'
 
@@ -168,6 +169,23 @@ describe('public MCP page', () => {
     expect(css).toContain('input:first-of-type:checked~.app-panels>:first-child')
     for (const n of [2, 3, 4, 5]) {
       expect(css).toContain(`input:nth-of-type(${n}):checked~.app-panels>:nth-child(${n})`)
+    }
+  })
+
+  it('has one tab, focus and panel rule in site.css for each app on the page', () => {
+    const apps = mcpPage(values({ mcp: MCP })).match(/<input type="radio" name="app"/g)?.length
+    const css = readFileSync('site/site.css', 'utf8')
+    const each = Array.from({ length: apps ?? 0 }, (_, i) => i + 1)
+    for (const state of [
+      'checked ~ .app-tablist',
+      'focus-visible ~ .app-tablist',
+      'checked ~ .app-panels',
+    ]) {
+      const pattern = new RegExp(
+        `input:nth-of-type\\((\\d+)\\):${state} > :nth-child\\(\\1\\)`,
+        'g',
+      )
+      expect([...css.matchAll(pattern)].map((m) => Number(m[1]))).toEqual(each)
     }
   })
 
