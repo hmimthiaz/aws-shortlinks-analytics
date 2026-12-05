@@ -90,7 +90,7 @@ function capabilities(ctx: PageContext): string {
           <li>Show a link's clicks for the last 7 days.</li>
           <li>Make a QR code file for a link.</li>
         </ul>
-        <p>What it can't do: choose custom short codes, see or change anyone else's links, do admin work, or show stats older than 7 days. The <a href="${ctx.html.APP_URL}">app</a> does the rest.</p>`
+        <p>What it can't do: choose custom short codes, see or change anyone else's links, or show stats older than 7 days. The <a href="${ctx.html.APP_URL}">app</a> does the rest.</p>`
 }
 
 function fairUse(ctx: PageContext): string {
@@ -118,7 +118,7 @@ function fairUse(ctx: PageContext): string {
         <ul>
           <li>It's for personal use through an AI app.</li>
           <li>No bulk automation or scraping.</li>
-          <li>The limits apply to everyone, the admin included.</li>
+          <li>The same limits apply to everyone.</li>
           <li>Abuse leads to losing access.</li>
         </ul>`
 }

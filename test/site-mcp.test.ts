@@ -71,6 +71,14 @@ describe('public MCP page', () => {
     expect(html).not.toContain('The connector is paused right now.')
   })
 
+  it('never mentions admin, on the page or its Markdown copy', () => {
+    const site = renderSite(SITE_DIR, values({ mcp: MCP }))
+    expect(site.get('mcp.html')).not.toMatch(/admin/i)
+    expect(site.get('mcp.md')).toBeDefined()
+    expect(site.get('mcp.md')).not.toMatch(/admin/i)
+    expect(site.get('mcp.html')).toContain('The same limits apply to everyone.')
+  })
+
   it('shows the paused alert while MCP is paused', () => {
     const html = mcpPage(values({ mcp: { ...MCP, paused: true } }))
     expect(html).toContain('The connector is paused right now. Your links keep working.')

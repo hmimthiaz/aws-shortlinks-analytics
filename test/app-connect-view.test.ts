@@ -45,6 +45,12 @@ describe('renderConnect', () => {
     expect(mocked).toHaveBeenCalledWith('/api/connect/req1')
   })
 
+  it('says the app only sees your own links, without mentioning admin work', async () => {
+    const p = await show({ status: 200, body: { clientName: 'Claude', clientDomain: 'claude.ai' } })
+    expect(p.textContent).toContain('It only sees and changes your own links.')
+    expect(p.textContent).not.toMatch(/admin/i)
+  })
+
   it('renders a hostile client name as text', async () => {
     const p = await show({
       status: 200,

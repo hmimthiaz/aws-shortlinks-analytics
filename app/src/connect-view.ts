@@ -79,7 +79,7 @@ export async function renderConnect(page: HTMLElement, requestId: string, me: Me
       {},
       'It can: create links; list and look up your links; change, pause, delete and restore them; see the last 7 days of clicks; make QR codes.',
     ),
-    h('p', {}, "It can't see other people's links or do admin work."),
+    h('p', {}, 'It only sees and changes your own links.'),
     h('p', { class: 'text-sm text-base-content/60' }, `Signed in as ${me.email}`),
     status,
     h('div', { class: 'w-full flex flex-col gap-2' }, allow, deny),

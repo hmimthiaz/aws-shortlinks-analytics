@@ -5,7 +5,7 @@ An optional connector that lets members manage their own short links from an AI 
 ## What it is and is not
 
 - It is a second way into the members' app. A member signs in with Google, allows one app, and the app can then use eight tools on that member's links.
-- It acts as a plain member, the admin included. It never does admin work and never sees other people's links.
+- It acts as the signed-in member and only sees their own links.
 - It does not read click logs, send email, manage members or invites, or change settings.
 - It does not replace the app. Everything it can do is also possible in the app.
 - It is off by default.
