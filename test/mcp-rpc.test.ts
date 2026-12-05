@@ -162,7 +162,14 @@ function modernCall(version: string, name: string): RpcMessage {
   return {
     method: 'tools/call',
     id: 7,
-    params: { name, arguments: {}, _meta: { 'io.modelcontextprotocol/protocolVersion': version } },
+    params: {
+      name,
+      arguments: {},
+      _meta: {
+        'io.modelcontextprotocol/protocolVersion': version,
+        'io.modelcontextprotocol/clientCapabilities': {},
+      },
+    },
   }
 }
 
@@ -318,6 +325,24 @@ describe('modern invalid params', () => {
     expect(body.error).toEqual({
       code: -32602,
       message: '_meta["io.modelcontextprotocol/protocolVersion"] is required and must be a string.',
+    })
+  })
+
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+    ['an array', []],
+    ['a string', 'all'],
+  ])('answers 400 -32602 when the client capabilities are %s', (_name, capabilities) => {
+    const meta: Record<string, unknown> = { 'io.modelcontextprotocol/protocolVersion': MODERN }
+    if (capabilities !== undefined)
+      meta['io.modelcontextprotocol/clientCapabilities'] = capabilities
+    const body = gateError(modernHeaders, versionless(meta))
+    expect(body.id).toBe(9)
+    expect(body.error).toEqual({
+      code: -32602,
+      message:
+        '_meta["io.modelcontextprotocol/clientCapabilities"] is required and must be an object.',
     })
   })
 

@@ -36,6 +36,7 @@ const INVALID_PARAMS = -32602
 const HEADER_MISMATCH = -32020
 const UNSUPPORTED_PROTOCOL_VERSION = -32022
 const VERSION_META_KEY = 'io.modelcontextprotocol/protocolVersion'
+const CAPABILITIES_META_KEY = 'io.modelcontextprotocol/clientCapabilities'
 const SERVER_INFO_META_KEY = 'io.modelcontextprotocol/serverInfo'
 const DISCOVER_TTL_MS = 3_600_000
 const MAX_ECHO_LENGTH = 100
@@ -159,7 +160,8 @@ export function protocolGate(
 ): { ok: true; era: RpcEra } | { ok: false; result: McpResult } {
   const id = message.id ?? null
   const headerVersion = headers['mcp-protocol-version']
-  const metaVersion = field(field(message.params, '_meta'), VERSION_META_KEY)
+  const meta = field(message.params, '_meta')
+  const metaVersion = field(meta, VERSION_META_KEY)
   const modern =
     metaVersion !== undefined ||
     (headerVersion !== undefined && MODERN_PROTOCOL_VERSIONS.includes(headerVersion))
@@ -188,6 +190,18 @@ export function protocolGate(
     return {
       ok: false,
       result: headerMismatch(id, 'MCP-Protocol-Version', headerVersion, bodyVersion),
+    }
+  }
+  const capabilities = field(meta, CAPABILITIES_META_KEY)
+  if (typeof capabilities !== 'object' || capabilities === null || Array.isArray(capabilities)) {
+    return {
+      ok: false,
+      result: fail(
+        id,
+        INVALID_PARAMS,
+        `_meta["${CAPABILITIES_META_KEY}"] is required and must be an object.`,
+        400,
+      ),
     }
   }
   const method = headers['mcp-method']

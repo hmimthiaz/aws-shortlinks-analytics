@@ -290,7 +290,10 @@ describe('mcpEndpoint transport and token', () => {
     const body = rpc('tools/call', {
       name: 'get_link',
       arguments: { code: 'own1234' },
-      _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' },
+      _meta: {
+        'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+        'io.modelcontextprotocol/clientCapabilities': {},
+      },
     })
     const result = await t.run(
       event({
