@@ -86,13 +86,128 @@ const updateArgs = z
   })
   .refine((value) => value.destination !== undefined || value.disabled !== undefined)
 
-interface Tool {
+export interface ToolDefinition {
   name: string
   title: string
   description: string
   inputSchema: Record<string, unknown>
   annotations: Record<string, unknown>
-  run(args: Record<string, unknown>): Promise<ToolResult>
+}
+
+type ToolRun = (args: Record<string, unknown>) => Promise<ToolResult>
+
+const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
+  {
+    name: 'create_link',
+    title: 'Create a link',
+    description:
+      'Creates a new short link to the destination, under your account, with a random code. The destination is checked for safety first. Daily limits apply.',
+    inputSchema: {
+      type: 'object',
+      properties: { destination: destinationProperty },
+      required: ['destination'],
+      additionalProperties: false,
+    },
+    annotations: { ...CREATE_HINTS, title: 'Create a link' },
+  },
+  {
+    name: 'list_links',
+    title: 'List links',
+    description:
+      'Lists your short links, newest first, 25 per page. Pass cursor for the next page.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: {
+          type: 'string',
+          enum: [...LINK_FILTERS],
+          description: 'Only links in this state.',
+        },
+        query: {
+          type: 'string',
+          description: 'Only links whose code or destination contains this text.',
+        },
+        deleted: { type: 'boolean', description: 'List deleted links instead.' },
+        cursor: { type: 'string', description: 'The nextCursor of the previous page.' },
+      },
+      additionalProperties: false,
+    },
+    annotations: { ...READ_ONLY, title: 'List links' },
+  },
+  {
+    name: 'get_link',
+    title: 'Get a link',
+    description: 'Returns one of your short links by code.',
+    inputSchema: {
+      type: 'object',
+      properties: { code: codeProperty },
+      required: ['code'],
+      additionalProperties: false,
+    },
+    annotations: { ...READ_ONLY, title: 'Get a link' },
+  },
+  {
+    name: 'update_link',
+    title: 'Change a link',
+    description:
+      'Changes the destination of one of your links, or pauses (disabled true) or resumes (disabled false) it. A new destination is checked for safety first and can be changed again only after a waiting period.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        code: codeProperty,
+        destination: destinationProperty,
+        disabled: { type: 'boolean', description: 'True pauses the link, false resumes it.' },
+      },
+      required: ['code'],
+      additionalProperties: false,
+    },
+    annotations: { ...UPDATE_HINTS, title: 'Change a link' },
+  },
+  {
+    name: 'delete_link',
+    title: 'Delete a link',
+    description:
+      'Deletes one of your links. It stops working at once; you can restore it until restoreUntil.',
+    inputSchema: codeOnlySchema,
+    annotations: { ...DELETE_HINTS, title: 'Delete a link' },
+  },
+  {
+    name: 'restore_link',
+    title: 'Restore a link',
+    description: 'Restores one of your deleted links, if its recovery window is still open.',
+    inputSchema: codeOnlySchema,
+    annotations: { ...RESTORE_HINTS, title: 'Restore a link' },
+  },
+  {
+    name: STATS_TOOL,
+    title: 'Link statistics',
+    description:
+      'Returns clicks per day for the last 7 days, with the top countries, referrers and devices.',
+    inputSchema: {
+      type: 'object',
+      properties: { code: codeProperty },
+      required: ['code'],
+      additionalProperties: false,
+    },
+    annotations: { ...READ_ONLY, title: 'Link statistics' },
+  },
+  {
+    name: 'get_link_qr',
+    title: 'Link QR code',
+    description:
+      'Returns the QR code of one of your links as an SVG file the app can save or preview.',
+    inputSchema: {
+      type: 'object',
+      properties: { code: codeProperty },
+      required: ['code'],
+      additionalProperties: false,
+    },
+    annotations: { ...READ_ONLY, title: 'Link QR code' },
+  },
+]
+
+export function toolDefinitions(): readonly ToolDefinition[] {
+  return TOOL_DEFINITIONS
 }
 
 const success = (data: Record<string, unknown>): ToolResult => ({
@@ -163,51 +278,20 @@ export function createTools(deps: ToolDeps, actor: McpActor): ToolSet {
     return success({ link: linkOutput(result.body.link as LinkView) })
   }
 
-  const tools: Tool[] = [
-    {
-      name: 'create_link',
-      title: 'Create a link',
-      description:
-        'Creates a new short link to the destination, under your account, with a random code. The destination is checked for safety first. Daily limits apply.',
-      inputSchema: {
-        type: 'object',
-        properties: { destination: destinationProperty },
-        required: ['destination'],
-        additionalProperties: false,
-      },
-      annotations: { ...CREATE_HINTS, title: 'Create a link' },
-      async run(args) {
+  const runs = new Map<string, ToolRun>([
+    [
+      'create_link',
+      async (args) => {
         const parsed = createArgs.safeParse(args)
         if (!parsed.success) return argumentsFailure(parsed.error)
         const result = await actions.create(linkActor, { destination: parsed.data.destination })
         if (result.status !== 201) return actionFailure(result.body)
         return success({ link: linkOutput(result.body.link as LinkView) })
       },
-    },
-    {
-      name: 'list_links',
-      title: 'List links',
-      description:
-        'Lists your short links, newest first, 25 per page. Pass cursor for the next page.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          status: {
-            type: 'string',
-            enum: [...LINK_FILTERS],
-            description: 'Only links in this state.',
-          },
-          query: {
-            type: 'string',
-            description: 'Only links whose code or destination contains this text.',
-          },
-          deleted: { type: 'boolean', description: 'List deleted links instead.' },
-          cursor: { type: 'string', description: 'The nextCursor of the previous page.' },
-        },
-        additionalProperties: false,
-      },
-      annotations: { ...READ_ONLY, title: 'List links' },
-      async run(args) {
+    ],
+    [
+      'list_links',
+      async (args) => {
         const parsed = listArgs.safeParse(args)
         if (!parsed.success) return argumentsFailure(parsed.error)
         const { status, query, deleted, cursor } = parsed.data
@@ -220,42 +304,19 @@ export function createTools(deps: ToolDeps, actor: McpActor): ToolSet {
         const items = (result.body.items as LinkView[]).map(linkOutput)
         return success({ items, nextCursor: result.body.nextCursor ?? null })
       },
-    },
-    {
-      name: 'get_link',
-      title: 'Get a link',
-      description: 'Returns one of your short links by code.',
-      inputSchema: {
-        type: 'object',
-        properties: { code: codeProperty },
-        required: ['code'],
-        additionalProperties: false,
-      },
-      annotations: { ...READ_ONLY, title: 'Get a link' },
-      async run(args) {
+    ],
+    [
+      'get_link',
+      async (args) => {
         const parsed = codeArgs.safeParse(args)
         if (!parsed.success) return argumentsFailure(parsed.error)
         const link = await ownLink(parsed.data.code)
         return link ? success({ link: linkOutput(link) }) : failure(NOT_FOUND)
       },
-    },
-    {
-      name: 'update_link',
-      title: 'Change a link',
-      description:
-        'Changes the destination of one of your links, or pauses (disabled true) or resumes (disabled false) it. A new destination is checked for safety first and can be changed again only after a waiting period.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          code: codeProperty,
-          destination: destinationProperty,
-          disabled: { type: 'boolean', description: 'True pauses the link, false resumes it.' },
-        },
-        required: ['code'],
-        additionalProperties: false,
-      },
-      annotations: { ...UPDATE_HINTS, title: 'Change a link' },
-      async run(args) {
+    ],
+    [
+      'update_link',
+      async (args) => {
         const parsed = updateArgs.safeParse(args)
         if (!parsed.success) return argumentsFailure(parsed.error)
         const { code, destination, disabled } = parsed.data
@@ -265,15 +326,10 @@ export function createTools(deps: ToolDeps, actor: McpActor): ToolSet {
         }
         return writeLink(code, (link) => actions.patch(link.code, link, linkActor, change))
       },
-    },
-    {
-      name: 'delete_link',
-      title: 'Delete a link',
-      description:
-        'Deletes one of your links. It stops working at once; you can restore it until restoreUntil.',
-      inputSchema: codeOnlySchema,
-      annotations: { ...DELETE_HINTS, title: 'Delete a link' },
-      async run(args) {
+    ],
+    [
+      'delete_link',
+      async (args) => {
         const parsed = codeArgs.safeParse(args)
         if (!parsed.success) return argumentsFailure(parsed.error)
         const link = await storedLink(parsed.data.code)
@@ -283,32 +339,18 @@ export function createTools(deps: ToolDeps, actor: McpActor): ToolSet {
         const deleted = result.body.link as LinkView
         return success({ code: deleted.code, deleted: true, restoreUntil: deleted.restoreUntil })
       },
-    },
-    {
-      name: 'restore_link',
-      title: 'Restore a link',
-      description: 'Restores one of your deleted links, if its recovery window is still open.',
-      inputSchema: codeOnlySchema,
-      annotations: { ...RESTORE_HINTS, title: 'Restore a link' },
-      async run(args) {
+    ],
+    [
+      'restore_link',
+      async (args) => {
         const parsed = codeArgs.safeParse(args)
         if (!parsed.success) return argumentsFailure(parsed.error)
         return writeLink(parsed.data.code, (link) => actions.restore(link.code, link, linkActor))
       },
-    },
-    {
-      name: STATS_TOOL,
-      title: 'Link statistics',
-      description:
-        'Returns clicks per day for the last 7 days, with the top countries, referrers and devices.',
-      inputSchema: {
-        type: 'object',
-        properties: { code: codeProperty },
-        required: ['code'],
-        additionalProperties: false,
-      },
-      annotations: { ...READ_ONLY, title: 'Link statistics' },
-      async run(args) {
+    ],
+    [
+      STATS_TOOL,
+      async (args) => {
         const parsed = codeArgs.safeParse(args)
         if (!parsed.success) return argumentsFailure(parsed.error)
         const link = await ownLink(parsed.data.code)
@@ -339,20 +381,10 @@ export function createTools(deps: ToolDeps, actor: McpActor): ToolSet {
           devices: totals.devices.slice(0, RANKED_ENTRIES),
         })
       },
-    },
-    {
-      name: 'get_link_qr',
-      title: 'Link QR code',
-      description:
-        'Returns the QR code of one of your links as an SVG file the app can save or preview.',
-      inputSchema: {
-        type: 'object',
-        properties: { code: codeProperty },
-        required: ['code'],
-        additionalProperties: false,
-      },
-      annotations: { ...READ_ONLY, title: 'Link QR code' },
-      async run(args) {
+    ],
+    [
+      'get_link_qr',
+      async (args) => {
         const parsed = codeArgs.safeParse(args)
         if (!parsed.success) return argumentsFailure(parsed.error)
         const link = await ownLink(parsed.data.code)
@@ -360,20 +392,13 @@ export function createTools(deps: ToolDeps, actor: McpActor): ToolSet {
         const svg = qrSvgText(qrMatrix(qrUrl(domain, link.code)), QR_SVG_SIZE)
         return { content: [{ type: 'text', text: svg }] }
       },
-    },
-  ]
+    ],
+  ])
 
   return {
-    list: () =>
-      tools.map(({ name, title, description, inputSchema, annotations }) => ({
-        name,
-        title,
-        description,
-        inputSchema,
-        annotations,
-      })),
+    list: () => [...toolDefinitions()],
     async call(name, args) {
-      return tools.find((tool) => tool.name === name)?.run(args)
+      return runs.get(name)?.(args)
     },
   }
 }

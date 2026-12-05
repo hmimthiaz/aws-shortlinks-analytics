@@ -11,6 +11,7 @@ import { sitePages } from '../src/shared/site-pages.js'
 import { days } from '../src/shared/time.js'
 import { siteHosts } from './naming.js'
 import { acknowledge } from './nag.js'
+import { discoveryFiles } from './site/discovery.js'
 import { escapeHtml } from './site/html.js'
 import { pageMarkdown } from './site/markdown.js'
 import { fillValues, renderPage } from './site/page.js'
@@ -255,6 +256,11 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
     const page = rendered.get(file)
     if (page !== undefined) {
       rendered.set(file.replace(/\.html$/, '.md'), pageMarkdown(page, file, values))
+    }
+  }
+  if (values.mcp !== undefined) {
+    for (const [key, body] of discoveryFiles({ domain: values.domain, mcpHost: values.mcp.host })) {
+      rendered.set(key, body)
     }
   }
   const cssSource = join(dir, SITE_CSS_SOURCE)

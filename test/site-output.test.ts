@@ -163,7 +163,9 @@ const withoutCode = (markdown: string): string =>
 describe.each(VALUE_SETS)('site Markdown: %s', (_name, siteValues) => {
   const site = renderSite(SITE_DIR, siteValues)
   const mcpPublished = siteValues.mcp !== undefined
-  const markdown = [...site].filter(([key]) => key.endsWith('.md'))
+  const markdown = [...site].filter(
+    ([key]) => key.endsWith('.md') && !key.startsWith('well-known/'),
+  )
 
   it('writes a Markdown copy of each public page and none for error pages', () => {
     expect(markdown.map(([key]) => key).sort()).toEqual(
