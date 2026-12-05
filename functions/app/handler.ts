@@ -96,7 +96,7 @@ function authRoute(
   event: APIGatewayProxyEventV2,
 ): Promise<Result> | Result {
   const routes: Record<string, { method: string; run: () => Promise<Result> | Result }> = {
-    '/api/auth/login': { method: 'GET', run: () => auth.login() },
+    '/api/auth/login': { method: 'GET', run: () => auth.login(event) },
     '/api/auth/callback': { method: 'GET', run: () => auth.callback(event) },
     '/api/auth/refresh': { method: 'POST', run: () => auth.refresh(event) },
     '/api/auth/logout': { method: 'POST', run: () => auth.logout(event) },

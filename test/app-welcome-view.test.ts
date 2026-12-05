@@ -10,7 +10,7 @@ const page = (): FakeNode => {
   return new FakeNode('div')
 }
 
-const signIn = (opts: { invited: boolean; failed: boolean }): FakeNode => {
+const signIn = (opts: { invited: boolean; failed: boolean; loginHref?: string }): FakeNode => {
   const p = page()
   showSignIn(asElement(p), opts)
   return p
@@ -30,6 +30,14 @@ describe('the Google button', () => {
     expect(byTag(g, 'svg')).toHaveLength(1)
     expect(byTag(g, 'path')).toHaveLength(4)
     expect(g.textContent).toBe('Sign in with Google')
+  })
+
+  it('links to the given login href', () => {
+    const loginHref = `/api/auth/login?return=%2Fconnect%3Frequest%3D${'r'.repeat(22)}`
+    const g = byTag(signIn({ invited: false, failed: false, loginHref }), 'a').find((a) =>
+      hasClass(a, 'gbtn'),
+    )!
+    expect(g.attrs.href).toBe(loginHref)
   })
 })
 
