@@ -107,6 +107,7 @@ Only with `mcpEnabled`. Rotate at a quiet time.
    ```
 
 - Access tokens (HS256 JWTs signed with this key, checked at the edge on Pro) already issued stop working. Apps refresh and carry on.
+- Each member's pseudonym in the token's `sub` changes with the key; nothing stores it, so nothing else needs updating.
 - One known edge: a refresh retried within 10 seconds across the rotation gets a token the server does not know. Its next use disconnects that app, and the member reconnects.
 
 ### MCP origin secret

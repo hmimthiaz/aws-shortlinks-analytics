@@ -249,9 +249,11 @@ export function createPreSignInCaps(deps: CapDeps): PreSignInCaps {
   }
 }
 
+// memberKey keys the in-memory refusals and the minute window (the token's sub, the same on every
+// connection of a member); googleSub keys the stored counter item.
 export interface CallCounters {
-  blocked(googleSub: string, isStats: boolean): CapResult | undefined
-  count(googleSub: string, isStats: boolean): Promise<CapResult>
+  blocked(memberKey: string, isStats: boolean): CapResult | undefined
+  count(memberKey: string, googleSub: string, isStats: boolean): Promise<CapResult>
 }
 
 export function createCallCounters(deps: CapDeps): CallCounters {
@@ -268,13 +270,13 @@ export function createCallCounters(deps: CapDeps): CallCounters {
   const siteMessage = (reset: string) =>
     `${domain} has reached its daily limit of MCP calls. Try again after ${reset}.`
 
-  function remembered(googleSub: string, isStats: boolean, at: number): CapResult | undefined {
+  function remembered(memberKey: string, isStats: boolean, at: number): CapResult | undefined {
     const checks: [string, (reset: string) => string][] = [
-      [`m:${googleSub}:minute`, minuteMessage],
-      [`m:${googleSub}:day`, dayMessage],
-      [`m:${googleSub}:h${localHour(at, timeZone)}`, hourMessage],
+      [`m:${memberKey}:minute`, minuteMessage],
+      [`m:${memberKey}:day`, dayMessage],
+      [`m:${memberKey}:h${localHour(at, timeZone)}`, hourMessage],
     ]
-    if (isStats) checks.push([`m:${googleSub}:stats`, statsMessage])
+    if (isStats) checks.push([`m:${memberKey}:stats`, statsMessage])
     checks.push(['site:calls', siteMessage])
     for (const [key, message] of checks) {
       const until = memo.until(key)
@@ -283,7 +285,12 @@ export function createCallCounters(deps: CapDeps): CallCounters {
     return undefined
   }
 
-  async function countMember(googleSub: string, isStats: boolean, at: number): Promise<CapResult> {
+  async function countMember(
+    memberKey: string,
+    googleSub: string,
+    isStats: boolean,
+    at: number,
+  ): Promise<CapResult> {
     const hour = localHour(at, timeZone)
     const key = memberCallsKey(googleSub, localDate(at, timeZone))
     const dayReset = nextLocalDayStart(at, timeZone)
@@ -322,15 +329,15 @@ export function createCallCounters(deps: CapDeps): CallCounters {
     )
     const counted = (name: string) => (typeof item[name] === 'number' ? item[name] : 0)
     if (counted('calls') >= limits.mcpCallsPerMemberPerDay) {
-      memo.set(`m:${googleSub}:day`, dayReset)
+      memo.set(`m:${memberKey}:day`, dayReset)
       return refusal(dayMessage, dayReset)
     }
     if (counted(`h${hour}`) >= limits.mcpCallsPerMemberPerHour) {
       const hourReset = nextLocalHourStart(at, timeZone)
-      memo.set(`m:${googleSub}:h${hour}`, hourReset)
+      memo.set(`m:${memberKey}:h${hour}`, hourReset)
       return refusal(hourMessage, hourReset)
     }
-    memo.set(`m:${googleSub}:stats`, dayReset)
+    memo.set(`m:${memberKey}:stats`, dayReset)
     return refusal(statsMessage, dayReset)
   }
 
@@ -345,20 +352,20 @@ export function createCallCounters(deps: CapDeps): CallCounters {
   }
 
   return {
-    blocked(googleSub, isStats) {
-      return remembered(googleSub, isStats, now())
+    blocked(memberKey, isStats) {
+      return remembered(memberKey, isStats, now())
     },
 
-    async count(googleSub, isStats) {
+    async count(memberKey, googleSub, isStats) {
       const at = now()
-      if (!minute.take(googleSub)) {
-        const resetAt = minute.windowEnd(googleSub)
-        memo.set(`m:${googleSub}:minute`, resetAt)
+      if (!minute.take(memberKey)) {
+        const resetAt = minute.windowEnd(memberKey)
+        memo.set(`m:${memberKey}:minute`, resetAt)
         return refusal(minuteMessage, resetAt)
       }
-      const memoized = remembered(googleSub, isStats, at)
+      const memoized = remembered(memberKey, isStats, at)
       if (memoized) return memoized
-      const member = await countMember(googleSub, isStats, at)
+      const member = await countMember(memberKey, googleSub, isStats, at)
       if (!member.ok) return member
       return countSite(at)
     },

@@ -5,6 +5,7 @@ import {
   accessTokenId,
   deriveNextSecret,
   formatRefreshToken,
+  memberPseudonym,
   newGrantId,
   newRefreshSecret,
   parseRefreshToken,
@@ -19,9 +20,11 @@ const AUD = 'https://mcp.example.com/mcp'
 const EXPECTED = { issuer: ISS, audience: AUD }
 const GRANT = 'A'.repeat(22)
 const HEADER = Buffer.from('{"alg":"HS256","typ":"at+jwt"}').toString('base64url')
+const GOOGLE_ID = '109876543210987654321'
+const SUB = memberPseudonym(KEY, GOOGLE_ID)
 const claims: AccessClaims = {
   iss: ISS,
-  sub: '42',
+  sub: SUB,
   aud: AUD,
   exp: 2_000_000_000,
   iat: 1_999_996_400,
@@ -71,8 +74,9 @@ describe('access tokens', () => {
   it('refuses a changed payload with the old signature', () => {
     const [header, payload, sig] = token.split('.')
     const json = Buffer.from(payload!, 'base64url').toString('utf8')
-    expect(json).toContain('"sub":"42"')
-    const forged = Buffer.from(json.replace('"sub":"42"', '"sub":"43"')).toString('base64url')
+    expect(json).toContain(`"sub":"${SUB}"`)
+    const other = memberPseudonym(KEY, '109876543210987654322')
+    const forged = Buffer.from(json.replace(SUB, other)).toString('base64url')
     expect(verifyAccessToken(`${header}.${forged}.${sig}`, KEY, EXPECTED, NOW)).toBeUndefined()
   })
 
@@ -111,6 +115,9 @@ describe('access tokens', () => {
     for (const bad of [
       { grant_id: 'short' },
       { sub: 'abc' },
+      { sub: GOOGLE_ID },
+      { sub: `${SUB}A` },
+      { sub: SUB.slice(1) },
       { jti: 'short' },
       { client_id: '' },
       { iat: 1.5 },
@@ -133,10 +140,8 @@ describe('access tokens', () => {
     expect(ACCESS_TOKEN_PATTERN.test('x.y')).toBe(false)
   })
 
-  it('stays under 1,024 characters for a max-length sub', () => {
-    const long = signAccessToken({ ...claims, sub: '9'.repeat(255) }, KEY)
-    expect(long.length).toBeLessThan(1024)
-    expect(verifyAccessToken(long, KEY, EXPECTED, NOW)?.sub).toBe('9'.repeat(255))
+  it('stays under 1,024 characters with a short client id', () => {
+    expect(token.length).toBeLessThan(1024)
   })
 
   it('still verifies with the longest host and client metadata URL', () => {
@@ -145,7 +150,6 @@ describe('access tokens', () => {
       ...claims,
       iss: `https://${host}`,
       aud: `https://${host}/mcp`,
-      sub: '9'.repeat(255),
       client_id: `https://${'c'.repeat(492)}.com/x`,
     }
     const t = signAccessToken(longest, KEY)
@@ -157,7 +161,7 @@ describe('access tokens', () => {
     const host = `${'h'.repeat(249)}.com`
     const worst: AccessClaims = {
       iss: `https://${host}`,
-      sub: '9'.repeat(255),
+      sub: SUB,
       aud: `https://${host}/mcp`,
       exp: 9_999_999_999,
       iat: 9_999_999_999,
@@ -178,6 +182,20 @@ describe('access tokens', () => {
     expect(accessTokenId(KEY, GRANT, 3)).not.toBe(a)
     expect(accessTokenId(KEY, 'B'.repeat(22), 2)).not.toBe(a)
     expect(accessTokenId('other-key', GRANT, 2)).not.toBe(a)
+  })
+})
+
+describe('member pseudonyms', () => {
+  it('is the 43-character base64url HMAC of the Google account ID', () => {
+    const expected = createHmac('sha256', KEY).update(`sub:${GOOGLE_ID}`).digest('base64url')
+    expect(SUB).toBe(expected)
+    expect(SUB).toMatch(/^[A-Za-z0-9_-]{43}$/)
+  })
+
+  it('is stable for a member and differs between members and keys', () => {
+    expect(memberPseudonym(KEY, GOOGLE_ID)).toBe(SUB)
+    expect(memberPseudonym(KEY, '109876543210987654322')).not.toBe(SUB)
+    expect(memberPseudonym('other-key-0123456789', GOOGLE_ID)).not.toBe(SUB)
   })
 })
 

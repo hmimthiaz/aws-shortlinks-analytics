@@ -21,6 +21,7 @@ import { token, type TokenDeps } from '../functions/mcp/token.js'
 import {
   accessTokenId,
   deriveNextSecret,
+  memberPseudonym,
   parseRefreshToken,
   verifyAccessToken,
 } from '../functions/mcp/tokens.js'
@@ -38,6 +39,14 @@ const REDIRECT = 'https://app.example.org/cb'
 const RESOURCE = 'https://mcp.example.com/mcp'
 const EXPECTED = { issuer: 'https://mcp.example.com', audience: RESOURCE }
 const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url')
+const GOOGLE_ID = '109876543210987654321'
+
+function expectNoGoogleId(access: string) {
+  expect(access).not.toContain(GOOGLE_ID)
+  for (const part of access.split('.')) {
+    expect(Buffer.from(part, 'base64url').toString('utf8')).not.toContain(GOOGLE_ID)
+  }
+}
 
 const site = { mcpHost: 'mcp.example.com', appOrigin: 'https://app.example.com' } as McpSite
 
@@ -164,6 +173,16 @@ describe('token: authorization_code', () => {
     expect(long.statusCode).toBe(400)
   })
 
+  it('signs a pseudonym, never the Google account ID, into the access token', async () => {
+    const d = deps({
+      code: codeItem({ googleSub: GOOGLE_ID }),
+      member: activeMember({ googleSub: GOOGLE_ID }),
+    })
+    const access = body(await token(event(form()), d.value)).access_token as string
+    expectNoGoogleId(access)
+    expect(verifyAccessToken(access, KEY, EXPECTED, NOW)?.sub).toBe(memberPseudonym(KEY, GOOGLE_ID))
+  })
+
   it('consumes the code and returns access and refresh tokens', async () => {
     const d = deps()
     const result = await token(event(form({ resource: RESOURCE })), d.value)
@@ -178,7 +197,7 @@ describe('token: authorization_code', () => {
     const claims = verifyAccessToken(out.access_token as string, KEY, EXPECTED, NOW)
     expect(claims).toEqual({
       iss: 'https://mcp.example.com',
-      sub: '42',
+      sub: memberPseudonym(KEY, '42'),
       aud: RESOURCE,
       exp: NOW / 1000 + 3600,
       iat: NOW / 1000,
@@ -560,7 +579,7 @@ describe('token: refresh_token', () => {
     expect(out.refresh_token).toBe(`${G}.${S2}`)
     expect(out.expires_in).toBe(3600)
     expect(verifyAccessToken(out.access_token as string, RKEY, EXPECTED, RNOW)).toMatchObject({
-      sub: '42',
+      sub: memberPseudonym(RKEY, '42'),
       grant_id: G,
       client_id: C,
       iat: Math.floor(RNOW / 1000),
@@ -577,6 +596,17 @@ describe('token: refresh_token', () => {
     expect(v[':now']).toBe(RNOW)
     expect(v[':iso']).toBe(new Date(RNOW).toISOString())
     expect(d.revoke).not.toHaveBeenCalled()
+  })
+
+  it('signs the same pseudonym on refresh and keeps the Google account ID out', async () => {
+    const d = refreshDeps({
+      grant: { ...G0, googleSub: GOOGLE_ID },
+      member: activeMember({ googleSub: GOOGLE_ID }),
+    })
+    const access = body(await token(refreshForm(), d.value)).access_token as string
+    expectNoGoogleId(access)
+    const claims = verifyAccessToken(access, RKEY, EXPECTED, RNOW)
+    expect(claims?.sub).toBe(memberPseudonym(RKEY, GOOGLE_ID))
   })
 
   it('returns the same pair to a retry inside the grace window, with one write', async () => {

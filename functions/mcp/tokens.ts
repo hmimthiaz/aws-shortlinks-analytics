@@ -27,10 +27,11 @@ export const ACCESS_TOKEN_PATTERN = new RegExp(
 )
 const REFRESH_TOKEN_PATTERN = /^([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/
 const ID = /^[A-Za-z0-9_-]{22}$/
+const PSEUDONYM = /^[A-Za-z0-9_-]{43}$/
 
 const claimsSchema = z.object({
   iss: z.string().max(261),
-  sub: z.string().regex(/^\d{1,255}$/),
+  sub: z.string().regex(PSEUDONYM),
   aud: z.string().max(265),
   exp: z.number().int(),
   iat: z.number().int(),
@@ -41,6 +42,11 @@ const claimsSchema = z.object({
 
 const hmac = (key: string, data: string): string =>
   createHmac('sha256', Buffer.from(key, 'utf8')).update(data, 'ascii').digest('base64url')
+
+// The token's sub: one per member across every connection, so it carries no Google account ID.
+export function memberPseudonym(key: string, googleSub: string): string {
+  return hmac(key, `sub:${googleSub}`)
+}
 
 export function signAccessToken(claims: AccessClaims, key: string): string {
   const json = JSON.stringify({

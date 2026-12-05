@@ -10,7 +10,7 @@ import { createGrantCheck } from '../functions/mcp/actor.js'
 import type { McpSite } from '../functions/mcp/context.js'
 import { createCallCounters, Memo, WindowLimiter } from '../functions/mcp/limits.js'
 import { mcpEndpoint } from '../functions/mcp/mcp-endpoint.js'
-import { signAccessToken } from '../functions/mcp/tokens.js'
+import { memberPseudonym, signAccessToken } from '../functions/mcp/tokens.js'
 import type { GrantItem } from '../src/shared/mcp-oauth.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
 
@@ -176,7 +176,7 @@ function token(overrides: { grantId?: string; aud?: string } = {}): string {
   return signAccessToken(
     {
       iss: `https://${site.mcpHost}`,
-      sub: ADMIN_SUB,
+      sub: memberPseudonym(KEY, ADMIN_SUB),
       aud: overrides.aud ?? AUDIENCE,
       exp: NOW / 1000 + 600,
       iat: NOW / 1000,
@@ -373,6 +373,30 @@ describe('mcpEndpoint limits and grant', () => {
     const sent = t.commands.length
     const second = await t.run(call('list_links', {}))
     expect(parse(second).result).toEqual(parse(first).result)
+    expect(t.commands.length).toBe(sent)
+  })
+
+  it("refuses a member's minute cap on another connection from memory alone", async () => {
+    const t = setup()
+    for (let i = 0; i < 20; i++) {
+      expect(parse(await t.run(call('list_links', {}))).result?.isError).toBeUndefined()
+    }
+    expect(t.count).toHaveBeenLastCalledWith(memberPseudonym(KEY, ADMIN_SUB), ADMIN_SUB, false)
+    const first = await t.run(call('list_links', {}))
+    expect(parse(first).result?.content[0]?.text).toMatch(/20 MCP calls a minute/)
+    const sent = t.commands.length
+    t.grantCheck.mockClear()
+    t.grants.get.mockClear()
+    const other = await t.run(
+      event({
+        auth: `Bearer ${token({ grantId: OTHER_GRANT })}`,
+        body: rpc('tools/call', { name: 'list_links', arguments: {} }),
+      }),
+    )
+    expect(parse(other).result).toEqual(parse(first).result)
+    expect(t.blocked).toHaveBeenLastCalledWith(memberPseudonym(KEY, ADMIN_SUB), false)
+    expect(t.grantCheck).not.toHaveBeenCalled()
+    expect(t.grants.get).not.toHaveBeenCalled()
     expect(t.commands.length).toBe(sent)
   })
 })

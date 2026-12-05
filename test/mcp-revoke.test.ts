@@ -4,7 +4,7 @@ import type { McpSite } from '../functions/mcp/context.js'
 import type { CapResult } from '../functions/mcp/limits.js'
 import { revoke } from '../functions/mcp/revoke.js'
 import type { TokenDeps } from '../functions/mcp/token.js'
-import { formatRefreshToken, signAccessToken } from '../functions/mcp/tokens.js'
+import { formatRefreshToken, memberPseudonym, signAccessToken } from '../functions/mcp/tokens.js'
 import { hashSecret, mcpResource, type GrantItem } from '../src/shared/mcp-oauth.js'
 
 const NOW = Date.UTC(2026, 11, 5, 10, 0, 0)
@@ -54,11 +54,11 @@ const event = (fields: Record<string, string>) =>
 const body = (result: { body?: string }) =>
   JSON.parse(result.body ?? '{}') as Record<string, unknown>
 const refreshToken = (secret = SECRET) => formatRefreshToken(GRANT_ID, secret)
-const accessToken = (clientId = CLIENT_C) =>
+const accessToken = (clientId = CLIENT_C, googleSub = '42') =>
   signAccessToken(
     {
       iss: `https://${site.mcpHost}`,
-      sub: '42',
+      sub: memberPseudonym(KEY, googleSub),
       aud: mcpResource(site.mcpHost),
       exp: Math.floor(NOW / 1000) + 600,
       iat: Math.floor(NOW / 1000),
@@ -93,6 +93,17 @@ describe('revoke', () => {
     expect(r.statusCode).toBe(200)
     expect(t.revokeGrant).toHaveBeenCalledTimes(1)
     expect(t.revokeGrant).toHaveBeenCalledWith(GRANT_ID, '42')
+  })
+
+  it('does nothing for an access token of another member on the grant', async () => {
+    const t = setup()
+    const r = await revoke(
+      event({ token: accessToken(CLIENT_C, '43'), client_id: CLIENT_C }),
+      t.value,
+    )
+    expect(r.statusCode).toBe(200)
+    expect(body(r)).toEqual({})
+    expect(t.revokeGrant).not.toHaveBeenCalled()
   })
 
   it('revokes for an access token issued to a long client metadata URL', async () => {

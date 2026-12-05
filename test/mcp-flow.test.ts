@@ -22,7 +22,7 @@ import { createPreSignInCaps, Memo } from '../functions/mcp/limits.js'
 import { dynamoMcpStore } from '../functions/mcp/mcp-store.js'
 import { revoke } from '../functions/mcp/revoke.js'
 import { token, type TokenDeps } from '../functions/mcp/token.js'
-import { verifyAccessToken } from '../functions/mcp/tokens.js'
+import { memberPseudonym, verifyAccessToken, type AccessClaims } from '../functions/mcp/tokens.js'
 import { hashSecret, mcpResource, REFRESH_TTL_MS, type GrantItem } from '../src/shared/mcp-oauth.js'
 import { pendingRequestKey, siteCountKey } from '../src/shared/mcp-table-keys.js'
 import { settingsFromConfig } from '../src/shared/settings.js'
@@ -300,7 +300,10 @@ function world(limits: Partial<Limits> = {}) {
     t.put(DATA, { ...grantSlotKey(SUB, slot), grantId, clientId })
   }
 
-  const grantCheck = () => createGrantCheck({ grants, members, now })
+  const grantCheck = () => {
+    const check = createGrantCheck({ grants, members, now })
+    return (claims: AccessClaims) => check(claims, KEY)
+  }
   const claimsOf = (access: string) =>
     verifyAccessToken(
       access,
@@ -399,7 +402,10 @@ describe('MCP sign-in flow against a stateful table', () => {
     const tokens = await w.exchange(code)
     expect(tokens.statusCode).toBe(200)
     const issued = parse(tokens)
-    expect(w.claimsOf(issued.access_token ?? '')).toMatchObject({ grant_id: grantId, sub: SUB })
+    expect(w.claimsOf(issued.access_token ?? '')).toMatchObject({
+      grant_id: grantId,
+      sub: memberPseudonym(KEY, SUB),
+    })
     const [, secret] = (issued.refresh_token ?? '').split('.')
     expect(w.t.get(DATA, authCodeKey(hashSecret(code)))).toBeUndefined()
     expect(w.t.get(DATA, grantKey(grantId))).toMatchObject({

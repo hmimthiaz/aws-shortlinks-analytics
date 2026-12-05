@@ -31,7 +31,7 @@ An optional connector that lets members manage their own short links from an AI 
 3. The app sends the member to `/oauth/authorize` on `mcp.<domain>`. That page keeps the request for 10 minutes and redirects to `/connect` on `app.<domain>`.
 4. The member signs in with Google on `app.<domain>` if needed. Only members can connect apps.
 5. The `/connect` screen shows the app's name and domain and what it can do. The member chooses Allow or Deny.
-6. On Allow, the member returns to the app with a one-time code. The app exchanges it at `/oauth/token` for an access token (1 hour) and a refresh token (30 days, replaced at every use). The access token is a signed JWT (HS256, RFC 9068 claims: `iss`, `sub`, `aud`, `exp`, `iat`, `jti`, `client_id`, plus `grant_id`); its header must be exactly `{"alg":"HS256","typ":"at+jwt"}`. The refresh token is a random secret checked against the database. The sign-in response carries `iss` (RFC 9207).
+6. On Allow, the member returns to the app with a one-time code. The app exchanges it at `/oauth/token` for an access token (1 hour) and a refresh token (30 days, replaced at every use). The access token is a signed JWT (HS256, RFC 9068 claims: `iss`, `sub`, `aud`, `exp`, `iat`, `jti`, `client_id`, plus `grant_id`); its header must be exactly `{"alg":"HS256","typ":"at+jwt"}`. It carries no email, name or Google account ID: `sub` is a per-member pseudonym (an HMAC of the Google account ID under the token key), the same on every connection of that member. The refresh token is a random secret checked against the database. The sign-in response carries `iss` (RFC 9207).
 
 - A member holds at most `limits.mcpConnectionsPerMember` apps at once.
 - Disconnecting, blocking or deleting the account ends access within about a minute.

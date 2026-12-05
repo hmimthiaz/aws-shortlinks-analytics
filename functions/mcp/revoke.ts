@@ -4,14 +4,19 @@ import { json } from '../app/http.js'
 import { oauthError, readForm, type McpResult } from './http.js'
 import { BusyError, busyOnThrottle } from './limits.js'
 import type { TokenDeps } from './token.js'
-import { ACCESS_TOKEN_PATTERN, parseRefreshToken, verifyAccessToken } from './tokens.js'
+import {
+  ACCESS_TOKEN_PATTERN,
+  memberPseudonym,
+  parseRefreshToken,
+  verifyAccessToken,
+} from './tokens.js'
 
 const MAX_TOKEN_LENGTH = 2_100
 const BUSY = 'Busy, try later.'
 
 type Target =
   | { kind: 'refresh'; grantId: string; secret: string }
-  | { kind: 'access'; grantId: string; googleSub: string }
+  | { kind: 'access'; grantId: string; sub: string; key: string }
 
 async function classify(token: string, deps: TokenDeps): Promise<Target | undefined> {
   const refresh = parseRefreshToken(token)
@@ -21,12 +26,12 @@ async function classify(token: string, deps: TokenDeps): Promise<Target | undefi
   const host = deps.site.mcpHost
   const expected = { issuer: mcpIssuer(host), audience: mcpResource(host) }
   const claims = verifyAccessToken(token, key, expected, deps.now())
-  return claims ? { kind: 'access', grantId: claims.grant_id, googleSub: claims.sub } : undefined
+  return claims ? { kind: 'access', grantId: claims.grant_id, sub: claims.sub, key } : undefined
 }
 
 function owns(target: Target, grant: GrantItem, clientId: string | null): boolean {
   if (grant.clientId !== clientId) return false
-  if (target.kind === 'access') return grant.googleSub === target.googleSub
+  if (target.kind === 'access') return memberPseudonym(target.key, grant.googleSub) === target.sub
   const hash = hashSecret(target.secret)
   return hash === grant.refreshHash || (grant.pastRefreshHashes ?? []).includes(hash)
 }

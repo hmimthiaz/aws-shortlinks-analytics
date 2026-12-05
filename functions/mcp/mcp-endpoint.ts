@@ -13,7 +13,7 @@ export interface EndpointDeps {
   site: McpSite
   loadTokenKey: () => Promise<string>
   now: () => number
-  grantCheck: (claims: AccessClaims) => Promise<McpActor | undefined>
+  grantCheck: (claims: AccessClaims, key: string) => Promise<McpActor | undefined>
   nonCall: WindowLimiter
   counters: CallCounters
   toolDeps: ToolDeps
@@ -80,9 +80,10 @@ export async function mcpEndpoint(
   }
   const token = BEARER.exec(headers.authorization ?? '')?.[1]
   if (token === undefined) return invalidToken()
+  const key = await deps.loadTokenKey()
   const claims = verifyAccessToken(
     token,
-    await deps.loadTokenKey(),
+    key,
     { issuer: mcpIssuer(site.mcpHost), audience: mcpResource(site.mcpHost) },
     deps.now(),
   )
@@ -130,12 +131,12 @@ export async function mcpEndpoint(
     }
   }
 
-  const actor = await deps.grantCheck(claims)
+  const actor = await deps.grantCheck(claims, key)
   if (!actor) return invalidToken()
 
   if (isCall) {
     try {
-      const counted = await deps.counters.count(actor.googleSub, isStats)
+      const counted = await deps.counters.count(claims.sub, actor.googleSub, isStats)
       if (!counted.ok) {
         onRefused?.('limit')
         return refusedCall(counted.message)

@@ -1,18 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createGrantCheck } from '../functions/mcp/actor.js'
-import type { AccessClaims } from '../functions/mcp/tokens.js'
+import { memberPseudonym, type AccessClaims } from '../functions/mcp/tokens.js'
 import type { BlockItem, BlockKind, MemberItem } from '../functions/app/member-store.js'
 import type { GrantItem } from '../src/shared/mcp-oauth.js'
 
 const NOW = Date.UTC(2026, 11, 5, 10, 0, 0)
 const G = 'G'.repeat(22)
 const SUB = '1234567890'
+const KEY = 'k'.repeat(32)
 const JOINED = '2026-01-01T00:00:00.000Z'
 const GRANT_CREATED = '2026-06-01T00:00:00.000Z'
 
 const claims = (overrides: Partial<AccessClaims> = {}): AccessClaims => ({
   iss: 'https://mcp.example.com',
-  sub: SUB,
+  sub: memberPseudonym(KEY, SUB),
   aud: 'https://mcp.example.com/mcp',
   exp: NOW / 1000 + 600,
   iat: NOW / 1000,
@@ -59,11 +60,12 @@ function setup(options: Setup = {}) {
   const getBlock = vi.fn((kind: BlockKind, value: string) =>
     Promise.resolve(blocks[`${kind}:${value}`]),
   )
-  const check = createGrantCheck({
+  const grantCheck = createGrantCheck({
     grants: { get },
     members: { get: memberGet, getBlock },
     now: () => clock,
   })
+  const check = (claims: AccessClaims) => grantCheck(claims, KEY)
   return {
     check,
     get,
@@ -123,9 +125,13 @@ describe('createGrantCheck', () => {
     await expect(check(claims())).resolves.toBeUndefined()
   })
 
-  it('refuses claims naming another member', async () => {
+  it.each([
+    ['another member', memberPseudonym(KEY, '99')],
+    ['the raw Google account ID', SUB],
+    ['a pseudonym under another key', memberPseudonym('other-key', SUB)],
+  ])('refuses claims naming %s', async (_name, sub) => {
     const { check } = setup()
-    await expect(check(claims({ sub: '99' }))).resolves.toBeUndefined()
+    await expect(check(claims({ sub }))).resolves.toBeUndefined()
   })
 
   it.each([

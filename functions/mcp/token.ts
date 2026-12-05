@@ -40,6 +40,7 @@ import {
   accessTokenId,
   deriveNextSecret,
   formatRefreshToken,
+  memberPseudonym,
   newRefreshSecret,
   parseRefreshToken,
   signAccessToken,
@@ -273,7 +274,7 @@ function issueTokens(site: McpSite, key: string, issue: Issue): McpResult {
   const accessToken = signAccessToken(
     {
       iss: mcpIssuer(site.mcpHost),
-      sub: issue.googleSub,
+      sub: memberPseudonym(key, issue.googleSub),
       aud: mcpResource(site.mcpHost),
       exp,
       iat,
