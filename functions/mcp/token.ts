@@ -409,6 +409,10 @@ async function refresh(req: RefreshForm, deps: TokenDeps): Promise<McpResult> {
 export async function token(event: APIGatewayProxyEventV2, deps: TokenDeps): Promise<McpResult> {
   const form = readForm(event)
   if (!form) return invalidRequest('The form could not be read.')
+  const resource = form.get('resource')
+  if (resource !== null && resource !== mcpResource(deps.site.mcpHost)) {
+    return oauthError(400, 'invalid_target')
+  }
   const grantType = form.get('grant_type')
   switch (grantType) {
     case 'authorization_code': {

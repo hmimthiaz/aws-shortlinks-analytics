@@ -132,6 +132,34 @@ describe('revoke', () => {
     expect(t.revokeGrant).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    ['missing', {}],
+    ['empty', { client_id: '' }],
+  ])('rejects a %s client_id and revokes nothing', async (_name, fields) => {
+    const t = setup()
+    const r = await revoke(event({ token: refreshToken(), ...fields }), t.value)
+    expect(r.statusCode).toBe(400)
+    expect(body(r)).toEqual({
+      error: 'invalid_request',
+      error_description: 'client_id is required.',
+    })
+    expect(t.get).not.toHaveBeenCalled()
+    expect(t.revokeGrant).not.toHaveBeenCalled()
+  })
+
+  it('rejects a repeated token parameter', async () => {
+    const t = setup()
+    const r = await revoke(
+      {
+        body: `token=${refreshToken()}&token=${refreshToken()}&client_id=${CLIENT_C}`,
+        isBase64Encoded: false,
+      } as unknown as APIGatewayProxyEventV2,
+      t.value,
+    )
+    expect(r.statusCode).toBe(400)
+    expect(t.revokeGrant).not.toHaveBeenCalled()
+  })
+
   it('rejects a missing token', async () => {
     const t = setup()
     const r = await revoke(event({ client_id: CLIENT_C }), t.value)

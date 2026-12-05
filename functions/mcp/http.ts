@@ -32,5 +32,7 @@ export function readForm(event: APIGatewayProxyEventV2): URLSearchParams | undef
     ? Buffer.from(event.body, 'base64').toString('utf8')
     : event.body
   if (Buffer.byteLength(text, 'utf8') > MAX_FORM_BYTES) return undefined
-  return new URLSearchParams(text)
+  const form = new URLSearchParams(text)
+  const keys = [...form.keys()]
+  return new Set(keys).size === keys.length ? form : undefined
 }

@@ -58,6 +58,10 @@ describe('readForm', () => {
     expect([...(readForm(event()) ?? [1])]).toEqual([])
   })
 
+  it('refuses a parameter sent twice', () => {
+    expect(readForm(event({ body: 'a=1&b=2&a=1' }))).toBeUndefined()
+  })
+
   it('refuses a body over 8 KB', () => {
     expect(readForm(event({ body: `a=${'x'.repeat(9 * 1024)}` }))).toBeUndefined()
   })

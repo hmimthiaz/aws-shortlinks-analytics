@@ -29,14 +29,14 @@ async function classify(token: string, deps: TokenDeps): Promise<Target | undefi
   return claims ? { kind: 'access', grantId: claims.grant_id, sub: claims.sub, key } : undefined
 }
 
-function owns(target: Target, grant: GrantItem, clientId: string | null): boolean {
+function owns(target: Target, grant: GrantItem, clientId: string): boolean {
   if (grant.clientId !== clientId) return false
   if (target.kind === 'access') return memberPseudonym(target.key, grant.googleSub) === target.sub
   const hash = hashSecret(target.secret)
   return hash === grant.refreshHash || (grant.pastRefreshHashes ?? []).includes(hash)
 }
 
-async function revokeTarget(target: Target, clientId: string | null, deps: TokenDeps) {
+async function revokeTarget(target: Target, clientId: string, deps: TokenDeps) {
   const grant = await busyOnThrottle(deps.grants.get(target.grantId))
   if (!grant || !owns(target, grant, clientId)) return
   await busyOnThrottle(deps.grants.revoke(grant.grantId, grant.googleSub))
@@ -49,10 +49,12 @@ export async function revoke(event: APIGatewayProxyEventV2, deps: TokenDeps): Pr
   if (token === null || token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
     return oauthError(400, 'invalid_request', 'token is required.')
   }
+  const clientId = form.get('client_id')
+  if (!clientId) return oauthError(400, 'invalid_request', 'client_id is required.')
   const target = await classify(token, deps)
   if (!target) return json(200, {})
   try {
-    await revokeTarget(target, form.get('client_id'), deps)
+    await revokeTarget(target, clientId, deps)
     return json(200, {})
   } catch (error) {
     if (error instanceof BusyError) return oauthError(503, 'temporarily_unavailable', BUSY)

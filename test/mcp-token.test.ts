@@ -238,7 +238,6 @@ describe('token: authorization_code', () => {
     ['wrong verifier', form({ code_verifier: 'w'.repeat(43) })],
     ['wrong redirect_uri', form({ redirect_uri: 'https://app.example.org/other' })],
     ['other client_id', form({ client_id: `dcr_${'b'.repeat(22)}` })],
-    ['other resource', form({ resource: 'https://mcp.example.com/x' })],
   ])('refuses a %s with one read, no count and the code kept', async (_name, fields) => {
     const d = deps()
     await expectInvalidGrant(token(event(fields), d.value))
@@ -396,6 +395,24 @@ describe('token: authorization_code', () => {
     expect(result.statusCode).toBe(400)
     expect(body(result).error).toBe('invalid_request')
     expect(d.capSite).not.toHaveBeenCalled()
+    expect(d.send).not.toHaveBeenCalled()
+  })
+
+  it('answers invalid_target for another resource before any read', async () => {
+    const d = deps()
+    const result = await token(event(form({ resource: 'https://mcp.example.com/x' })), d.value)
+    expect(result.statusCode).toBe(400)
+    expect(body(result).error).toBe('invalid_target')
+    expect(d.send).not.toHaveBeenCalled()
+  })
+
+  it('answers invalid_request for a repeated parameter', async () => {
+    const d = deps()
+    const fields = new URLSearchParams(form())
+    fields.append('grant_type', 'refresh_token')
+    const result = await token(event(fields.toString()), d.value)
+    expect(result.statusCode).toBe(400)
+    expect(body(result).error).toBe('invalid_request')
     expect(d.send).not.toHaveBeenCalled()
   })
 
@@ -770,6 +787,15 @@ describe('token: refresh_token', () => {
     expect(d.capSite).not.toHaveBeenCalled()
     expect(d.send).not.toHaveBeenCalled()
     expect(d.get).not.toHaveBeenCalled()
+  })
+
+  it('answers invalid_target for another resource before any read', async () => {
+    const d = refreshDeps()
+    const result = await token(refreshForm({ resource: 'https://x.example' }), d.value)
+    expect(result.statusCode).toBe(400)
+    expect(body(result).error).toBe('invalid_target')
+    expect(d.get).not.toHaveBeenCalled()
+    expect((await token(refreshForm({ resource: RESOURCE }), d.value)).statusCode).toBe(200)
   })
 
   it('answers a warm grant-hour refusal without any counter write', async () => {
