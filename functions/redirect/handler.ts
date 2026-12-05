@@ -8,10 +8,12 @@ import { linkKey, type LinkItem } from '../../src/shared/link-item.js'
 import { linkOutcome, type OwnerState } from '../../src/shared/link-state.js'
 import {
   FAVICON_ASSET,
+  markdownPath,
   robotsTxt,
   routeForPath,
   type RouteOptions,
   sitemapXml,
+  type SiteRoute,
   type SitePageFile,
 } from '../../src/shared/site-pages.js'
 import { memberKey } from '../../src/shared/table-keys.js'
@@ -19,8 +21,8 @@ import { TtlCache } from './cache.js'
 
 export type GetLink = (code: string) => Promise<LinkItem | undefined>
 export type GetOwner = (ownerId: string) => Promise<OwnerState>
-export type PageName = SitePageFile
-export type GetPage = (name: PageName) => Promise<string>
+export type PageName = string
+export type GetPage = (key: string) => Promise<string>
 
 type Result = APIGatewayProxyStructuredResultV2
 
@@ -40,7 +42,7 @@ const PAGE_TTL_MS = 300_000
 const MAX_LINK_CACHE_ENTRIES = 5000
 const OWNER_TTL_SECONDS = 60
 const MAX_OWNER_CACHE_ENTRIES = 5000
-const MAX_PAGE_CACHE_ENTRIES = 16
+const MAX_PAGE_CACHE_ENTRIES = 32
 const SDK_CLIENT_OPTIONS = { maxAttempts: 2, requestHandler: { requestTimeout: 1000 } }
 const SITE_PAGE_CACHE = 'public, max-age=300, s-maxage=300'
 
@@ -54,7 +56,7 @@ function textFile(contentType: string, body: string): Result {
   }
 }
 
-const FALLBACK_TEXT: Record<PageName, string> = {
+const FALLBACK_TEXT: Record<SitePageFile, string> = {
   'index.html': 'Page not available',
   '404.html': 'Link not found',
   'link-disabled.html': 'Link disabled',
@@ -85,6 +87,64 @@ function unavailable(): Result {
 export function asLinkItem(item: Record<string, unknown> | undefined): LinkItem | undefined {
   if (!item || typeof item.code !== 'string' || typeof item.status !== 'string') return undefined
   return item as unknown as LinkItem
+}
+
+const DEFAULT_FALLBACK = 'Page not available'
+
+function fallbackText(key: string): string {
+  return Object.hasOwn(FALLBACK_TEXT, key) ? FALLBACK_TEXT[key as SitePageFile] : DEFAULT_FALLBACK
+}
+
+function pageLinkHeader(route: SiteRoute, mcpPublished: boolean): string {
+  const parts = [
+    '</sitemap.xml>; rel="sitemap"',
+    `<${markdownPath(route.path)}>; rel="alternate"; type="text/markdown"`,
+  ]
+  if (mcpPublished) {
+    parts.push('</.well-known/api-catalog>; rel="api-catalog"', '</mcp>; rel="service-doc"')
+  }
+  return parts.join(', ')
+}
+
+async function routeResponse(route: SiteRoute, deps: RedirectDeps): Promise<Result> {
+  const body = await deps.getPage(route.key)
+  switch (route.kind) {
+    case 'page':
+      return {
+        statusCode: 200,
+        headers: {
+          'content-type': route.contentType,
+          'x-content-type-options': 'nosniff',
+          'cache-control': SITE_PAGE_CACHE,
+          vary: 'Accept',
+          link: pageLinkHeader(route, deps.routes.mcpPublished),
+        },
+        body,
+      }
+    case 'markdown':
+      return {
+        statusCode: 200,
+        headers: {
+          'content-type': route.contentType,
+          'x-content-type-options': 'nosniff',
+          'cache-control': SITE_PAGE_CACHE,
+          vary: 'Accept',
+          link: `<${route.path === '/index.md' ? '/' : route.path.replace(/\.md$/, '')}>; rel="canonical"`,
+        },
+        body,
+      }
+    case 'discovery':
+      return {
+        statusCode: 200,
+        headers: {
+          'content-type': route.contentType,
+          'x-content-type-options': 'nosniff',
+          'cache-control': TEXT_CACHE,
+          'access-control-allow-origin': '*',
+        },
+        body,
+      }
+  }
 }
 
 async function htmlPage(
@@ -148,9 +208,7 @@ export function createHandler(
 
     const path = event.rawPath
     const route = routeForPath(path, deps.routes)
-    if (route?.kind === 'page' && route.file) {
-      return htmlPage(getPage, 200, route.file, SITE_PAGE_CACHE)
-    }
+    if (route) return routeResponse(route, deps)
     if (path === '/favicon.ico') {
       return {
         statusCode: 301,
@@ -263,7 +321,7 @@ export function s3GetPage(
       return body
     } catch (error) {
       console.error('Page read failed', { name, error: errorName(error) })
-      const text = FALLBACK_TEXT[name]
+      const text = fallbackText(name)
       return `<!doctype html><title>${text}</title><p>${text}</p>`
     }
   }

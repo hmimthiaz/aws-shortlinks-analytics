@@ -8,6 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- Every public page has a Markdown copy at `/<page>.md` (`/index.md` for home); pages send `Link` headers for the sitemap, the Markdown copy and, with MCP on, the API catalog and MCP page.
 - Home page cards for QR codes and, with MCP on, AI apps; the "Yours to control" card shows Delete instead of QR.
 - An optional MCP connector at `https://mcp.<domain>/mcp`: members connect Claude, ChatGPT, Cursor and other MCP apps with Google sign-in and manage their own links through eight tools, under per-member and site-wide limits. Off by default (`mcpEnabled`); its own stacks `McpEdge` and `Mcp`.
 - A public `/mcp` page with setup steps, the fair usage policy and every limit, built only when MCP is published (`mcpPublished`). Terms and Privacy mention the connector, and the footer links its page, when it is published.
