@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { configPath, loadConfig } from '../config/load.js'
 import { checkAccount } from './aws-account.js'
+import { livePreflightDeps, mcpPreflight, shouldPreflight } from './mcp-preflight.js'
 
 export function assertSafeCdkArgs(args: string[], path: string = configPath()): void {
   if (args.some((arg) => arg === '--profile' || arg.startsWith('--profile='))) {
@@ -27,6 +28,7 @@ async function main(): Promise<void> {
   assertSafeCdkArgs(args)
   const config = loadConfig()
   await checkAccount(config.awsProfile, config.expectedAccountId)
+  if (shouldPreflight(config, args)) await mcpPreflight(config, livePreflightDeps(config))
   const result = spawnSync('pnpm', ['exec', 'cdk', ...cdkArgs(args, config.awsProfile)], {
     stdio: 'inherit',
   })
