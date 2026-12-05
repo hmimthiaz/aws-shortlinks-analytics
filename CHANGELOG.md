@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+
+- A member who opens an admin page, the Blocklist included, sees Access denied instead of the page or My links.
+
 ## [1.2.0] - 2026-12-05
 
 ### Added

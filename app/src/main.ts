@@ -1,26 +1,14 @@
-import { renderAccount } from './account-view.js'
-import { renderAdminBlocks } from './admin-blocks-view.js'
-import { renderAdminLinks } from './admin-links-view.js'
-import { renderAdminMember } from './admin-member-view.js'
-import { renderAdminMembers } from './admin-members-view.js'
-import { renderAdminMessages } from './admin-messages-view.js'
-import { renderAdminRequests } from './admin-requests-view.js'
 import { api } from './api.js'
-import { renderBlocklist } from './blocklist-view.js'
 import { renderConnect } from './connect-view.js'
 import { h } from './dom.js'
 import { errorText } from './format.js'
 import { captureInvite, clearInvite, pendingInvite, shouldAccept } from './invite-capture.js'
-import { renderInvites } from './invites-view.js'
-import { renderEditLink, renderNewLink } from './link-form-view.js'
-import { renderLinks } from './links-view.js'
 import { parseMe, type Me } from './me.js'
-import { parseRoute, type Route } from './route.js'
+import { parseRoute } from './route.js'
 import { centredPage, renderShell } from './shell.js'
 import { renderState, stateHeadline } from './state-view.js'
-import { renderStats } from './stats-view.js'
 import { closeDialogs } from './ui/dialog.js'
-import type { View } from './view.js'
+import { viewFor } from './views.js'
 import { showMissingId, showSignIn, showUnavailable } from './welcome-view.js'
 
 const app = document.getElementById('app')
@@ -33,30 +21,12 @@ function field(body: unknown, name: string): unknown {
     : undefined
 }
 
-const VIEWS: Record<Route['name'], View> = {
-  list: renderLinks,
-  deleted: renderLinks,
-  new: renderNewLink,
-  blocklist: renderBlocklist,
-  invites: renderInvites,
-  account: renderAccount,
-  edit: renderEditLink,
-  stats: renderStats,
-  adminLinks: renderAdminLinks,
-  adminRequests: renderAdminRequests,
-  adminMembers: renderAdminMembers,
-  adminMember: renderAdminMember,
-  adminBlocks: renderAdminBlocks,
-  adminMessages: renderAdminMessages,
-}
-
 async function render(view: HTMLElement, root: HTMLElement, me: Me): Promise<void> {
   const onSignedOut = (): void => {
     if (view.isConnected) void boot(root)
   }
   const route = parseRoute(location.hash)
-  const show = route.name.startsWith('admin') && !me.isAdmin ? renderLinks : VIEWS[route.name]
-  await show(view, { me, route, onSignedOut })
+  await viewFor(route, me)(view, { me, route, onSignedOut })
 }
 
 function showRoute(root: HTMLElement): void {
