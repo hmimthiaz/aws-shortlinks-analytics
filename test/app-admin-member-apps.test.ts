@@ -109,7 +109,7 @@ describe('admin member Connected apps tab', () => {
 
   it('adds a third tab when MCP is on', async () => {
     apiMock.mockResolvedValueOnce({ status: 200, body: detail })
-    await render(me({ connectionsPerMember: 5 }), 'links')
+    await render(me({ connectionsPerMember: 5, published: true }), 'links')
     expect(tabs()).toHaveLength(3)
     expect(tabs()[2]?.attrs.href).toBe('#/admin/members/42/apps')
   })
@@ -117,7 +117,7 @@ describe('admin member Connected apps tab', () => {
   it('lists the member apps and disconnects one', async () => {
     apiMock.mockResolvedValueOnce({ status: 200, body: detail })
     apiMock.mockResolvedValueOnce({ status: 200, body: { items } })
-    await render(me({ connectionsPerMember: 5 }), 'apps')
+    await render(me({ connectionsPerMember: 5, published: true }), 'apps')
     expect(apiMock).toHaveBeenCalledWith('/api/admin/members/42/apps')
     expect(root.textContent).toContain('claude.ai')
     button(root, 'Disconnect')?.fire('click')
@@ -134,7 +134,7 @@ describe('admin member Connected apps tab', () => {
   it('shows the empty state', async () => {
     apiMock.mockResolvedValueOnce({ status: 200, body: detail })
     apiMock.mockResolvedValueOnce({ status: 200, body: { items: [] } })
-    await render(me({ connectionsPerMember: 5 }), 'apps')
+    await render(me({ connectionsPerMember: 5, published: true }), 'apps')
     expect(root.textContent).toContain('No connected apps.')
   })
 })

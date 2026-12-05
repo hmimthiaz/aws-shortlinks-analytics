@@ -547,7 +547,7 @@ describe('GET /api/me mcp flag', () => {
   it('adds mcp whenever MCP is enabled, published or not', async () => {
     for (const published of [false, true]) {
       const res = await setup({ published }).call('GET', { path: '/api/me' })
-      expect((parse(res).mcp as { connectionsPerMember: number }).connectionsPerMember).toBe(3)
+      expect(parse(res).mcp).toEqual({ connectionsPerMember: 3, published })
     }
   })
 

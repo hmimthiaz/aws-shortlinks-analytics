@@ -88,7 +88,7 @@ describe('Connected apps', () => {
 
   it('lists each app with a Disconnect button', async () => {
     apiMock.mockResolvedValueOnce({ status: 200, body: { items } })
-    await render(me({ connectionsPerMember: 5 }))
+    await render(me({ connectionsPerMember: 5, published: true }))
     expect(root.textContent).toContain('Connected apps')
     expect(root.textContent).toContain('Claude')
     expect(root.textContent).toContain('Cursor')
@@ -99,7 +99,7 @@ describe('Connected apps', () => {
 
   it('disconnects an app and removes its row', async () => {
     apiMock.mockResolvedValueOnce({ status: 200, body: { items } })
-    await render(me({ connectionsPerMember: 5 }))
+    await render(me({ connectionsPerMember: 5, published: true }))
     button(root, 'Disconnect')?.fire('click')
     const dialog = byTag(body, 'dialog')[0] as FakeNode
     const confirm = byTag(dialog, 'button').find((b) => b.textContent === 'Disconnect')
@@ -114,9 +114,16 @@ describe('Connected apps', () => {
 
   it('shows the empty state and the public page link', async () => {
     apiMock.mockResolvedValueOnce({ status: 200, body: { items: [] } })
-    await render(me({ connectionsPerMember: 5 }))
+    await render(me({ connectionsPerMember: 5, published: true }))
     expect(root.textContent).toContain('No apps connected.')
     const link = byTag(root, 'a').find((a) => a.attrs.href === 'https://example.com/mcp')
     expect(link?.textContent).toBe('How to connect an AI app')
+  })
+
+  it('leaves the public page link out while unpublished', async () => {
+    apiMock.mockResolvedValueOnce({ status: 200, body: { items: [] } })
+    await render(me({ connectionsPerMember: 5, published: false }))
+    expect(byTag(root, 'a').find((a) => a.attrs.href === 'https://example.com/mcp')).toBeUndefined()
+    expect(root.textContent).toContain('Up to 5 apps at once.')
   })
 })

@@ -65,7 +65,7 @@ export function appRow(
 
 async function connectedAppsCard(
   me: Me,
-  mcp: { connectionsPerMember: number },
+  mcp: { connectionsPerMember: number; published: boolean },
 ): Promise<HTMLElement> {
   const timeZone = memberSettings(me).timeZone
   const res = await api('/api/account/apps')
@@ -102,7 +102,9 @@ async function connectedAppsCard(
       h('h2', { class: 'font-semibold' }, 'Connected apps'),
       list,
       empty,
-      h('a', { class: 'link', href: `https://${me.domain}/mcp` }, 'How to connect an AI app'),
+      ...(mcp.published
+        ? [h('a', { class: 'link', href: `https://${me.domain}/mcp` }, 'How to connect an AI app')]
+        : []),
       h(
         'p',
         { class: 'text-xs text-base-content/60' },

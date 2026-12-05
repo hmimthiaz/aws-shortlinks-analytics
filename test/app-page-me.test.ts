@@ -83,9 +83,12 @@ function screen(overrides: Record<string, unknown>, inviteFailure?: string): Fak
 describe('parseMe', () => {
   it('reads the optional mcp block', () => {
     expect(
-      parseMe({ ...stranger, mcp: { connectionsPerMember: 3 } })?.mcp?.connectionsPerMember,
-    ).toBe(3)
-    expect(parseMe({ ...stranger, mcp: { connectionsPerMember: 'x' } })).toBeUndefined()
+      parseMe({ ...stranger, mcp: { connectionsPerMember: 3, published: true } })?.mcp,
+    ).toEqual({ connectionsPerMember: 3, published: true })
+    expect(
+      parseMe({ ...stranger, mcp: { connectionsPerMember: 'x', published: true } }),
+    ).toBeUndefined()
+    expect(parseMe({ ...stranger, mcp: { connectionsPerMember: 3 } })).toBeUndefined()
   })
 
   it('parses a full stranger body', () => {

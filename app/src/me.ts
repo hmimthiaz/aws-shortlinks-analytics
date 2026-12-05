@@ -37,7 +37,7 @@ export interface Me {
   pendingRequests?: number
   unreadMessages?: number
   adminSetup?: true
-  mcp?: { connectionsPerMember: number }
+  mcp?: { connectionsPerMember: number; published: boolean }
 }
 
 const STATES = new Set(['member', 'stranger', 'pending', 'rejected', 'blocked', 'deleted'])
@@ -88,7 +88,8 @@ function optionalNumber(value: unknown): boolean {
 function validMcp(value: unknown): boolean {
   if (value === undefined) return true
   if (typeof value !== 'object' || value === null) return false
-  return typeof (value as Record<string, unknown>).connectionsPerMember === 'number'
+  const mcp = value as Record<string, unknown>
+  return typeof mcp.connectionsPerMember === 'number' && typeof mcp.published === 'boolean'
 }
 
 function optionalText(value: unknown): boolean {
