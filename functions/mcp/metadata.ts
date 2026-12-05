@@ -47,6 +47,7 @@ export function authorizationServerMetadata(site: McpSite): Record<string, unkno
     revocation_endpoint_auth_methods_supported: ['none'],
     scopes_supported: SCOPES,
     client_id_metadata_document_supported: true,
+    authorization_response_iss_parameter_supported: true,
   }
 }
 

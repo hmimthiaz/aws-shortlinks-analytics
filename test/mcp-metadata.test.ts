@@ -46,6 +46,7 @@ describe('authorizationServerMetadata', () => {
       revocation_endpoint_auth_methods_supported: ['none'],
       scopes_supported: ['links'],
       client_id_metadata_document_supported: true,
+      authorization_response_iss_parameter_supported: true,
     })
   })
 })
