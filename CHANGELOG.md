@@ -8,6 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Fixed
 
+- On the public pages, code inside a code box no longer gets a second box of its own.
 - On a phone, tab bars scroll sideways instead of wrapping, and the member page's Connected apps tab is now Apps.
 - The admin's own row under Members opens Account instead of a member page that could not load.
 - A member who opens an admin page, the Blocklist included, sees Access denied instead of the page or My links.

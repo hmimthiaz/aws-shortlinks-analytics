@@ -71,6 +71,11 @@ describe('site.css', () => {
     expect(css).toMatch(/--color-primary:\s*#0a0a0a/)
   })
 
+  it('styles inline code in legal text as a chip, never code inside a pre', () => {
+    expect(css).toMatch(/\.legal :not\(pre\) ?> ?code\s*\{/)
+    expect(css).not.toMatch(/\.legal code\s*\{/)
+  })
+
   it('is light only', () => {
     expect(css).toMatch(/color-scheme:\s*light/)
     expect(css).not.toMatch(/prefers-color-scheme:\s*dark/)
