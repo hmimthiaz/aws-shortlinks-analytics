@@ -157,3 +157,14 @@ export function renderMcpPage(ctx: PageContext): string {
       </div>
     </section>`
 }
+
+export function renderTermsMcp(ctx: PageContext): string {
+  if (!ctx.values.mcp) return ''
+  return `<p>You may use ${ctx.html.SITE_NAME} through an AI app for your own links. The limits on the <a href="/mcp#fair-use">AI apps page</a> apply to everyone.</p>`
+}
+
+export function renderPrivacyMcp(ctx: PageContext): string {
+  if (!ctx.values.mcp) return ''
+  return `<h2 id="ai-apps">AI apps</h2>
+          <p>When you connect an AI app, we keep hashed tokens, the app's name and domain, and when it was connected and last used. We do not keep IP addresses. You can disconnect an app in Account. Blocking or deleting an account disconnects every app.</p>`
+}

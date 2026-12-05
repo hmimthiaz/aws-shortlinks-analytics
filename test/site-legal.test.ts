@@ -334,3 +334,20 @@ describe('privacy page with the contact form on', () => {
     expect(privacy({ ...form, emailsEnabled: true })).toContain(sentence)
   })
 })
+
+describe('MCP sections in Terms and Privacy', () => {
+  const mcp = { host: 'mcp.example.com', paused: false, callsPerDay: 20_000 }
+
+  it('renders them only when published', () => {
+    expect(terms(NEUTRAL_SITE, { mcp })).toContain('href="/mcp#fair-use"')
+    expect(privacy({ mcp })).toContain('hashed')
+  })
+
+  it('renders nothing when unpublished', () => {
+    for (const html of [terms(NEUTRAL_SITE), privacy()]) {
+      expect(html).not.toContain('{{SECTION')
+      expect(html).not.toContain('AI app')
+      expect(html).not.toContain('href="/mcp')
+    }
+  })
+})

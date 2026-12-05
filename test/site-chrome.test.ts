@@ -118,6 +118,14 @@ describe('site chrome', () => {
   })
 })
 
+describe('footer MCP link', () => {
+  it('links /mcp only when published', () => {
+    expect(render('index.html')).not.toContain('href="/mcp')
+    const mcp = { host: 'mcp.example.com', paused: false, callsPerDay: 20_000 }
+    expect(render('index.html', { mcp })).toContain('href="/mcp"')
+  })
+})
+
 describe('renderFooterNote', () => {
   it('renders text, heart and flag parts', () => {
     const html = renderFooterNote('Made with {heart} in Dubai, UAE {flag:ae}')
