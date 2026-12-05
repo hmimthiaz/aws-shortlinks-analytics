@@ -43,7 +43,7 @@ function serverCard(o: DiscoveryOptions): string {
   const u = urls(o)
   const serverInfo = {
     name: packageJson.name,
-    title: `${o.domain} links`,
+    title: `${o.domain} URL shortener`,
     version: packageJson.version,
   }
   return JSON.stringify({
@@ -78,7 +78,7 @@ function skill(o: DiscoveryOptions): string {
     `description: ${skillDescription(o.domain)}`,
     '---',
     '',
-    `# ${o.domain} links`,
+    `# ${o.domain} URL shortener`,
     '',
     `Members of ${o.domain} can manage their own short links from an AI app through its MCP server.`,
     '',

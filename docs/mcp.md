@@ -9,6 +9,7 @@ An optional connector that lets members manage their own short links from an AI 
 - It does not read click logs, send email, manage members or invites, or change settings.
 - It does not replace the app. Everything it can do is also possible in the app.
 - It is off by default.
+- Apps show it as "<domain> URL shortener" (server title, protected resource name and server card); its technical name stays `aws-shortlinks-analytics`.
 
 ## Two switches
 

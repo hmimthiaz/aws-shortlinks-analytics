@@ -62,7 +62,7 @@ describe('initialize', () => {
       'cache-control': 'no-store',
     })
     expect(body.result.protocolVersion).toBe('2025-06-18')
-    expect(body.result.serverInfo.title).toBe('example.com links')
+    expect(body.result.serverInfo.title).toBe('example.com URL shortener')
   })
 
   it('falls back to the newest supported version', async () => {
@@ -287,7 +287,9 @@ describe('handleRpc modern', () => {
     expect(body.result.resultType).toBe('complete')
     expect(body.result.supportedVersions).toEqual(SUPPORTED_PROTOCOL_VERSIONS)
     expect(body.result.capabilities).toEqual({ tools: {} })
-    expect(body.result._meta['io.modelcontextprotocol/serverInfo']?.title).toBe('example.com links')
+    expect(body.result._meta['io.modelcontextprotocol/serverInfo']?.title).toBe(
+      'example.com URL shortener',
+    )
     expect(body.result.ttlMs).toBe(3_600_000)
   })
 

@@ -27,7 +27,7 @@ export function protectedResourceMetadata(site: McpSite): Record<string, unknown
     authorization_servers: [issuer],
     bearer_methods_supported: ['header'],
     scopes_supported: SCOPES,
-    resource_name: `${site.domain} links`,
+    resource_name: `${site.domain} URL shortener`,
     ...(site.published ? { resource_documentation: `https://${site.domain}/mcp` } : {}),
   }
 }

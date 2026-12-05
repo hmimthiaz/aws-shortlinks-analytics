@@ -97,7 +97,8 @@ describe('discovery files', () => {
 
   it('give a server card with the transport, OAuth and every tool the server lists', () => {
     const card = JSON.parse(file('well-known/mcp-server-card.json')) as {
-      serverInfo: { name: string; version: string }
+      title: string
+      serverInfo: { name: string; title: string; version: string }
       transport: { type: string; endpoint: string }
       remotes: { type: string; url: string; supportedProtocolVersions: string[] }[]
       capabilities: Record<string, unknown>
@@ -105,6 +106,8 @@ describe('discovery files', () => {
       tools: { name: string }[]
     }
     expect(card.serverInfo.name).toBe('aws-shortlinks-analytics')
+    expect(card.title).toBe('example.com URL shortener')
+    expect(card.serverInfo.title).toBe('example.com URL shortener')
     expect(card.serverInfo.version).toMatch(/^\d+\.\d+\.\d+/)
     expect(card.transport).toEqual({
       type: 'streamable-http',
@@ -131,6 +134,7 @@ describe('discovery files', () => {
     expect(skill).toMatch(
       new RegExp(`^---\\nname: ${skillName(DOMAIN)}\\ndescription: [^\\n]+\\.\\n---\\n`),
     )
+    expect(skill).toContain('\n# example.com URL shortener\n')
     expect(skill).toContain('https://mcp.example.com/mcp')
     expect(skill).toContain('Google')
     expect(skill).toContain('https://example.com/mcp#fair-use')

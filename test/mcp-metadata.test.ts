@@ -15,7 +15,7 @@ const base = {
   authorization_servers: ['https://mcp.example.com'],
   bearer_methods_supported: ['header'],
   scopes_supported: ['links'],
-  resource_name: 'example.com links',
+  resource_name: 'example.com URL shortener',
 }
 
 describe('protectedResourceMetadata', () => {

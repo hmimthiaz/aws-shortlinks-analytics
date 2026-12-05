@@ -221,7 +221,7 @@ export function protocolGate(
 function serverInfo(deps: RpcDeps) {
   return {
     name: 'aws-shortlinks-analytics',
-    title: `${deps.domain} links`,
+    title: `${deps.domain} URL shortener`,
     version: deps.serverVersion,
   }
 }
