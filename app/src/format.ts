@@ -42,6 +42,7 @@ const MESSAGE_CODES = new Set([
   'invite_not_open',
   'invite_invalid',
   'restore_expired',
+  'removed_by_admin',
   'link_deleted',
   'cannot_target_self',
   'check_unavailable',

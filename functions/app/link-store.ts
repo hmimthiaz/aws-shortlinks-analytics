@@ -32,6 +32,7 @@ export interface LinkView extends Pick<
   ownerId?: string
   destinationEditedAt?: string
   restoreUntil?: string
+  deletedBy?: 'admin'
   clicks?: number
 }
 
@@ -129,8 +130,16 @@ export interface LinkStore {
     guard?: MemberGuard,
   ): Promise<UpdateResult>
   clearSafety(code: string, link: LinkView, now: string): Promise<UpdateResult>
-  softDelete(code: string, now: string, owner?: string): Promise<UpdateResult>
+  // owner set: a member deleting their own link. removedByAdmin: the admin removing someone else's.
+  softDelete(
+    code: string,
+    now: string,
+    owner?: string,
+    removedByAdmin?: boolean,
+  ): Promise<UpdateResult>
   restore(code: string, link: LinkView, now: number, owner?: string): Promise<UpdateResult>
+  // Marks a link its owner already deleted as removed by the admin, keeping its deletion time.
+  markRemovedByAdmin(code: string, deletedAt: string): Promise<UpdateResult>
 }
 
 export interface LinkStoreLimits {
@@ -460,22 +469,47 @@ export function dynamoLinkStore(
       )
     },
 
-    async softDelete(code, now, owner) {
+    async softDelete(code, now, owner, removedByAdmin = false) {
       const values: Record<string, unknown> = {
         ':now': now,
         ':disabled': 'disabled',
         ':removed': 'removed',
       }
       let condition = 'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(deletedAt)'
+      let update = 'SET deletedAt = :now, #s = :disabled, updatedAt = :now'
       if (owner !== undefined) condition += ownerClause(owner, values) + LOCK_CLAUSE
+      if (removedByAdmin) {
+        update += ', deletedBy = :admin'
+        values[':admin'] = 'admin'
+      }
       return guardedUpdate(
         {
           TableName: tableName,
           Key: linkKey(code),
-          UpdateExpression: 'SET deletedAt = :now, #s = :disabled, updatedAt = :now',
+          UpdateExpression: update,
           ConditionExpression: condition,
           ExpressionAttributeNames: { '#s': 'status' },
           ExpressionAttributeValues: values,
+          ReturnValues: 'ALL_NEW',
+        },
+        code,
+      )
+    },
+
+    async markRemovedByAdmin(code, deletedAt) {
+      return guardedUpdate(
+        {
+          TableName: tableName,
+          Key: linkKey(code),
+          UpdateExpression: 'SET deletedBy = :admin',
+          ConditionExpression:
+            'deletedAt = :deletedAt AND attribute_not_exists(deletedBy) AND #s <> :removed',
+          ExpressionAttributeNames: { '#s': 'status' },
+          ExpressionAttributeValues: {
+            ':admin': 'admin',
+            ':deletedAt': deletedAt,
+            ':removed': 'removed',
+          },
           ReturnValues: 'ALL_NEW',
         },
         code,
@@ -500,12 +534,13 @@ export function dynamoLinkStore(
             ? ` AND attribute_not_exists(${name})`
             : ` AND attribute_exists(${name})`
       }
+      if (owner !== undefined) condition += ' AND attribute_not_exists(deletedBy)'
       condition += ownerClause(owner, values)
       return guardedUpdate(
         {
           TableName: tableName,
           Key: linkKey(code),
-          UpdateExpression: 'REMOVE deletedAt SET #s = :status, updatedAt = :now',
+          UpdateExpression: 'REMOVE deletedAt, deletedBy SET #s = :status, updatedAt = :now',
           ConditionExpression: condition,
           ExpressionAttributeNames: { '#s': 'status' },
           ExpressionAttributeValues: values,

@@ -18,6 +18,7 @@ type LinkItem = LinkLike & {
   destination?: string
   clicks?: number
   restoreUntil?: string
+  deletedBy?: 'admin'
 }
 
 const STATUS_OPTIONS: [string, string][] = [
@@ -115,6 +116,21 @@ export function renderLinks(root: HTMLElement, ctx: ViewContext): Promise<void> 
       `Deleted links stop working right away. Restore one within ${days} days, after that its code is never reused.`,
     ),
     renderRow: (link, reload) => {
+      if (link.deletedBy === 'admin' && !me.isAdmin) {
+        return row({
+          title: [
+            h('span', { class: 'font-mono text-base-content/60' }, `${me.domain}/${link.code}`),
+            h(
+              'span',
+              { class: 'badge badge-sm badge-error badge-soft gap-1' },
+              icon('shield-alert'),
+              'Removed by an admin',
+            ),
+          ],
+          meta: [h('span', { class: 'break-all' }, link.destination ?? '')],
+          actions: [],
+        })
+      }
       const restore = h(
         'button',
         { type: 'button', class: 'btn btn-xs' },

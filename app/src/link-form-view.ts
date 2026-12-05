@@ -30,6 +30,7 @@ interface LinkView {
   adminDisabled?: boolean
   ownerDisabled?: boolean
   deletedAt?: string
+  deletedBy?: 'admin'
   restoreUntil?: string
   lastCheckedAt?: string
   redirectChain?: string[]
@@ -771,6 +772,14 @@ export async function renderEditLink(root: HTMLElement, ctx: ViewContext): Promi
   }
 
   function deletedCard(): HTMLElement {
+    const stopped = `It stopped working on ${formatDate(link.deletedAt ?? '', timeZone)}.`
+    if (link.deletedBy === 'admin' && !me.isAdmin) {
+      return emptyCard(
+        'trash-2',
+        'This link was removed',
+        `${stopped} An admin removed it, so it cannot be restored.`,
+      )
+    }
     const restore = h(
       'button',
       { type: 'button', class: 'btn btn-primary btn-sm' },
@@ -795,7 +804,7 @@ export async function renderEditLink(root: HTMLElement, ctx: ViewContext): Promi
     return emptyCard(
       'trash-2',
       'This link is deleted',
-      `It stopped working on ${formatDate(link.deletedAt ?? '', timeZone)}. You can restore it until ${until}.`,
+      `${stopped} You can restore it until ${until}.`,
       restore,
     )
   }

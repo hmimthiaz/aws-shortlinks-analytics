@@ -174,7 +174,8 @@ const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
   {
     name: 'restore_link',
     title: 'Restore a link',
-    description: 'Restores one of your deleted links, if its recovery window is still open.',
+    description:
+      'Restores one of your deleted links, if its recovery window is still open. A link the site removed (removedBySite) cannot be restored.',
     inputSchema: codeOnlySchema,
     annotations: { ...RESTORE_HINTS, title: 'Restore a link' },
   },
@@ -250,7 +251,10 @@ export function createTools(deps: ToolDeps, actor: McpActor): ToolSet {
       ...(link.lastCheckedAt === undefined ? {} : { lastCheckedAt: link.lastCheckedAt }),
       ...(link.clicks === undefined ? {} : { clicks: link.clicks }),
       ...(link.deletedAt === undefined ? {} : { deletedAt: link.deletedAt }),
-      ...(link.restoreUntil === undefined ? {} : { restoreUntil: link.restoreUntil }),
+      ...(link.deletedBy === 'admin' ? { removedBySite: true } : {}),
+      ...(link.restoreUntil === undefined || link.deletedBy === 'admin'
+        ? {}
+        : { restoreUntil: link.restoreUntil }),
     }
   }
 

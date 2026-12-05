@@ -125,6 +125,7 @@ function setup() {
     clearSafety: vi.fn(),
     softDelete: vi.fn(),
     restore: vi.fn(),
+    markRemovedByAdmin: vi.fn(),
   }
   const api = createApi({
     links,
@@ -203,7 +204,7 @@ describe('member account routes', () => {
 
   it('restores within the window only, and never a blocked account', async () => {
     const { members, call } = setup()
-    members.restoreSelfDeleted.mockResolvedValue(member({ googleSub: '555' }))
+    members.restoreSelfDeleted.mockResolvedValue(true)
     const deletedAt = new Date(NOW - 3 * DAY).toISOString()
     const recent = memberActor({
       state: 'deleted',
@@ -214,6 +215,7 @@ describe('member account routes', () => {
     expect([ok.statusCode, parse(ok)]).toEqual([200, { state: 'member' }])
     expect(members.restoreSelfDeleted).toHaveBeenCalledWith(
       '555',
+      ['ab@gmail.com', 'me@x.test'],
       deletedAt,
       new Date(NOW - 7 * DAY).toISOString(),
       NOW_ISO,

@@ -1,10 +1,14 @@
-import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
+import {
+  ConditionalCheckFailedException,
+  TransactionCanceledException,
+} from '@aws-sdk/client-dynamodb'
 import {
   BatchGetCommand,
   DeleteCommand,
   GetCommand,
   PutCommand,
   QueryCommand,
+  TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb'
 import { describe, expect, it, vi } from 'vitest'
@@ -179,34 +183,64 @@ describe('member store', () => {
     expect(input.ExpressionAttributeValues).toMatchObject({ ':now': now, ':by': 'admin' })
   })
 
-  it('restores a self-deleted account only as seen and inside the window', async () => {
+  it('restores a self-deleted account only as seen, inside the window and with no block', async () => {
     const { send, store } = setup()
-    send.mockResolvedValueOnce({ Attributes: { ...member } })
+    send.mockResolvedValueOnce({})
     const seen = '2026-12-01T10:00:00.000Z'
     const cutoff = '2026-11-26T10:00:00.000Z'
-    expect(await store.restoreSelfDeleted('111', seen, cutoff, now)).toEqual(member)
+    const emails = ['a@example.com', 'b@example.com', 'a@example.com']
+    expect(await store.restoreSelfDeleted('111', emails, seen, cutoff, now)).toBe(true)
     const command = send.mock.calls[0]![0]
-    expect(command).toBeInstanceOf(UpdateCommand)
-    expect(command.input).toEqual({
-      TableName: 'data',
-      Key: { pk: 'MEMBER#111', sk: 'PROFILE' },
-      UpdateExpression:
-        'SET #s = :to, gsi1pk = :gpk REMOVE blockedAt, blockedEmailNorm, deletedAt, deletedBy',
-      ConditionExpression:
-        '#s IN (:f0) AND deletedAt = :seen AND deletedBy <> :admin AND deletedAt > :cutoff',
-      ExpressionAttributeNames: { '#s': 'status' },
-      ExpressionAttributeValues: {
-        ':to': 'active',
-        ':gpk': 'MEMBERS#active',
-        ':f0': 'deleted',
-        ':seen': seen,
-        ':admin': 'admin',
-        ':cutoff': cutoff,
+    expect(command).toBeInstanceOf(TransactWriteCommand)
+    const absent = (pk: string) => ({
+      ConditionCheck: {
+        TableName: 'data',
+        Key: { pk, sk: 'BLOCK' },
+        ConditionExpression: 'attribute_not_exists(pk)',
       },
-      ReturnValues: 'ALL_NEW',
     })
-    send.mockRejectedValueOnce(conflict())
-    expect(await store.restoreSelfDeleted('111', seen, cutoff, now)).toBeUndefined()
+    expect(command.input).toEqual({
+      TransactItems: [
+        {
+          Update: {
+            TableName: 'data',
+            Key: { pk: 'MEMBER#111', sk: 'PROFILE' },
+            UpdateExpression:
+              'SET #s = :to, gsi1pk = :gpk REMOVE blockedAt, blockedEmailNorm, deletedAt, deletedBy',
+            ConditionExpression:
+              '#s IN (:f0) AND deletedAt = :seen AND deletedBy <> :admin AND deletedAt > :cutoff',
+            ExpressionAttributeNames: { '#s': 'status' },
+            ExpressionAttributeValues: {
+              ':to': 'active',
+              ':gpk': 'MEMBERS#active',
+              ':f0': 'deleted',
+              ':seen': seen,
+              ':admin': 'admin',
+              ':cutoff': cutoff,
+            },
+          },
+        },
+        absent('BLOCK#SUB#111'),
+        absent('BLOCK#EMAIL#a@example.com'),
+        absent('BLOCK#EMAIL#b@example.com'),
+      ],
+    })
+  })
+
+  it('refuses the restore only when a condition failed, and rethrows other errors', async () => {
+    const { send, store } = setup()
+    const cancelled = (...codes: string[]) =>
+      new TransactionCanceledException({
+        message: 'no',
+        $metadata: {},
+        CancellationReasons: codes.map((Code) => ({ Code })),
+      })
+    send.mockRejectedValueOnce(cancelled('None', 'ConditionalCheckFailed'))
+    expect(await store.restoreSelfDeleted('111', [], 's', 'c', now)).toBe(false)
+    send.mockRejectedValueOnce(cancelled('TransactionConflict', 'None'))
+    await expect(store.restoreSelfDeleted('111', [], 's', 'c', now)).rejects.toThrow('no')
+    send.mockRejectedValueOnce(new Error('boom'))
+    await expect(store.restoreSelfDeleted('111', [], 's', 'c', now)).rejects.toThrow('boom')
   })
 
   it('builds the status transaction item', () => {

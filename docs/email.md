@@ -18,7 +18,7 @@ What the app sends through Amazon SES, the two switches that control it, how bou
 | Invite | The invited person | A member or the admin sends an invite |
 | You're in | A person who asked to join | The admin approves their request |
 | Contact message | `contactEmail`, with the sender as Reply-To | Someone submits the contact form |
-| Request digest | `alertEmail` | Daily at `requestDigestHourLocal`, only when requests are waiting |
+| Request digest | `alertEmail` | Daily at `requestDigestHourLocal`, or every `requestDigestEveryHours` hours from it; only when requests are waiting |
 | Admin alerts | `alertEmail` | A bounced invite, link checks or the re-check paused, a member at their daily check limit, a link disabled by the re-check |
 
 - Invites are capped site-wide by `limits.inviteEmailsPerDay`. A value of 0 sends none.

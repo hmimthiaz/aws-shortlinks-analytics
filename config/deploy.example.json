@@ -69,6 +69,7 @@
     "responseMarginMs": 2000,
     "blocklistCacheSeconds": 60,
     "requestDigestHourLocal": 9,
+    "requestDigestEveryHours": false,
     "cleanupHourLocal": 3,
     "contactMessageDays": 90,
     "contactMessagesPerDay": 50,

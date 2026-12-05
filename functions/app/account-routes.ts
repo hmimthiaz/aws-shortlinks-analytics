@@ -355,23 +355,25 @@ export function createAccountRoutes(deps: AccountDeps): Routes {
 
   async function restoreOwn(req: ApiRequest): Promise<Result> {
     const { actor } = req
-    const deletedAt = actor.member?.deletedAt
-    if (actor.state !== 'deleted' || actor.member?.deletedBy === 'admin') return cannotRestore()
+    const { member } = actor
+    if (actor.state !== 'deleted' || member?.deletedBy === 'admin') return cannotRestore()
     const now = deps.now()
     if (actor.restoreUntil !== undefined && actor.restoreUntil <= now) {
       return errorResult(409, 'restore_expired', 'This account can no longer be restored.')
     }
-    if (deletedAt === undefined) return cannotRestore()
+    if (member?.deletedAt === undefined) return cannotRestore()
+    const { deletedAt } = member
     const busy = await cleanupOrBusy(actor.googleSub)
     if (busy) return busy
     const cutoff = now - settings.limits.deletedAccountRecoveryDays * DAY_MS
-    const member = await members.restoreSelfDeleted(
+    const restored = await members.restoreSelfDeleted(
       actor.googleSub,
+      [member.emailNorm, actor.emailNorm],
       deletedAt,
       new Date(cutoff).toISOString(),
       new Date(now).toISOString(),
     )
-    return member ? json(200, { state: 'member' }) : cannotRestore()
+    return restored ? json(200, { state: 'member' }) : cannotRestore()
   }
 
   async function listMembers(query: ApiRequest['query']): Promise<Result> {

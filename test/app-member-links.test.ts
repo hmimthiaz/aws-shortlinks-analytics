@@ -515,11 +515,12 @@ describe('locked and deleted links', () => {
     expect((await h.call(A, 'POST', '/api/links/abc/restore')).status).toBe(200)
     const [input] = h.inputs('link')
     expect(input).toMatchObject({
-      UpdateExpression: 'REMOVE deletedAt SET #s = :status, updatedAt = :now',
+      UpdateExpression: 'REMOVE deletedAt, deletedBy SET #s = :status, updatedAt = :now',
       ConditionExpression:
         'deletedAt = :deletedAt AND deletedAt > :cutoff AND attribute_not_exists(purging) AND ' +
         'attribute_exists(ownerDisabled) AND attribute_not_exists(adminDisabled) AND ' +
-        'attribute_not_exists(safetyDisabled) AND ownerId = :owner',
+        'attribute_not_exists(safetyDisabled) AND attribute_not_exists(deletedBy) AND ' +
+        'ownerId = :owner',
       ExpressionAttributeValues: {
         ':status': 'disabled',
         ':deletedAt': deletedAt,

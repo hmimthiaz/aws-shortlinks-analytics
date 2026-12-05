@@ -584,27 +584,45 @@ describe('clearSafety', () => {
 })
 
 describe('softDelete', () => {
-  it('stamps deletedAt for the admin', async () => {
+  it('stamps deletedAt and deletedBy when the admin removes a member link', async () => {
     const { send, store } = setup()
     send.mockResolvedValue({ Attributes: { ...item('abc'), deletedAt: NOW, status: 'disabled' } })
-    const result = await store.softDelete('abc', NOW)
+    const result = await store.softDelete('abc', NOW, undefined, true)
     expect(send.mock.calls[0]![0].input).toEqual({
       TableName: 'links',
       Key: linkKey('abc'),
-      UpdateExpression: 'SET deletedAt = :now, #s = :disabled, updatedAt = :now',
+      UpdateExpression:
+        'SET deletedAt = :now, #s = :disabled, updatedAt = :now, deletedBy = :admin',
       ConditionExpression:
         'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(deletedAt)',
       ExpressionAttributeNames: { '#s': 'status' },
-      ExpressionAttributeValues: { ':now': NOW, ':disabled': 'disabled', ':removed': 'removed' },
+      ExpressionAttributeValues: {
+        ':now': NOW,
+        ':disabled': 'disabled',
+        ':removed': 'removed',
+        ':admin': 'admin',
+      },
       ReturnValues: 'ALL_NEW',
     })
     expect(result.ok && result.link.deletedAt).toBe(NOW)
   })
 
-  it('adds owner and lock clauses for a member', async () => {
+  it('stamps no deletedBy when the admin deletes their own link', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValue({ Attributes: item('abc') })
+    await store.softDelete('abc', NOW)
+    expect(send.mock.calls[0]![0].input).toMatchObject({
+      UpdateExpression: 'SET deletedAt = :now, #s = :disabled, updatedAt = :now',
+    })
+  })
+
+  it('adds owner and lock clauses for a member and no deletedBy', async () => {
     const { send, store } = setup()
     send.mockResolvedValue({ Attributes: item('abc') })
     await store.softDelete('abc', NOW, 'g1')
+    expect(send.mock.calls[0]![0].input).toMatchObject({
+      UpdateExpression: 'SET deletedAt = :now, #s = :disabled, updatedAt = :now',
+    })
     expect(send.mock.calls[0]![0].input).toMatchObject({
       ConditionExpression:
         'attribute_exists(pk) AND #s <> :removed AND attribute_not_exists(deletedAt) AND ' +
@@ -625,6 +643,31 @@ describe('softDelete', () => {
   })
 })
 
+describe('markRemovedByAdmin', () => {
+  it('marks a still-deleted, unmarked link and keeps its deletion time', async () => {
+    const { send, store } = setup()
+    send.mockResolvedValue({ Attributes: { ...item('abc'), deletedAt: NOW, deletedBy: 'admin' } })
+    const result = await store.markRemovedByAdmin('abc', NOW)
+    expect(send.mock.calls[0]![0].input).toEqual({
+      TableName: 'links',
+      Key: linkKey('abc'),
+      UpdateExpression: 'SET deletedBy = :admin',
+      ConditionExpression:
+        'deletedAt = :deletedAt AND attribute_not_exists(deletedBy) AND #s <> :removed',
+      ExpressionAttributeNames: { '#s': 'status' },
+      ExpressionAttributeValues: { ':admin': 'admin', ':deletedAt': NOW, ':removed': 'removed' },
+      ReturnValues: 'ALL_NEW',
+    })
+    expect(result.ok && result.link.deletedBy).toBe('admin')
+  })
+
+  it('reports a conflict when the link changed meanwhile', async () => {
+    const { send, store } = setup()
+    send.mockRejectedValueOnce(conflict()).mockResolvedValueOnce({ Item: item('abc') })
+    expect(await store.markRemovedByAdmin('abc', NOW)).toEqual({ ok: false, reason: 'conflict' })
+  })
+})
+
 describe('restore', () => {
   const NOW_MS = Date.parse(NOW)
   const deletedAt = '2026-11-26T10:00:00.000Z'
@@ -642,11 +685,12 @@ describe('restore', () => {
     expect(send.mock.calls[0]![0].input).toEqual({
       TableName: 'links',
       Key: linkKey('abc'),
-      UpdateExpression: 'REMOVE deletedAt SET #s = :status, updatedAt = :now',
+      UpdateExpression: 'REMOVE deletedAt, deletedBy SET #s = :status, updatedAt = :now',
       ConditionExpression:
         'deletedAt = :deletedAt AND deletedAt > :cutoff AND attribute_not_exists(purging) AND ' +
         'attribute_exists(ownerDisabled) AND attribute_not_exists(adminDisabled) AND ' +
-        'attribute_not_exists(safetyDisabled) AND ownerId = :owner',
+        'attribute_not_exists(safetyDisabled) AND attribute_not_exists(deletedBy) AND ' +
+        'ownerId = :owner',
       ExpressionAttributeNames: { '#s': 'status' },
       ExpressionAttributeValues: {
         ':status': 'disabled',
@@ -663,9 +707,16 @@ describe('restore', () => {
     const { send, store } = setup()
     send.mockResolvedValue({ Attributes: item('abc') })
     await store.restore('abc', { ...item('abc'), status: 'disabled', deletedAt }, NOW_MS)
-    const input = send.mock.calls[0]![0].input as { ExpressionAttributeValues: object }
+    const input = send.mock.calls[0]![0].input as {
+      ExpressionAttributeValues: object
+      ConditionExpression: string
+    }
     expect(input.ExpressionAttributeValues).toMatchObject({ ':status': 'active' })
     expect(input.ExpressionAttributeValues).not.toHaveProperty(':owner')
+    expect(input).toMatchObject({
+      UpdateExpression: 'REMOVE deletedAt, deletedBy SET #s = :status, updatedAt = :now',
+    })
+    expect(input.ConditionExpression).not.toContain('deletedBy')
   })
 })
 

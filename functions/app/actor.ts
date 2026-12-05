@@ -46,7 +46,7 @@ export function createActorResolver(deps: ActorDeps): ResolveActor {
     const [member, subBlock, emailBlock, request] = await Promise.all([
       members.get(googleSub),
       members.getBlock('sub', googleSub),
-      claims.emailVerified ? members.getBlock('email', emailNorm) : Promise.resolve(undefined),
+      members.getBlock('email', emailNorm),
       requests.get(googleSub),
     ])
     const admin = isAdmin(claims, deps.admin)

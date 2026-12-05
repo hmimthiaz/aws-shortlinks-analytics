@@ -6,6 +6,17 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+
+- `limits.requestDigestEveryHours` (`false`, 2, 4 or 6): repeat the join-request email every that many hours from `requestDigestHourLocal`. The default `false` keeps one email a day.
+
+### Security
+
+- `/oauth/authorize` answers a malformed request with an error page instead of redirecting to the app's return address, so anyone who registers an app can no longer use the MCP host as an open redirector. The request is refused before any app lookup, sign-in count or metadata fetch.
+- A member's link that the admin deletes can no longer be restored by its owner: the owner's deleted list shows "Removed by an admin" with no Restore button, the API answers `removed_by_admin`, and MCP shows `removedBySite: true` with no `restoreUntil`. If the owner deleted the link first, the admin's delete still adds the mark. Links deleted before this release carry no mark and stay restorable until their window ends.
+- An email block now applies at sign-in even when Google has not verified the email.
+- Restoring a self-deleted account now fails if a block exists for the account or its email, checked in the same write.
+
 ## [1.2.0] - 2026-12-05
 
 ### Added

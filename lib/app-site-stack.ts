@@ -80,7 +80,10 @@ export class AppSiteStack extends cdk.Stack {
       scheduleName: names.digestSchedule,
       schedule: scheduler.ScheduleExpression.cron({
         minute: '0',
-        hour: String(config.limits.requestDigestHourLocal),
+        hour: digestHours(
+          config.limits.requestDigestHourLocal,
+          config.limits.requestDigestEveryHours,
+        ),
         timeZone: cdk.TimeZone.of(config.timeZone),
       }),
       target: new schedulerTargets.LambdaInvoke(this.jobs.fn, {
@@ -217,4 +220,12 @@ export class AppSiteStack extends cdk.Stack {
     new route53.ARecord(this, 'AdminRecord', { zone, recordName: hosts.app, target })
     new route53.AaaaRecord(this, 'AdminRecordIpv6', { zone, recordName: hosts.app, target })
   }
+}
+
+// The cron hour field for the digest: the start hour alone, or every `every` hours from it,
+// wrapping past midnight, in ascending order.
+export function digestHours(start: number, every: false | 2 | 4 | 6): string {
+  if (every === false) return String(start)
+  const hours = Array.from({ length: 24 / every }, (_, k) => (start + k * every) % 24)
+  return hours.sort((a, b) => a - b).join(',')
 }

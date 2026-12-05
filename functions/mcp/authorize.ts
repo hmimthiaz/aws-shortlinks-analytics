@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { MCP_SCOPE, PENDING_TTL_MS, mcpIssuer, mcpResource } from '../../src/shared/mcp-oauth.js'
+import { MCP_SCOPE, PENDING_TTL_MS, mcpResource } from '../../src/shared/mcp-oauth.js'
 import { redirect } from '../app/http.js'
 import { MAX_CLIENT_ID_LENGTH, type ClientDocFetcher } from './client-metadata.js'
 import { DCR_CLIENT_ID, redirectMatches } from './clients.js'
@@ -83,36 +83,17 @@ function scopeAllowed(scope: string | undefined): boolean {
   return scope.split(' ').every((token) => token === '' || token === MCP_SCOPE)
 }
 
-function requestError(query: Query, resource: string): [string, string] | undefined {
-  if (query.response_type !== 'code') {
-    return ['unsupported_response_type', 'Only the code response type is supported.']
-  }
+function requestError(query: Query, resource: string): string | undefined {
+  if (query.response_type !== 'code') return 'Only the code response type is supported.'
   if (query.code_challenge_method !== 'S256' || !CODE_CHALLENGE.test(query.code_challenge ?? '')) {
-    return ['invalid_request', 'A S256 code challenge is required.']
+    return 'A S256 code challenge is required.'
   }
-  if (query.resource !== undefined && query.resource !== resource) {
-    return ['invalid_target', 'Unknown resource.']
-  }
+  if (query.resource !== undefined && query.resource !== resource) return 'Unknown resource.'
   if (query.state !== undefined && query.state.length > MAX_STATE_LENGTH) {
-    return ['invalid_request', 'state is too long.']
+    return 'state is too long.'
   }
-  if (!scopeAllowed(query.scope)) {
-    return ['invalid_scope', `Only the ${MCP_SCOPE} scope is supported.`]
-  }
+  if (!scopeAllowed(query.scope)) return `Only the ${MCP_SCOPE} scope is supported.`
   return undefined
-}
-
-function errorRedirect(
-  redirectUri: string,
-  [error, description]: [string, string],
-  state: string | undefined,
-  issuer: string,
-): McpResult {
-  const params = new URLSearchParams({ error, error_description: description })
-  if (state !== undefined && state.length <= MAX_STATE_LENGTH) params.set('state', state)
-  params.set('iss', issuer)
-  const separator = redirectUri.includes('?') ? '&' : '?'
-  return redirect(`${redirectUri}${separator}${params.toString()}`)
 }
 
 export async function authorize(query: Query, deps: AuthorizeDeps): Promise<McpResult> {
@@ -136,6 +117,9 @@ async function authorizeRequest(query: Query, deps: AuthorizeDeps): Promise<McpR
   }
 
   if (!URL.canParse(redirectUri)) return htmlError(400, 'Bad request', 'redirect_uri is not a URL.')
+  const resource = mcpResource(deps.site.mcpHost)
+  const failure = requestError(query, resource)
+  if (failure) return htmlError(400, 'Bad request', failure)
 
   const now = deps.now()
   const cap = new AuthorizeCap(deps.caps)
@@ -152,10 +136,6 @@ async function authorizeRequest(query: Query, deps: AuthorizeDeps): Promise<McpR
 
   const counted = await cap.count()
   if (!counted.ok) return tooMany(counted.message)
-
-  const resource = mcpResource(deps.site.mcpHost)
-  const failure = requestError(query, resource)
-  if (failure) return errorRedirect(redirectUri, failure, query.state, mcpIssuer(deps.site.mcpHost))
 
   if (client.registered) await deps.store.touchClient(clientId, now)
   const random = deps.random ?? randomBytes

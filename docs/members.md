@@ -97,6 +97,7 @@ Settings are named in backticks with their defaults; every limit is listed in [C
 | `deletedLinkRecoveryDays` | 7 | Days a deleted link can be restored |
 
 - Members get random codes only. The admin can choose a code.
+- A member's link that the admin deletes cannot be restored by its owner: their deleted list shows "Removed by an admin" with no Restore button, and the API answers 409 `removed_by_admin`. Only the admin can restore it. The admin deleting their own link leaves no such mark. If the owner already deleted the link, the admin's delete adds the mark and keeps the original deletion time.
 - The admin is exempt from `linksPerUserPerDay` and `editCooldownHours`. Every link creation and destination edit is still checked; see [Link safety](link-safety.md).
 - A link switched off for safety or by the admin is locked: its owner cannot edit, switch on or delete it.
 - The admin cannot switch on a link its owner switched off.
@@ -133,11 +134,13 @@ With the MCP connector enabled, a member can let an AI app manage their links. S
 
 - Blocking is reversible. It stops all of the member's links (410 "link removed") and closes their open invites.
 - A block records both the Google account ID and the email. Block records have no expiry.
+- An email block applies at sign-in even when Google has not verified that email.
 - A blocked person cannot request, be invited, accept an invite or come back.
 - The admin can also block an email or a Google account ID with no member behind it.
 - A member an email block missed is blocked in full at their next request to the app. Examples: they had joined moments before, or their Google email changed.
 - Blocking an account its owner deleted keeps the deletion: the account is still purged, and the block stays after the purge.
 - Removing that block never restores the account.
+- A restore never goes through while a block exists for the account or its email, even one written at the same moment.
 
 ## Cleanup
 

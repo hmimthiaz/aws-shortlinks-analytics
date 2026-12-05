@@ -33,6 +33,21 @@ describe('loadConfig', () => {
     expect(loadConfig(fixturePath).limits.redirectReservedConcurrency).toBeNull()
   })
 
+  it.each([false, 2, 4, 6])('accepts limits.requestDigestEveryHours %s', (every) => {
+    expect(
+      load(withLimits({ requestDigestEveryHours: every })).limits.requestDigestEveryHours,
+    ).toBe(every)
+  })
+
+  it.each([true, null, 0, 1, 3, 5, 7, 8, 9, 10, 11, 12, 24, -6, 6.5, '6'])(
+    'refuses limits.requestDigestEveryHours %s',
+    (every) => {
+      expect(() => load(withLimits({ requestDigestEveryHours: every }))).toThrow(
+        'limits.requestDigestEveryHours',
+      )
+    },
+  )
+
   it('loads the example file', () => {
     expect(() => loadConfig('config/deploy.example.json')).not.toThrow()
   })
@@ -254,6 +269,7 @@ describe('loadConfig', () => {
       responseMarginMs: 2000,
       blocklistCacheSeconds: 60,
       requestDigestHourLocal: 9,
+      requestDigestEveryHours: false,
       cleanupHourLocal: 3,
       contactMessageDays: 90,
       contactMessagesPerDay: 50,

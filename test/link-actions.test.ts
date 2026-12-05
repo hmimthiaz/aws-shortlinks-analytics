@@ -25,6 +25,7 @@ function setup() {
     clearSafety: vi.fn(),
     softDelete: vi.fn(),
     restore: vi.fn(),
+    markRemovedByAdmin: vi.fn(),
   }
   const quota = {
     reserveLink: vi.fn().mockResolvedValue({ ok: true, date: '2026-12-02' }),
@@ -92,5 +93,61 @@ describe('link actions', () => {
     const { actions } = setup()
     const result = await actions.restore('abc', view('abc', { ownerId: '222' }), MEMBER)
     expect(result).toEqual({ status: 409, body: { error: 'link_not_deleted' } })
+  })
+
+  it('marks only another member\u2019s link as removed by the admin', async () => {
+    const { actions, links } = setup()
+    links.softDelete.mockResolvedValue({ ok: true, link: view('abc') })
+    await actions.softDelete('abc', view('abc', { ownerId: '222' }), ADMIN)
+    expect(links.softDelete).toHaveBeenLastCalledWith('abc', NOW, undefined, true)
+    await actions.softDelete('own', view('own', { ownerId: ADMIN.googleSub }), ADMIN)
+    expect(links.softDelete).toHaveBeenLastCalledWith('own', NOW, undefined, false)
+  })
+
+  it('marks another member\u2019s already-deleted link as removed when the admin deletes it', async () => {
+    const { actions, links } = setup()
+    const deleted = view('abc', { ownerId: '222', deletedAt: NOW })
+    links.markRemovedByAdmin.mockResolvedValue({
+      ok: true,
+      link: { ...deleted, deletedBy: 'admin' },
+    })
+    const result = await actions.softDelete('abc', deleted, ADMIN)
+    expect(result.status).toBe(200)
+    expect(links.markRemovedByAdmin).toHaveBeenCalledWith('abc', NOW)
+    expect(links.softDelete).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'the admin\u2019s own deleted link',
+      view('own', { ownerId: ADMIN.googleSub, deletedAt: NOW }),
+      ADMIN,
+    ],
+    [
+      'a link already marked',
+      view('abc', { ownerId: '222', deletedAt: NOW, deletedBy: 'admin' }),
+      ADMIN,
+    ],
+    ['a member\u2019s own deleted link', view('abc', { ownerId: '222', deletedAt: NOW }), MEMBER],
+  ] as const)('answers link_deleted for %s', async (_label, link, actor) => {
+    const { actions, links } = setup()
+    const result = await actions.softDelete(link.code, link, actor)
+    expect(result.status).toBe(409)
+    expect(result.body.error).toBe('link_deleted')
+    expect(links.markRemovedByAdmin).not.toHaveBeenCalled()
+  })
+
+  it('refuses a member restore of a link the admin deleted, before any write', async () => {
+    const { actions, links } = setup()
+    const link = view('abc', { ownerId: '222', deletedAt: NOW, deletedBy: 'admin' })
+    const result = await actions.restore('abc', link, MEMBER)
+    expect(result).toEqual({
+      status: 409,
+      body: {
+        error: 'removed_by_admin',
+        message: 'An admin removed this link, so it cannot be restored.',
+      },
+    })
+    expect(links.restore).not.toHaveBeenCalled()
   })
 })

@@ -214,12 +214,11 @@ describe('createActorResolver', () => {
     expect(members.getBlock).toHaveBeenCalledWith('email', 'a@x.test')
   })
 
-  it('skips the email block for an unverified email', async () => {
+  it('applies the email block even when the email is unverified', async () => {
     const block: BlockItem = { kind: 'email', emailNorm: 'a@x.test', createdAt: CREATED }
     const { members, resolve } = setup({ blocks: { 'email:a@x.test': block } })
-    expect((await resolve({ ...CLAIMS, emailVerified: false }))?.state).toBe('stranger')
-    expect(members.getBlock).toHaveBeenCalledTimes(1)
-    expect(members.getBlock).toHaveBeenCalledWith('sub', '555')
+    expect((await resolve({ ...CLAIMS, emailVerified: false }))?.state).toBe('blocked')
+    expect(members.getBlock).toHaveBeenCalledWith('email', 'a@x.test')
   })
 
   it('gives no restore deadline when the admin deleted the account', async () => {

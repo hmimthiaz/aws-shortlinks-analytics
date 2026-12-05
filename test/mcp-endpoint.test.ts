@@ -125,6 +125,7 @@ function setup(options: { steps?: Step[]; revoked?: boolean } = {}) {
     clearSafety: vi.fn(),
     softDelete: vi.fn(),
     restore: vi.fn(),
+    markRemovedByAdmin: vi.fn(),
   }
   const readDays = vi.fn().mockResolvedValue([])
   const quota = {
