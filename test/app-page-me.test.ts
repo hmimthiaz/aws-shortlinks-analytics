@@ -81,6 +81,25 @@ function screen(overrides: Record<string, unknown>, inviteFailure?: string): Fak
 }
 
 describe('parseMe', () => {
+  it('reads the optional mcp block', () => {
+    expect(
+      parseMe({ ...stranger, mcp: { connectionsPerMember: 3, published: true } })?.mcp,
+    ).toEqual({ connectionsPerMember: 3, published: true })
+    expect(
+      parseMe({ ...stranger, mcp: { connectionsPerMember: 'x', published: true } }),
+    ).toBeUndefined()
+  })
+
+  it('reads a missing published as false and rejects a non-boolean one', () => {
+    expect(parseMe({ ...stranger, mcp: { connectionsPerMember: 3 } })?.mcp).toEqual({
+      connectionsPerMember: 3,
+      published: false,
+    })
+    expect(
+      parseMe({ ...stranger, mcp: { connectionsPerMember: 3, published: 'yes' } }),
+    ).toBeUndefined()
+  })
+
   it('parses a full stranger body', () => {
     expect(parseMe(stranger)?.state).toBe('stranger')
   })

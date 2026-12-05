@@ -24,9 +24,11 @@ pnpm run deploy
 | `app.example.com` | Free | `free` (default) |
 | `app.example.com` | Pro | `pro` |
 | `app.example.com` | Pay-as-you-go | `payAsYouGo` |
+| `mcp.example.com` (MCP, optional) | Free or Pro | `mcpPricingPlan`: `free` or `pro` |
 
 - Redirect distribution: never the Free plan. It does not include the access logs that click analytics read.
 - Redirect distribution on pay-as-you-go works, but CloudFront, WAF and the referrer function are billed per use.
+- MCP distribution (only with `mcpEnabled`): never pay-as-you-go, it has no bill ceiling. Pro is needed for the KeyValueStore edge check. See [Step 21](21-mcp.md).
 - App distribution on Free has no access logs.
 - On Pro or pay-as-you-go, they go to the log group `/aws/vendedlogs/shortlinks-<slug>/app-access` in `us-east-1`, kept 30 days.
 - Order matters. Subscribe to the plan before deploying a non-`free` value.

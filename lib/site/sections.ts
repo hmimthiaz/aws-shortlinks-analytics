@@ -17,6 +17,7 @@ import {
   renderTermsIndependenceExtra,
 } from './legal.js'
 import type { LinkContext } from './inline.js'
+import { renderMcpPage, renderPrivacyMcp, renderTermsMcp } from './mcp.js'
 
 export interface PageContext {
   file: string
@@ -49,4 +50,7 @@ export const SECTIONS: Readonly<Record<string, Section>> = {
   'privacy-extra': renderPrivacyExtra,
   'privacy-retention': renderPrivacyRetention,
   'privacy-contact': renderPrivacyContact,
+  'mcp-page': renderMcpPage,
+  'terms-mcp': renderTermsMcp,
+  'privacy-mcp': renderPrivacyMcp,
 }

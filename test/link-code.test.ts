@@ -3,6 +3,7 @@ import {
   CODE_ALPHABET,
   codeFromPath,
   generateCode,
+  isValidCode,
   isValidCustomCode,
 } from '../src/shared/link-code.js'
 
@@ -49,5 +50,11 @@ describe('link-code', () => {
     expect(isValidCustomCode('report')).toBe(false)
     expect(isValidCustomCode('site')).toBe(false)
     expect(isValidCustomCode('my-link')).toBe(true)
+  })
+
+  it('reserves mcp as a custom code but keeps it a valid code for existing links', () => {
+    expect(isValidCustomCode('mcp')).toBe(false)
+    expect(isValidCode('mcp')).toBe(true)
+    expect(codeFromPath('/mcp')).toBe('mcp')
   })
 })

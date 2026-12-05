@@ -63,4 +63,16 @@ describe('table keys', () => {
     expect(k.MESSAGES_INDEX_PK).toBe('MESSAGES')
     expect(k.contactCountKey('2026-12-04')).toEqual({ pk: 'COUNT#2026-12-04', sk: 'CONTACT' })
   })
+
+  it('builds the MCP grant keys', () => {
+    expect(k.GRANT_SLOT_PREFIX).toBe('MCPSLOT#')
+    expect(k.grantKey('g1')).toEqual({ pk: 'MCPGRANT#g1', sk: 'GRANT' })
+    expect(k.grantIndexKey('42', '2026-12-05T00:00:00.000Z', 'g1')).toEqual({
+      gsi1pk: 'MCPGRANTS#42',
+      gsi1sk: '2026-12-05T00:00:00.000Z#g1',
+    })
+    expect(k.grantSlotKey('42', 3)).toEqual({ pk: 'MEMBER#42', sk: 'MCPSLOT#03' })
+    expect(() => k.grantSlotKey('42', 10)).toThrow(RangeError)
+    expect(k.authCodeKey('h')).toEqual({ pk: 'MCPCODE#h', sk: 'CODE' })
+  })
 })

@@ -63,6 +63,16 @@ export const limitsSchema = z
     checkLockSeconds: z.int().min(1).default(30),
     appReservedConcurrency: z.int().min(1).nullable().default(null),
     fetcherReservedConcurrency: z.int().min(1).nullable().default(null),
+    mcpCallsPerMemberPerMinute: ranged(1, 1000, 20),
+    mcpCallsPerMemberPerHour: ranged(1, 10_000, 100),
+    mcpCallsPerMemberPerDay: ranged(1, 100_000, 200),
+    mcpStatsCallsPerMemberPerDay: ranged(1, 100_000, 50),
+    mcpCallsPerDay: z.int().min(1).nullable().default(null),
+    mcpConnectionsPerMember: ranged(1, 10, 3),
+    mcpRegistrationsPerDay: ranged(1, 100_000, 100),
+    mcpAuthorizeRequestsPerDay: ranged(1, 1_000_000, 2000),
+    mcpTokenRequestsPerDay: ranged(1, 10_000_000, 20_000),
+    mcpTokenRequestsPerGrantPerHour: ranged(1, 1000, 30),
   })
   .superRefine((l, ctx) => {
     const fail = (path: string[], message: string) =>
@@ -109,6 +119,19 @@ export const limitsSchema = z
       )
     if (l.checkLockSeconds < l.appFunctionTimeoutSeconds)
       fail(['checkLockSeconds'], 'checkLockSeconds must be at least appFunctionTimeoutSeconds')
+    if (
+      l.mcpCallsPerMemberPerMinute > l.mcpCallsPerMemberPerHour ||
+      l.mcpCallsPerMemberPerHour > l.mcpCallsPerMemberPerDay
+    )
+      fail(
+        ['mcpCallsPerMemberPerHour'],
+        'mcpCallsPerMemberPerMinute <= mcpCallsPerMemberPerHour <= mcpCallsPerMemberPerDay',
+      )
+    if (l.mcpStatsCallsPerMemberPerDay > l.mcpCallsPerMemberPerDay)
+      fail(
+        ['mcpStatsCallsPerMemberPerDay'],
+        'mcpStatsCallsPerMemberPerDay must be at most mcpCallsPerMemberPerDay',
+      )
     // 900 assumes the default account limit of 1,000; a lower real limit fails at deploy, loudly.
     const reserved = [
       l.appReservedConcurrency,
@@ -122,6 +145,8 @@ export const limitsSchema = z
         'reserved concurrency (app + fetcher + redirect) must add up to at most 900 so AWS keeps 100 unreserved',
       )
   })
+
+export const MCP_PLAN_CALLS_PER_DAY = { free: 20_000, pro: 50_000 } as const
 
 export type Limits = z.infer<typeof limitsSchema>
 
@@ -169,15 +194,48 @@ export const deployConfigSchema = z
         'must be your Google account ID (digits only, shown in the app after the first sign-in)',
       ),
     subdomains: z
-      .strictObject({ app: label.default('app'), auth: label.default('auth') })
+      .strictObject({
+        app: label.default('app'),
+        auth: label.default('auth'),
+        mcp: label.default('mcp'),
+      })
       .refine((s) => s.app !== s.auth, { message: 'app and auth must differ' })
-      .default({ app: 'app', auth: 'auth' }),
+      .default({ app: 'app', auth: 'auth', mcp: 'mcp' }),
     mailSubdomain: label.default('mail'),
     invitesEnabled: z.boolean().default(false),
     emailsEnabled: z.boolean().default(false),
     redirectWww: z.boolean().default(true),
     passUtmTags: z.boolean().default(true),
     appPricingPlan: z.enum(['free', 'pro', 'payAsYouGo']).default('free'),
+    allowAiTraining: z.boolean().default(false),
+    mcpEnabled: z.boolean().default(false),
+    mcpPublished: z.boolean().default(false),
+    mcpPaused: z.boolean().default(false),
+    mcpPricingPlan: z
+      .enum(['free', 'pro'], {
+        error:
+          'must be free or pro; payAsYouGo is not allowed for MCP because it has no bill ceiling',
+      })
+      .default('free'),
+    mcpReservedConcurrency: z.int().min(1).default(10),
+    mcpFunctionTimeoutSeconds: ranged(5, 29, 15),
+    mcpWafRateLimitPer5Min: z.int().min(10).max(2_000_000_000).default(2000),
+    mcpOauthWafRateLimitPer5Min: z.int().min(10).max(2_000_000_000).default(300),
+    mcpInvocationsAlarmPer5Min: z.int().min(1).default(3000),
+    mcpTableMaxWritesPerSecond: ranged(1, 1000, 20),
+    mcpTableMaxReadsPerSecond: ranged(1, 1000, 40),
+    mcpDistributionId: z
+      .string()
+      .regex(/^E[A-Z0-9]{8,20}$/, 'must be a CloudFront distribution ID such as E1ABCDEFGHIJKL')
+      .nullable()
+      .optional()
+      .transform((v) => v ?? undefined),
+    mcpOriginSecretVersionId: z
+      .string()
+      .regex(/^[A-Za-z0-9-]{32,64}$/, 'must be a Secrets Manager version ID')
+      .nullable()
+      .optional()
+      .transform((v) => v ?? undefined),
     recaptcha: z
       .strictObject({
         projectId: z
@@ -195,6 +253,54 @@ export const deployConfigSchema = z
       .transform((v) => v ?? undefined),
     limits: limitsSchema,
   })
+  .superRefine((c, ctx) => {
+    const fail = (path: (string | number)[], message: string) =>
+      ctx.addIssue({ code: 'custom', path, message })
+    const l = c.limits
+    if (c.mcpEnabled) {
+      const names = [c.subdomains.app, c.subdomains.auth, c.subdomains.mcp, c.mailSubdomain]
+      if (new Set(names).size !== names.length)
+        fail(
+          ['subdomains'],
+          'subdomains.app, subdomains.auth, subdomains.mcp and mailSubdomain must all differ when mcpEnabled is true',
+        )
+      if (
+        l.checkBudgetMs + l.webRiskTimeoutMs + l.responseMarginMs >
+        c.mcpFunctionTimeoutSeconds * 1000
+      )
+        fail(
+          ['mcpFunctionTimeoutSeconds'],
+          'checkBudgetMs + webRiskTimeoutMs + responseMarginMs must be at most mcpFunctionTimeoutSeconds * 1000',
+        )
+      if (l.checkLockSeconds < c.mcpFunctionTimeoutSeconds)
+        fail(
+          ['limits', 'checkLockSeconds'],
+          'checkLockSeconds must be at least mcpFunctionTimeoutSeconds',
+        )
+      const reserved = [
+        l.appReservedConcurrency,
+        l.fetcherReservedConcurrency,
+        l.redirectReservedConcurrency,
+      ].filter((v): v is number => v !== null)
+      if (reserved.reduce((a, b) => a + b, 0) + c.mcpReservedConcurrency > 900)
+        fail(
+          ['mcpReservedConcurrency'],
+          'reserved concurrency (app + fetcher + redirect + mcp) must add up to at most 900 so AWS keeps 100 unreserved',
+        )
+    }
+    if (l.mcpCallsPerDay !== null && l.mcpCallsPerDay > MCP_PLAN_CALLS_PER_DAY[c.mcpPricingPlan])
+      fail(
+        ['limits', 'mcpCallsPerDay'],
+        'limits.mcpCallsPerDay must be at most 20000 on mcpPricingPlan free and 50000 on pro',
+      )
+    if (c.mcpPublished && !c.mcpEnabled)
+      fail(['mcpPublished'], 'mcpPublished needs mcpEnabled true')
+    if (c.mcpPublished && c.mcpPricingPlan === 'pro' && !c.mcpDistributionId)
+      fail(
+        ['mcpDistributionId'],
+        'mcpDistributionId is required to publish on mcpPricingPlan pro: copy it from the Mcp stack output McpDistributionId after subscribing the distribution to Pro',
+      )
+  })
   // Unset, the slug is the domain with dots as dashes.
   .transform((c) => ({ ...c, stackSlug: c.stackSlug ?? c.domain.replaceAll('.', '-') }))
 
@@ -202,4 +308,12 @@ export type DeployConfig = z.infer<typeof deployConfigSchema>
 
 export function alertEmail(config: DeployConfig): string {
   return config.alertEmail ?? config.adminEmail
+}
+
+export function mcpCallsPerDay(config: DeployConfig): number {
+  return config.limits.mcpCallsPerDay ?? MCP_PLAN_CALLS_PER_DAY[config.mcpPricingPlan]
+}
+
+export function mcpPublic(config: DeployConfig): boolean {
+  return config.mcpEnabled && config.mcpPublished
 }

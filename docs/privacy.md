@@ -47,6 +47,21 @@ What a deployment stores about visitors and members, for how long, and what it n
 - After a link is deleted for good, only its short code, status and dates are kept, so the code is never reused.
 - A blocked account keeps its Google account ID and normalised email address with no end date.
 
+## Connected apps
+
+With the MCP connector on, these are kept. See [MCP connector](mcp.md).
+
+| Data | Kept until |
+| --- | --- |
+| Connection: hashed tokens, app name and domain, connected and last-used times | The member disconnects, the account is blocked or deleted, the refresh token expires (30 days after last use), or the first daily cleanup after the connector is turned off |
+| Connection slot pointer (no app data) | Until the account is deleted |
+| Call counters | Up to 2 days past their day |
+| Sign-in waiting for approval | 10 minutes |
+| App registration | 30 days after last use |
+| Copy of an app's metadata document | 24 hours |
+
+- Tokens are stored only as hashes. No IP address is stored.
+
 ## Link checks
 
 - Link destinations are sent to Google Web Risk when a link is created or edited and when it is re-checked.

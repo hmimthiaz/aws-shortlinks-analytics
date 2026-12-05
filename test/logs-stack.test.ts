@@ -197,3 +197,48 @@ describe('LogsStack app access logs', () => {
     expect(proFilter).toEqual(filter)
   })
 })
+
+describe('LogsStack mcp access logs', () => {
+  const mcp = synth({
+    ...config,
+    mcpEnabled: true,
+    mcpPricingPlan: 'pro',
+    mcpDistributionId: 'E1ABCDEFGHIJKL',
+  })
+
+  it('keeps mcp access logs one month in their own log group', () => {
+    mcp.hasResourceProperties('AWS::Logs::LogGroup', {
+      LogGroupName: '/aws/vendedlogs/shortlinks-example-com/mcp-access',
+      RetentionInDays: 30,
+    })
+  })
+
+  it('sources access logs from the mcp distribution without IPs', () => {
+    const sources = Object.values(mcp.findResources('AWS::Logs::DeliverySource')) as Resource[]
+    const source = sources.find((r) => r.Properties.Name === 'shortlinks-example-com-mcp-log-src')!
+    expect(JSON.stringify(source.Properties.ResourceArn)).toContain('distribution/E1ABCDEFGHIJKL')
+    const deliveries = Object.values(mcp.findResources('AWS::Logs::Delivery')) as Resource[]
+    const delivery = deliveries.find(
+      (d) => d.Properties.DeliverySourceName === 'shortlinks-example-com-mcp-log-src',
+    )!
+    expect(delivery.Properties.RecordFields).toEqual(accessLogRecordFields())
+  })
+
+  it('never subscribes the mcp log group to the click pipeline', () => {
+    mcp.resourceCountIs('AWS::Logs::SubscriptionFilter', 1)
+  })
+
+  it('adds no mcp delivery on the free plan or without a distribution id', () => {
+    const free = synth({
+      ...config,
+      mcpEnabled: true,
+      mcpPricingPlan: 'free',
+      mcpDistributionId: 'E1ABCDEFGHIJKL',
+    })
+    const unpublished = synth({ ...config, mcpEnabled: true, mcpPricingPlan: 'pro' })
+    for (const t of [free, unpublished]) {
+      t.resourceCountIs('AWS::Logs::LogGroup', 1)
+      t.resourceCountIs('AWS::Logs::DeliverySource', 1)
+    }
+  })
+})

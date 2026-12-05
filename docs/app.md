@@ -41,6 +41,15 @@ Where they appear:
 | Admin, on an accepted invite | The email and name of the person who joined |
 | Member, on an accepted invite | Only the name of the person who joined, while they are an active member. Never their email or Google account ID. |
 
+## Connected apps
+
+Shown whenever the MCP connector is enabled, published or not, so connections made while verifying or after unpublishing stay visible and revocable. See [MCP connector](mcp.md).
+
+- `/connect?request=<id>`: where an app's sign-in ends. It names the app and its domain, lists what it can and cannot do, and offers Allow or Deny. Only members can use it; a request expires after 10 minutes.
+- Account has a Connected apps card. Each app shows its name, domain, when it connected and when it was last used, with a Disconnect button. The card says how many apps one member can hold and links to the public `/mcp` page once MCP is published.
+- The admin's page for a member has an Apps tab with the same list, so the admin can disconnect an app.
+- A disconnected app loses access within about a minute and can connect again later.
+
 ## Look
 
 - The app uses the site's look, with its own daisyUI themes `dxb-light` and `dxb-dark`.

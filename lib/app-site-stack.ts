@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import * as cdk from 'aws-cdk-lib'
 import type * as acm from 'aws-cdk-lib/aws-certificatemanager'
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront'
@@ -103,6 +104,18 @@ export class AppSiteStack extends cdk.Stack {
     }
     this.pages = new SiteBucket(this, 'Pages')
 
+    const appRoutes = config.mcpEnabled
+      ? new cloudfront.Function(this, 'AppRoutes', {
+          functionName: names.appRoutesFunction,
+          runtime: cloudfront.FunctionRuntime.JS_2_0,
+          code: cloudfront.FunctionCode.fromFile({
+            filePath: fileURLToPath(
+              new URL('./cloudfront-functions/app-routes.js', import.meta.url),
+            ),
+          }),
+        })
+      : undefined
+
     this.distribution = new cloudfront.Distribution(this, 'Distribution', {
       domainNames: [hosts.app],
       certificate: appCertificate,
@@ -118,6 +131,16 @@ export class AppSiteStack extends cdk.Stack {
         compress: true,
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
         responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+        ...(appRoutes
+          ? {
+              functionAssociations: [
+                {
+                  function: appRoutes,
+                  eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,
+                },
+              ],
+            }
+          : {}),
       },
       additionalBehaviors: {
         '/api/*': {

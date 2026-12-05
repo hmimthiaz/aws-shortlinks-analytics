@@ -57,7 +57,7 @@ describe('renderHead', () => {
       expect(html.match(/<meta name="description"/g)).toHaveLength(1)
       titles.add(/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '')
     }
-    expect(titles.size).toBe(8)
+    expect(titles.size).toBe(9)
   })
 
   it('keeps descriptions within 160 characters', () => {

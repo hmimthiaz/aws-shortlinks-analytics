@@ -25,16 +25,70 @@ export function assertCalendarDate(date: string): void {
   }
 }
 
+const dateFormats = new Map<string, Intl.DateTimeFormat>()
+const clockFormats = new Map<string, Intl.DateTimeFormat>()
+
+function cached(
+  formats: Map<string, Intl.DateTimeFormat>,
+  timeZone: string,
+  make: () => Intl.DateTimeFormat,
+): Intl.DateTimeFormat {
+  let format = formats.get(timeZone)
+  if (!format) {
+    format = make()
+    formats.set(timeZone, format)
+  }
+  return format
+}
+
 export function localDate(ms: number, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
+  const format = cached(
+    dateFormats,
     timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(ms)
+    () =>
+      new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }),
+  )
+  const parts = format.formatToParts(ms)
   const part = (type: Intl.DateTimeFormatPartTypes): string =>
     parts.find((p) => p.type === type)?.value ?? ''
   return `${part('year')}-${part('month')}-${part('day')}`
+}
+
+export function localHour(ms: number, timeZone: string): string {
+  const format = cached(
+    clockFormats,
+    timeZone,
+    () => new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', hour: '2-digit' }),
+  )
+  return format.formatToParts(ms).find((p) => p.type === 'hour')?.value ?? ''
+}
+
+function nextChange(ms: number, span: number, key: (at: number) => string): number {
+  const now = key(ms)
+  let low = ms
+  let high = ms + span
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2)
+    if (key(mid) === now) {
+      low = mid
+    } else {
+      high = mid
+    }
+  }
+  return high
+}
+
+export function nextLocalHourStart(ms: number, timeZone: string): number {
+  return nextChange(ms, 3 * HOUR_MS, (at) => localDate(at, timeZone) + localHour(at, timeZone))
+}
+
+export function nextLocalDayStart(ms: number, timeZone: string): number {
+  return nextChange(ms, 26 * HOUR_MS, (at) => localDate(at, timeZone))
 }
 
 export function addDays(date: string, days: number): string {

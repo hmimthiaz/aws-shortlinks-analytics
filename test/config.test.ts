@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { configPath, loadConfig } from '../config/load.js'
-import { alertEmail, deployConfigSchema } from '../config/schema.js'
+import {
+  MCP_PLAN_CALLS_PER_DAY,
+  alertEmail,
+  deployConfigSchema,
+  limitsSchema,
+  mcpCallsPerDay,
+  mcpPublic,
+} from '../config/schema.js'
 import { keyPaths } from './helpers/schema-keys.js'
 
 const fixturePath = 'test/fixtures/deploy.json'
@@ -56,7 +63,7 @@ describe('loadConfig', () => {
 
   it('defaults subdomains', () => {
     const config = loadConfig(fixturePath)
-    expect(config.subdomains).toEqual({ app: 'app', auth: 'auth' })
+    expect(config.subdomains).toEqual({ app: 'app', auth: 'auth', mcp: 'mcp' })
     expect(config.adminGoogleSub).toBe('1234567890')
   })
 
@@ -129,6 +136,7 @@ describe('loadConfig', () => {
     expect(load({ subdomains: { app: 'manage' } }).subdomains).toEqual({
       app: 'manage',
       auth: 'auth',
+      mcp: 'mcp',
     })
   })
 
@@ -257,6 +265,16 @@ describe('loadConfig', () => {
       checkLockSeconds: 30,
       appReservedConcurrency: null,
       fetcherReservedConcurrency: null,
+      mcpCallsPerMemberPerMinute: 20,
+      mcpCallsPerMemberPerHour: 100,
+      mcpCallsPerMemberPerDay: 200,
+      mcpStatsCallsPerMemberPerDay: 50,
+      mcpCallsPerDay: null,
+      mcpConnectionsPerMember: 3,
+      mcpRegistrationsPerDay: 100,
+      mcpAuthorizeRequestsPerDay: 2000,
+      mcpTokenRequestsPerDay: 20000,
+      mcpTokenRequestsPerGrantPerHour: 30,
     })
   })
 
@@ -430,5 +448,161 @@ describe('configPath', () => {
 
   it('defaults to config/deploy.json', () => {
     expect(configPath({})).toMatch(/config\/deploy\.json$/)
+  })
+})
+
+describe('mcp limits', () => {
+  it('has the defaults', () => {
+    expect(limitsSchema.parse({})).toMatchObject({
+      mcpCallsPerMemberPerMinute: 20,
+      mcpCallsPerMemberPerHour: 100,
+      mcpCallsPerMemberPerDay: 200,
+      mcpStatsCallsPerMemberPerDay: 50,
+      mcpCallsPerDay: null,
+      mcpConnectionsPerMember: 3,
+      mcpRegistrationsPerDay: 100,
+      mcpAuthorizeRequestsPerDay: 2000,
+      mcpTokenRequestsPerDay: 20000,
+      mcpTokenRequestsPerGrantPerHour: 30,
+    })
+  })
+
+  it('keeps the windows in order', () => {
+    expect(limitsSchema.safeParse({ mcpCallsPerMemberPerMinute: 101 }).success).toBe(false)
+  })
+
+  it('keeps stats calls within the daily total', () => {
+    expect(limitsSchema.safeParse({ mcpStatsCallsPerMemberPerDay: 201 }).success).toBe(false)
+  })
+
+  it('rejects out of range values', () => {
+    expect(limitsSchema.safeParse({ mcpConnectionsPerMember: 11 }).success).toBe(false)
+    expect(limitsSchema.safeParse({ mcpCallsPerDay: 0 }).success).toBe(false)
+  })
+
+  it('names the plan defaults', () => {
+    expect(MCP_PLAN_CALLS_PER_DAY).toEqual({ free: 20000, pro: 50000 })
+  })
+})
+
+describe('mcp deploy settings', () => {
+  it('defaults every setting', () => {
+    const config = loadConfig(fixturePath)
+    expect(config.mcpEnabled).toBe(false)
+    expect(config.mcpPublished).toBe(false)
+    expect(config.allowAiTraining).toBe(false)
+    expect(config.subdomains.mcp).toBe('mcp')
+    expect(config.mcpReservedConcurrency).toBe(10)
+    expect(config.mcpDistributionId).toBeUndefined()
+    expect(config.mcpOriginSecretVersionId).toBeUndefined()
+  })
+
+  it('publishes only when enabled and published', () => {
+    expect(mcpPublic(load({ mcpEnabled: true }))).toBe(false)
+    expect(mcpPublic(load({ mcpEnabled: true, mcpPublished: true }))).toBe(true)
+  })
+
+  it('validates the origin secret version id', () => {
+    expect(() => load({ mcpOriginSecretVersionId: 'nope' })).toThrow('mcpOriginSecretVersionId')
+    expect(() =>
+      load({ mcpOriginSecretVersionId: 'a1b2c3d4-0000-1111-2222-333344445555' }),
+    ).not.toThrow()
+  })
+
+  it('refuses payAsYouGo for MCP', () => {
+    expect(() => load({ mcpPricingPlan: 'payAsYouGo' })).toThrow(
+      'payAsYouGo is not allowed for MCP',
+    )
+  })
+
+  it('picks the daily call total from the plan or the limit', () => {
+    expect(mcpCallsPerDay(load({ mcpPricingPlan: 'pro' }))).toBe(50000)
+    expect(
+      mcpCallsPerDay(load({ mcpPricingPlan: 'pro', ...withLimits({ mcpCallsPerDay: 1000 }) })),
+    ).toBe(1000)
+  })
+
+  it('rejects a bad distribution id', () => {
+    expect(() => load({ mcpDistributionId: 'nope' })).toThrow('mcpDistributionId')
+  })
+
+  describe('MCP cross-setting rules', () => {
+    const raw = fixture as { limits: Record<string, unknown> }
+    const parse = (o: Record<string, unknown>) => deployConfigSchema.safeParse({ ...raw, ...o })
+    const messages = (o: Record<string, unknown>) => {
+      const r = parse(o)
+      return r.success ? [] : r.error.issues.map((x) => x.message)
+    }
+    const ID = 'E1ABCDEFGHIJKL'
+
+    it('refuses clashing subdomains only when MCP is on', () => {
+      expect(
+        messages({ mcpEnabled: true, subdomains: { app: 'app', auth: 'auth', mcp: 'mail' } }),
+      ).toContain(
+        'subdomains.app, subdomains.auth, subdomains.mcp and mailSubdomain must all differ when mcpEnabled is true',
+      )
+      expect(
+        parse({ subdomains: { app: 'mail', auth: 'auth', mcp: 'mcp' }, mailSubdomain: 'mail' })
+          .success,
+      ).toBe(true)
+    })
+
+    it('caps the daily calls by plan', () => {
+      const limits = { ...raw.limits, mcpCallsPerDay: 20001 }
+      expect(parse({ limits }).success).toBe(false)
+      expect(
+        parse({
+          limits: { ...raw.limits, mcpCallsPerDay: 50000 },
+          mcpPricingPlan: 'pro',
+          mcpDistributionId: ID,
+        }).success,
+      ).toBe(true)
+    })
+
+    it('keeps the check inside the MCP timeout', () => {
+      expect(parse({ mcpEnabled: true, mcpFunctionTimeoutSeconds: 11 }).success).toBe(false)
+    })
+
+    it('keeps the check lock at least the MCP timeout', () => {
+      expect(
+        messages({
+          mcpEnabled: true,
+          mcpFunctionTimeoutSeconds: 29,
+          limits: { ...raw.limits, checkBudgetMs: 8000, checkLockSeconds: 28 },
+        }),
+      ).toContain('checkLockSeconds must be at least mcpFunctionTimeoutSeconds')
+    })
+
+    it('caps the total reserved concurrency with MCP', () => {
+      expect(
+        parse({
+          mcpEnabled: true,
+          mcpReservedConcurrency: 10,
+          limits: { ...raw.limits, appReservedConcurrency: 891 },
+        }).success,
+      ).toBe(false)
+    })
+
+    it('refuses publishing while MCP is off', () => {
+      expect(messages({ mcpPublished: true })).toContain('mcpPublished needs mcpEnabled true')
+    })
+
+    it('needs the distribution id to publish on Pro', () => {
+      expect(parse({ mcpEnabled: true, mcpPricingPlan: 'pro' }).success).toBe(true)
+      expect(
+        messages({ mcpEnabled: true, mcpPublished: true, mcpPricingPlan: 'pro' }).join(),
+      ).toContain('mcpDistributionId is required to publish on mcpPricingPlan pro')
+      expect(
+        parse({
+          mcpEnabled: true,
+          mcpPublished: true,
+          mcpPricingPlan: 'pro',
+          mcpDistributionId: ID,
+        }).success,
+      ).toBe(true)
+      expect(parse({ mcpEnabled: true, mcpPublished: true, mcpPricingPlan: 'free' }).success).toBe(
+        true,
+      )
+    })
   })
 })

@@ -15,7 +15,7 @@ Settings are named in backticks with their defaults; every limit is listed in [C
 - The admin gets a member record (`via: admin`) at their first sign-in.
 - That record is skipped, with a warning in the log, if the admin's address is already held by another member or an invite.
 - The admin cannot block, delete or invite their own account.
-- Members are listed under Members by how they joined: `invite`, `request` or `admin`.
+- Members are listed under Members by how they joined: `invite`, `request` or `admin`. The admin's own row opens Account; every other row opens that member's page.
 
 ## Switches
 
@@ -104,6 +104,17 @@ Settings are named in backticks with their defaults; every limit is listed in [C
 - Then cleanup purges it: destination, owner and all stats go. The code stays as a tombstone and is never reused.
 - The admin sees every link under All links (`/api/admin/links`).
 
+## Connected apps
+
+With the MCP connector enabled, a member can let an AI app manage their links. See [MCP connector](mcp.md).
+
+- Connecting: paste `https://mcp.<domain>/mcp` into the app, sign in with Google, check the app's name and domain, and choose Allow.
+- The app can create, list, look up, change, pause, delete and restore the member's own links, see the last 7 days of clicks and make QR codes. It only sees and changes the member's own links.
+- Limits are in [MCP connector](mcp.md#limits). Link limits apply as in the app, to the admin too.
+- Disconnecting: the member opens Account and chooses Disconnect on the app. The app loses access within about a minute.
+- The admin can disconnect any app from the member's page, under Apps.
+- Blocking or deleting an account disconnects every app.
+
 ## Accounts
 
 | Setting | Default | Rule |
@@ -144,6 +155,7 @@ Each run:
 3. Marks expired invites and starts their address memory.
 4. Purges links and accounts past their recovery window.
 5. Resumes blocklist sweeps that did not finish.
+6. While `mcpEnabled` is false, deletes every MCP app connection.
 
 - The table pass saves its place and resumes there if the job runs out of time. Stranger cleanup starts over.
 

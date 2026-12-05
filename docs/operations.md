@@ -1,6 +1,6 @@
 # Operations
 
-Alarms, investigating abuse, recounting click stats, rotating secrets, the jobs Lambda permissions and Lambda concurrency.
+Alarms, investigating abuse, recounting click stats, rotating secrets, the MCP connector, the jobs Lambda permissions, Lambda concurrency and upgrading to 1.2.0.
 
 ## Alarms
 
@@ -16,6 +16,13 @@ Seven alarms email `alertEmail` (default `adminEmail`) through SNS. Confirm both
 | `shortlinks-<slug>-mail-bounces` | The SES bounce rate is 4% or more | `shortlinks-<slug>-alerts` |
 | `shortlinks-<slug>-mail-complaints` | The SES complaint rate is 0.08% or more | `shortlinks-<slug>-alerts` |
 
+With `mcpEnabled`, an eighth alarm watches the MCP Lambda.
+
+| Alarm | Fires when | Topic |
+| --- | --- | --- |
+| `shortlinks-<slug>-mcp-invocations` | The MCP Lambda runs `mcpInvocationsAlarmPer5Min` or more times in 5 minutes | `shortlinks-<slug>-alerts` |
+
+- Each MCP daily cap emails `alertEmail` once a day when it is reached: tool calls, sign-ins, client registrations and token requests (`limits.mcpCallsPerDay`, `mcpAuthorizeRequestsPerDay`, `mcpRegistrationsPerDay`, `mcpTokenRequestsPerDay`), only when `emailsEnabled` is true.
 - The stalled alarm is in alarm after the first deploy until the first stats run succeeds. It can send one email.
 - Missing data counts as a breach only for the stalled alarm. For the others it counts as healthy.
 
@@ -85,6 +92,61 @@ aws cognito-idp update-identity-provider --profile <profile> --region <region> \
 rm -rf "$d"
 ```
 
+### MCP token key
+
+Only with `mcpEnabled`. Rotate at a quiet time.
+
+1. Store a new value.
+   ```sh
+   aws secretsmanager put-secret-value --secret-id shortlinks-<slug>/mcp-token --secret-string "$(openssl rand -hex 32)" --region <region> --profile <awsProfile>
+   ```
+2. On `mcpPricingPlan: "pro"`, write the same value to the KeyValueStore as in [Step 21](deploy/21-mcp.md): read the key store ARN and its data-plane ETag, then `put-key` with `--key token-key`.
+3. Force new Lambda instances so they read the new value.
+   ```sh
+   aws lambda update-function-configuration --function-name shortlinks-<slug>-mcp --description "key rotated <date>" --region <region> --profile <awsProfile>
+   ```
+
+- Access tokens (HS256 JWTs signed with this key, checked at the edge on Pro) already issued stop working. Apps refresh and carry on.
+- Each member's pseudonym in the token's `sub` changes with the key; nothing stores it, so nothing else needs updating.
+- One known edge, accepted: a refresh retried within 10 seconds across the rotation gets a refresh token the server does not know, so that app's next refresh is refused and the member reconnects it.
+
+### MCP origin secret
+
+Only with `mcpEnabled`. CloudFront sends this secret to the MCP Lambda as a header.
+
+1. Store a new value and note the `VersionId` it prints.
+   ```sh
+   aws secretsmanager put-secret-value --secret-id shortlinks-<slug>/mcp-origin --secret-string "$(openssl rand -hex 32)" --region <region> --profile <awsProfile>
+   ```
+2. Wait 5 minutes. Every MCP Lambda instance then accepts the old and the new value.
+3. Set `mcpOriginSecretVersionId` to that `VersionId` and run `pnpm run deploy`. CloudFormation re-reads a secret only when the template text changes, so the pin is what moves CloudFront to the new value.
+
+The old value stays accepted as the previous version until the next rotation.
+
+## MCP connector
+
+Settings are in [Configuration](configuration.md); first set-up is [Step 21](deploy/21-mcp.md).
+
+The MCP Lambda's Function URL is public (auth `NONE`), because CloudFront origin access control needs a body-hash header that MCP apps do not send; the Lambda answers 403 to any request without the origin secret CloudFront adds. Direct hits skip WAF and cost one invocation each, limited by `mcpReservedConcurrency` and reported by the invocations alarm.
+
+- Pause: set `mcpPaused: true` and deploy. The Lambda's reserved concurrency becomes 0 and the `/mcp` page says the connector is paused.
+- Unpublish: set `mcpPublished: false` and deploy. The public page and discovery files go; the stacks and the Connected apps screens stay.
+- Turn off:
+  1. Set `mcpPaused: true` and `mcpPublished: false`, then run `pnpm run deploy`. Reserved concurrency 0 stops the Lambda at once, and members can still disconnect apps in the app.
+  2. If the MCP distribution is on a plan, cancel it and wait until the cancellation has taken effect. On Pro that is the end of the current billing cycle; on Free it is at once. A distribution on a plan cannot be deleted. See "Deleting a distribution with a pricing plan" in [AWS flat-rate pricing plans](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html).
+  3. Set `mcpEnabled: false` and run `pnpm run deploy`.
+  4. Delete the stacks promptly, because the distribution runs pay-as-you-go from the cancellation. `cdk deploy` never deletes stacks that have left the app. Delete `Mcp`, wait for it to finish, then `McpEdge`.
+     ```sh
+     aws cloudformation delete-stack --stack-name shortlinks-<slug>-mcp --region <region> --profile <awsProfile>
+     aws cloudformation delete-stack --stack-name shortlinks-<slug>-mcp-edge --region us-east-1 --profile <awsProfile>
+     ```
+- The two secrets (`shortlinks-<slug>/mcp-origin`, `shortlinks-<slug>/mcp-token`) stay until you delete them.
+- While `mcpEnabled` is false, the daily cleanup deletes every app connection, so turning MCP back on never revives one. Wait for one cleanup run (at `cleanupHourLocal`) before turning it back on.
+
+### Change plan
+
+Follow [Change plan later](deploy/21-mcp.md#change-plan-later).
+
 ## Jobs Lambda permissions
 
 The jobs Lambda `shortlinks-<slug>-jobs` runs the cleanup, the digest, bounce handling and blocklist sweeps. Its role holds these permissions.
@@ -107,5 +169,14 @@ The jobs Lambda `shortlinks-<slug>-jobs` runs the cleanup, the digest, bounce ha
 - New AWS accounts often start with a Lambda concurrency limit of 10. Raise it in Service Quotas (quota `L-B99A9384`) before reserving any.
 - Link checks hold the app and fetcher functions for seconds, so reserve capacity only after the raise.
 - The three settings are `redirectReservedConcurrency`, `appReservedConcurrency` and `fetcherReservedConcurrency`, each `null` or at least 1.
+- With MCP on, `mcpReservedConcurrency` (default 10) counts too.
 - The values you set must add up to 900 or less. The config is rejected otherwise.
 - Steps are in [Step 17: Reserved concurrency](deploy/17-reserved-concurrency.md). Values are listed in [Configuration](configuration.md).
+
+## Upgrading to 1.2.0
+
+With MCP off, three changes still apply.
+
+- robots.txt carries `Content-Signal: search=yes, ai-input=yes, ai-train=no`. Set `allowAiTraining` to change it.
+- `mcp` is a reserved code. An existing `mcp` link keeps working while MCP is off. The preflight refuses to enable MCP while that link is live or still restorable, and accepts it once the link is purged.
+- Markdown copies of the pages and the referrer CloudFront Function change.

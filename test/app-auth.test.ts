@@ -75,6 +75,57 @@ describe('login', () => {
       `__Host-shortlinks-login=${pkce.state}.${pkce.verifier}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600`,
     ])
   })
+
+  const R = 'r'.repeat(22)
+  const loginValue = (result: Result): string =>
+    String(result.cookies?.[0]).split(';', 1).join('').replace('__Host-shortlinks-login=', '')
+
+  it('keeps a valid connect return path in the login cookie', () => {
+    const { routes } = setup()
+    const result = routes.login(event(undefined, { return: `/connect?request=${R}` }))
+    expect(loginValue(result)).toMatch(/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}\.r{22}$/)
+  })
+
+  it.each([
+    `https://evil.example/connect?request=${R}`,
+    `/connect?request=${R}&x=1`,
+    '/connect?request=short',
+    '//evil.example',
+  ])('ignores the return path %s', (value) => {
+    const { routes } = setup()
+    const result = routes.login(event(undefined, { return: value }))
+    expect(loginValue(result)).toBe(`${pkce.state}.${pkce.verifier}`)
+  })
+})
+
+describe('callback return path', () => {
+  const R = 'r'.repeat(22)
+
+  it('sends the member back to the connect screen with a three-part cookie', async () => {
+    const { routes } = setup()
+    const result = await routes.callback(
+      event([`${loginCookie}.${R}`], { code: 'abc', state: pkce.state }),
+    )
+    expect(result.statusCode).toBe(302)
+    expect(result.headers?.location).toBe(`/connect?request=${R}`)
+  })
+
+  it('sends the member home with a two-part cookie', async () => {
+    const { routes } = setup()
+    const result = await routes.callback(event([loginCookie], { code: 'abc', state: pkce.state }))
+    expect(result.statusCode).toBe(302)
+    expect(result.headers?.location).toBe('/')
+  })
+
+  it('fails sign-in when the third part is malformed', async () => {
+    const { routes, tokens } = setup()
+    const result = await routes.callback(
+      event([`${loginCookie}.bad!`], { code: 'abc', state: pkce.state }),
+    )
+    expect(result.statusCode).toBe(302)
+    expect(result.headers?.location).toBe('/?signin=failed')
+    expect(tokens.exchangeCode).not.toHaveBeenCalled()
+  })
 })
 
 describe('callback profile refresh', () => {

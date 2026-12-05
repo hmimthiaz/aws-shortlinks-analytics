@@ -35,4 +35,4 @@ Open the app to invited members and to join requests.
 - No invite email → check [Step 16](16-email.md) and `emailsEnabled`.
 
 ---
-← [Step 19](19-go-live.md) · [Remove everything](remove.md) →
+← [Step 19](19-go-live.md) · [Step 21: MCP connector](21-mcp.md) →

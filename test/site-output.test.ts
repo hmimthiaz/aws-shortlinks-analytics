@@ -25,6 +25,13 @@ const values = (more: Partial<SiteValues> = {}): SiteValues => ({
     editCooldownHours: 24,
     recheckIntervalDays: 7,
     contactMessageDays: 90,
+    linksPerUserPerDay: 20,
+    linkChecksPerMemberPerDay: 150,
+    mcpCallsPerMemberPerMinute: 20,
+    mcpCallsPerMemberPerHour: 100,
+    mcpCallsPerMemberPerDay: 200,
+    mcpStatsCallsPerMemberPerDay: 50,
+    mcpConnectionsPerMember: 3,
   },
   appHost: APP_HOST,
   invitesEnabled: false,
@@ -48,6 +55,7 @@ const VALUE_SETS: [string, SiteValues][] = [
     }),
   ],
   ['invites off, no UTM pass-through', values({ invitesEnabled: false, passUtmTags: false })],
+  ['MCP published and paused', values({ mcp: { host: `mcp.${DOMAIN}`, paused: true } })],
 ]
 
 const fixtureOrigins = [
@@ -108,7 +116,8 @@ describe.each(VALUE_SETS)('site output: %s', (_name, siteValues) => {
         attr(attrs, 'type') === 'application/ld+json' ||
         attr(attrs, 'src') === '/site/assets/consent.js' ||
         attr(attrs, 'src') === '/site/assets/menu.js' ||
-        (key === 'contact.html' && attr(attrs, 'src') === '/site/assets/contact.js')
+        (key === 'contact.html' && attr(attrs, 'src') === '/site/assets/contact.js') ||
+        (key === 'mcp.html' && attr(attrs, 'src') === '/site/assets/copy.js')
       expect(allowed, `script ${attrs}`).toBe(true)
     }
 
@@ -140,6 +149,46 @@ describe.each(VALUE_SETS)('site output: %s', (_name, siteValues) => {
     const titles = pages.map(([, html]) => /<title>([^<]*)<\/title>/.exec(html)?.[1])
     expect(titles.every(Boolean)).toBe(true)
     expect(new Set(titles).size).toBe(titles.length)
+  })
+})
+
+const PUBLIC_MARKDOWN = ['index.md', 'about.md', 'contact.md', 'terms.md', 'privacy.md']
+const TAG_LIKE = /<[a-z/]/i
+
+const withoutCode = (markdown: string): string =>
+  markdown.replace(/^```[\s\S]*?^```/gm, '').replace(/`[^`\n]*`/g, '')
+
+describe.each(VALUE_SETS)('site Markdown: %s', (_name, siteValues) => {
+  const site = renderSite(SITE_DIR, siteValues)
+  const mcpPublished = siteValues.mcp !== undefined
+  const markdown = [...site].filter(
+    ([key]) => key.endsWith('.md') && !key.startsWith('well-known/'),
+  )
+
+  it('writes a Markdown copy of each public page and none for error pages', () => {
+    expect(markdown.map(([key]) => key).sort()).toEqual(
+      [...PUBLIC_MARKDOWN, ...(mcpPublished ? ['mcp.md'] : [])].sort(),
+    )
+    expect(site.has('404.md')).toBe(false)
+  })
+
+  it.each(markdown)('%s is plain Markdown with a title', (_key, text) => {
+    expect(text.startsWith('# ')).toBe(true)
+    expect(text.endsWith('\n')).toBe(true)
+    expect(text.endsWith('\n\n')).toBe(false)
+    expect(text).not.toContain('\n\n\n')
+    expect(withoutCode(text)).not.toMatch(TAG_LIKE)
+  })
+
+  it('has one table of contents in privacy.md and spaced badges in about.md', () => {
+    expect(site.get('privacy.md')?.split('On this page')).toHaveLength(2)
+    expect(site.get('about.md')).toContain('CloudFront Lambda')
+  })
+
+  it('carries the About page first heading', () => {
+    const heading = /<main[\s\S]*?<h[1-4][^>]*>([^<]+)</.exec(site.get('about.html') ?? '')?.[1]
+    expect(heading).toBeDefined()
+    expect(site.get('about.md')).toContain(heading?.trim())
   })
 })
 

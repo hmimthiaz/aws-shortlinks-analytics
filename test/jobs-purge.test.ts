@@ -46,6 +46,8 @@ interface Setup {
   addrItem?: Input
   transactFails?: string[]
   profileConflict?: boolean
+  grantIndex?: Input[]
+  grantSlots?: string[]
 }
 
 const conflict = () => new ConditionalCheckFailedException({ message: 'no', $metadata: {} })
@@ -67,6 +69,10 @@ function setup(options: Setup = {}) {
       calls.push({ kind: 'query', input })
       const values = input.ExpressionAttributeValues as Record<string, string>
       const pk = values[':pk']!
+      if (pk.startsWith('MCPGRANTS#')) return { Items: options.grantIndex ?? [] }
+      if (':slot' in values) {
+        return { Items: (options.grantSlots ?? []).map((grantId) => ({ grantId })) }
+      }
       if (input.IndexName === 'gsi1') {
         return { Items: (options.ownedLinks ?? []).map((code) => ({ code })) }
       }
@@ -276,17 +282,19 @@ describe('purgeAccount', () => {
     expect(tail.map((c) => c.kind)).toEqual([
       'cognito',
       'query',
+      'query',
+      'query',
       'batch',
       'get',
       'transact',
       'delete',
     ])
     expect(tail[0]!.input).toEqual({ UserPoolId: 'eu-west-1_TestPool', Username: 'u3' })
-    expect(batchKeys(tail[2]!, TABLE)).toEqual([
+    expect(batchKeys(tail[4]!, TABLE)).toEqual([
       { pk: 'MEMBER#333', sk: 'SLOT#00' },
       { pk: 'MEMBER#333', sk: 'DAY#2026-12-01' },
     ])
-    expect(tail[5]!.input).toEqual({
+    expect(tail[7]!.input).toEqual({
       TableName: TABLE,
       Key: { pk: 'REQUEST#333', sk: 'REQUEST' },
     })
@@ -295,7 +303,7 @@ describe('purgeAccount', () => {
   it('leaves a profile it did not read, and the request with it', async () => {
     const { purger, calls } = setup({ partition })
     await purger.account('333', ['u3'], NOW, DELETED_AT)
-    expect(calls.map((c) => c.kind)).toEqual(['get', 'query', 'batch'])
+    expect(calls.map((c) => c.kind)).toEqual(['get', 'query', 'query', 'query', 'batch'])
   })
 
   describe('a member whose address is marked', () => {
@@ -411,8 +419,8 @@ describe('purgeAccount', () => {
   it('only deletes the partition and request when the profile is gone', async () => {
     const { purger, calls } = setup({ partition: ['SLOT#00'] })
     await purger.account('333', ['u3'], NOW, DELETED_AT)
-    expect(calls.map((c) => c.kind)).toEqual(['get', 'query', 'batch', 'delete'])
-    expect(calls[3]!.input.Key).toEqual({ pk: 'REQUEST#333', sk: 'REQUEST' })
+    expect(calls.map((c) => c.kind)).toEqual(['get', 'query', 'query', 'query', 'batch', 'delete'])
+    expect(calls[5]!.input.Key).toEqual({ pk: 'REQUEST#333', sk: 'REQUEST' })
   })
 
   it('never deletes a BLOCK# key', async () => {
@@ -433,5 +441,57 @@ describe('purgeAccount', () => {
     })
     expect(keys.length).toBeGreaterThan(0)
     expect(keys.every((k) => !String(k.pk).startsWith('BLOCK#'))).toBe(true)
+  })
+
+  describe('connected-app grants', () => {
+    const grantBatches = (calls: Call[]) =>
+      calls.filter((c) => c.kind === 'batch').flatMap((c) => batchKeys(c, TABLE))
+
+    it('deletes the grants listed by the gsi1 index', async () => {
+      const { purger, calls } = setup({
+        member: { status: 'deleted', deletedAt: DELETED_AT },
+        grantIndex: [{ pk: 'MCPGRANT#g1', sk: 'GRANT' }],
+      })
+      await purger.account('42', [], NOW, DELETED_AT)
+      const query = calls.find(
+        (c) =>
+          c.input.IndexName === 'gsi1' &&
+          String((c.input.ExpressionAttributeValues as Input)[':pk']).startsWith('MCPGRANTS#'),
+      )!
+      expect(query.input).toMatchObject({
+        IndexName: 'gsi1',
+        ExpressionAttributeValues: { ':pk': 'MCPGRANTS#42' },
+      })
+      expect(grantBatches(calls)).toEqual([{ pk: 'MCPGRANT#g1', sk: 'GRANT' }])
+    })
+
+    it('reads the slots consistently and deletes each grant once', async () => {
+      const { purger, calls } = setup({
+        member: { status: 'deleted', deletedAt: DELETED_AT },
+        grantSlots: ['g1', 'g2'],
+        grantIndex: [{ pk: 'MCPGRANT#g1', sk: 'GRANT' }],
+      })
+      await purger.account('42', [], NOW, DELETED_AT)
+      const slotQuery = calls.find((c) => c.kind === 'query' && 'ConsistentRead' in c.input)!
+      expect(slotQuery.input).toMatchObject({
+        ConsistentRead: true,
+        ExpressionAttributeValues: { ':pk': 'MEMBER#42', ':slot': 'MCPSLOT#' },
+      })
+      expect(grantBatches(calls)).toEqual([
+        { pk: 'MCPGRANT#g1', sk: 'GRANT' },
+        { pk: 'MCPGRANT#g2', sk: 'GRANT' },
+      ])
+    })
+
+    it('still looks for grants when the member item is already gone', async () => {
+      const { purger, calls } = setup()
+      await purger.account('42', [], NOW, DELETED_AT)
+      expect(
+        calls.some(
+          (c) =>
+            (c.input.ExpressionAttributeValues as Input | undefined)?.[':pk'] === 'MCPGRANTS#42',
+        ),
+      ).toBe(true)
+    })
   })
 })

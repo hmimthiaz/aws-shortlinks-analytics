@@ -7,6 +7,7 @@ import {
   inviteMessage,
   invitesOffAlert,
   linkDisabledAlert,
+  mcpCapAlert,
   welcomeMessage,
 } from '../src/mail/templates.js'
 import { settingsFromConfig, type RuntimeSettings } from '../src/shared/settings.js'
@@ -182,5 +183,31 @@ describe('alerts', () => {
       subject: 'A member reached their daily link-check limit',
       text: 'A member used their 150 Web Risk calls for 4 December 2026. Their new and edited links are refused until midnight (Asia/Dubai).',
     })
+  })
+})
+
+describe('mcpCapAlert', () => {
+  const base = { limit: 50000, date: '2026-12-05', timeZone: 'Asia/Dubai' }
+
+  it('names each paused MCP cap', () => {
+    expect(mcpCapAlert({ ...base, which: 'CALLS' }).subject).toBe(
+      'MCP calls paused: daily limit reached',
+    )
+    expect(mcpCapAlert({ ...base, which: 'AUTHORIZE' }).subject).toBe(
+      'MCP sign-ins paused: daily limit reached',
+    )
+    expect(mcpCapAlert({ ...base, which: 'REGISTER' }).subject).toBe(
+      'MCP app registrations paused: daily limit reached',
+    )
+    expect(mcpCapAlert({ ...base, which: 'TOKEN' }).subject).toBe(
+      'MCP token requests paused: daily limit reached',
+    )
+  })
+
+  it('says the limit, the day and when it resumes', () => {
+    const { text } = mcpCapAlert({ ...base, which: 'CALLS' })
+    expect(text).toContain('50000')
+    expect(text).toContain('5 December 2026')
+    expect(text).toContain('until midnight (Asia/Dubai)')
   })
 })

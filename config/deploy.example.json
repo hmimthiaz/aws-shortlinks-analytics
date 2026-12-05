@@ -14,7 +14,8 @@
   "timeZone": "Asia/Dubai",
   "subdomains": {
     "app": "app",
-    "auth": "auth"
+    "auth": "auth",
+    "mcp": "mcp"
   },
   "mailSubdomain": "mail",
   "invitesEnabled": false,
@@ -22,6 +23,20 @@
   "redirectWww": true,
   "passUtmTags": true,
   "appPricingPlan": "free",
+  "allowAiTraining": false,
+  "mcpEnabled": false,
+  "mcpPublished": false,
+  "mcpPaused": false,
+  "mcpPricingPlan": "free",
+  "mcpReservedConcurrency": 10,
+  "mcpFunctionTimeoutSeconds": 15,
+  "mcpWafRateLimitPer5Min": 2000,
+  "mcpOauthWafRateLimitPer5Min": 300,
+  "mcpInvocationsAlarmPer5Min": 3000,
+  "mcpTableMaxWritesPerSecond": 20,
+  "mcpTableMaxReadsPerSecond": 40,
+  "mcpDistributionId": null,
+  "mcpOriginSecretVersionId": null,
   "recaptcha": null,
   "limits": {
     "linksPerUserPerDay": 20,
@@ -64,6 +79,16 @@
     "linkChecksPerMemberPerDay": 150,
     "checkLockSeconds": 30,
     "appReservedConcurrency": null,
-    "fetcherReservedConcurrency": null
+    "fetcherReservedConcurrency": null,
+    "mcpCallsPerMemberPerMinute": 20,
+    "mcpCallsPerMemberPerHour": 100,
+    "mcpCallsPerMemberPerDay": 200,
+    "mcpStatsCallsPerMemberPerDay": 50,
+    "mcpCallsPerDay": null,
+    "mcpConnectionsPerMember": 3,
+    "mcpRegistrationsPerDay": 100,
+    "mcpAuthorizeRequestsPerDay": 2000,
+    "mcpTokenRequestsPerDay": 20000,
+    "mcpTokenRequestsPerGrantPerHour": 30
   }
 }

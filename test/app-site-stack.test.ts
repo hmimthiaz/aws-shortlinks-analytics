@@ -322,3 +322,25 @@ describe('cleanup schedule', () => {
     expect(cfr3Reason(pro)).toBe(CLOUDFRONT_LOGGING_V2.reason)
   })
 })
+
+describe('AppSiteStack /connect route', () => {
+  it('has no CloudFront Function with MCP off', () => {
+    expect(template.findResources('AWS::CloudFront::Function')).toEqual({})
+  })
+
+  it('serves /connect from the default behaviour with MCP on', () => {
+    const on = Template.fromStack(buildAppSite({ ...config, mcpEnabled: true }))
+    const functions = Object.values(on.findResources('AWS::CloudFront::Function')) as {
+      Properties: { Name: string }
+    }[]
+    expect(functions.map((f) => f.Properties.Name)).toEqual(['shortlinks-example-com-app-routes'])
+    const dist = Object.values(on.findResources('AWS::CloudFront::Distribution'))[0] as {
+      Properties: { DistributionConfig: DistributionConfig }
+    }
+    const def = dist.Properties.DistributionConfig.DefaultCacheBehavior as unknown as {
+      FunctionAssociations: { EventType: string }[]
+    }
+    expect(def.FunctionAssociations).toHaveLength(1)
+    expect(def.FunctionAssociations[0]!.EventType).toBe('viewer-request')
+  })
+})

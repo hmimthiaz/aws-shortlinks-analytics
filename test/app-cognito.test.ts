@@ -120,7 +120,7 @@ describe('AppCognito', () => {
   })
 
   it('uses the configured subdomain labels', () => {
-    const custom = synth({ ...config, subdomains: { app: 'manage', auth: 'login' } })
+    const custom = synth({ ...config, subdomains: { app: 'manage', auth: 'login', mcp: 'mcp' } })
     custom.hasResourceProperties('AWS::Cognito::UserPoolDomain', { Domain: 'login.example.com' })
     custom.hasResourceProperties('AWS::Cognito::UserPoolClient', {
       CallbackURLs: ['https://manage.example.com/api/auth/callback'],

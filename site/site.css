@@ -165,7 +165,7 @@ body {
 .legal li {
   margin: 0.25rem 0;
 }
-.legal code {
+.legal :not(pre) > code {
   font-size: 0.85em;
   background: var(--color-base-200);
   border: 1px solid var(--color-base-300);
@@ -822,4 +822,58 @@ body.is-sent .form-wrap {
 .has-error .input,
 .has-error .textarea {
   border-color: var(--color-error);
+}
+
+/* AI apps page: radio tabs show one app's steps at a time, with no script */
+.app-tabs > input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.app-tablist {
+  scrollbar-width: none;
+}
+.app-tablist label {
+  flex-shrink: 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.app-panel,
+.app-panel-name {
+  display: none;
+}
+.app-tabs > input:nth-of-type(1):checked ~ .app-tablist > :nth-child(1),
+.app-tabs > input:nth-of-type(2):checked ~ .app-tablist > :nth-child(2),
+.app-tabs > input:nth-of-type(3):checked ~ .app-tablist > :nth-child(3),
+.app-tabs > input:nth-of-type(4):checked ~ .app-tablist > :nth-child(4),
+.app-tabs > input:nth-of-type(5):checked ~ .app-tablist > :nth-child(5) {
+  background: #0a0a0a;
+  color: #fff;
+}
+.app-tabs > input:nth-of-type(1):focus-visible ~ .app-tablist > :nth-child(1),
+.app-tabs > input:nth-of-type(2):focus-visible ~ .app-tablist > :nth-child(2),
+.app-tabs > input:nth-of-type(3):focus-visible ~ .app-tablist > :nth-child(3),
+.app-tabs > input:nth-of-type(4):focus-visible ~ .app-tablist > :nth-child(4),
+.app-tabs > input:nth-of-type(5):focus-visible ~ .app-tablist > :nth-child(5) {
+  outline: 2px solid #0a0a0a;
+  outline-offset: 1px;
+}
+.app-tabs > input:nth-of-type(1):checked ~ .app-panels > :nth-child(1),
+.app-tabs > input:nth-of-type(2):checked ~ .app-panels > :nth-child(2),
+.app-tabs > input:nth-of-type(3):checked ~ .app-panels > :nth-child(3),
+.app-tabs > input:nth-of-type(4):checked ~ .app-panels > :nth-child(4),
+.app-tabs > input:nth-of-type(5):checked ~ .app-panels > :nth-child(5) {
+  display: block;
+}
+@media print {
+  .app-tablist {
+    display: none;
+  }
+  .app-panel,
+  .app-panel-name {
+    display: block;
+  }
+  .app-panel + .app-panel {
+    margin-top: 1rem;
+  }
 }

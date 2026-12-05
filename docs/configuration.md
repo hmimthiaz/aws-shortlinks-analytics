@@ -31,6 +31,7 @@ Every setting in `config/deploy.json`, grouped, with its default, allowed values
 | `hostedZoneId` | Required | Route 53 zone ID, such as `Z0123456789EXAMPLE` | The hosted zone where the deploy writes DNS records. | Before first deploy only |
 | `subdomains.app` | `app` | One lowercase DNS label, not `www` | The app lives at `<subdomains.app>.<domain>`. | Before first deploy only |
 | `subdomains.auth` | `auth` | One lowercase DNS label, not `www` | Google sign-in runs on `<subdomains.auth>.<domain>`. | Before first deploy only |
+| `subdomains.mcp` | `mcp` | One lowercase DNS label, not `www` | Host of the MCP connector, `mcp.<domain>`. | Before first deploy only |
 | `mailSubdomain` | `mail` | One lowercase DNS label, not `www` | Emails come from `no-reply@<mailSubdomain>.<domain>`. | Before first deploy only |
 | `redirectWww` | `true` | `true`, `false` | `www.<domain>` sends a permanent redirect (301) to `https://<domain>`, keeping the path and query string. `false` creates no `www` record. | Needs a step: `www.<domain>` must have no DNS record before you turn it on |
 | `appPricingPlan` | `free` | `free`, `pro`, `payAsYouGo` | Must match the CloudFront plan of the app distribution. Any value but `free` turns on the app's access logs. | Needs a step: [Step 14](deploy/14-cloudfront-plans.md) |
@@ -58,6 +59,7 @@ Every setting in `config/deploy.json`, grouped, with its default, allowed values
 | `emailsEnabled` | `false` | `true`, `false` | The app sends no email until `true`. Alarm and budget emails are sent either way. | Needs a step: [Step 16](deploy/16-email.md) |
 | `invitesEnabled` | `false` | `true`, `false` | Opens join requests and invites. Invites also need `emailsEnabled`. | Needs a step: [Step 20](deploy/20-invites-on.md) |
 | `passUtmTags` | `true` | `true`, `false` | Passes a short link's `utm_*` tags on to the destination. | Yes |
+| `allowAiTraining` | `false` | `true`, `false` | robots.txt `Content-Signal` `ai-train=yes` when true, `ai-train=no` when false. | Yes |
 
 ## Contact form
 
@@ -178,6 +180,36 @@ Leave all three `null` until your account's Lambda concurrency limit is raised. 
 | --- | --- | --- | --- | --- |
 | `limits.monthlyBudgetUsd` | 30 | Above 0 | Monthly AWS budget, in US dollars, for the budget alert email. | Yes |
 
+## MCP connector
+
+Optional; off by default. Every MCP setting lives here.
+
+| Setting | Default | Allowed | What it does | Change later? |
+| --- | --- | --- | --- | --- |
+| `mcpEnabled` | `false` | `true`, `false` | `false`: nothing MCP is deployed or published. `true`: the MCP stacks are provisioned. | Yes |
+| `mcpPublished` | `false` | `true`, `false` | Publishes the public `/mcp` page, cards, header and footer links, Terms/Privacy lines, discovery files, `Link` headers and robots/sitemap entries. Set it only after the edge check (Step 21). The Connected apps screens do not depend on it. | Yes |
+| `mcpPaused` | `false` | `true`, `false` | Kill switch: MCP Lambda reserved concurrency 0; the public page says paused. | Yes |
+| `mcpPricingPlan` | `free` | `free`, `pro` | Must match the CloudFront plan of `mcp.<domain>`. `payAsYouGo` is refused. | Yes |
+| `mcpReservedConcurrency` | 10 | At least 1 | Reserved concurrency of the MCP Lambda. | Yes |
+| `mcpFunctionTimeoutSeconds` | 15 | 5 to 29 | MCP Lambda timeout. | Yes |
+| `mcpWafRateLimitPer5Min` | 2,000 | 10 to 2,000,000,000 | Per-IP flood guard on all of `mcp.<domain>`; on Free it is the only WAF limit on `/oauth/*`. | Yes |
+| `mcpOauthWafRateLimitPer5Min` | 300 | 10 to 2,000,000,000 | Tight per-IP limit on `/oauth/*` (Pro: path-scoped; Free: not used). | Yes |
+| `mcpInvocationsAlarmPer5Min` | 3,000 | At least 1 | Alarm threshold: MCP Lambda invocations per 5 minutes. | Yes |
+| `mcpTableMaxWritesPerSecond` | 20 | 1 to 1,000 | MCP table write-rate target (`MaxWriteRequestUnits`, best effort). | Yes |
+| `mcpTableMaxReadsPerSecond` | 40 | 1 to 1,000 | MCP table read-rate target (`MaxReadRequestUnits`, best effort). | Yes |
+| `mcpDistributionId` | unset | `null` or a CloudFront distribution ID such as `E1ABCDEFGHIJKL` | ID of the `mcp.<domain>` distribution (Mcp stack output `McpDistributionId`); needed for Pro access logs. | Yes, after subscribing the distribution to Pro |
+| `mcpOriginSecretVersionId` | unset | `null` or a Secrets Manager version ID | Pins the origin secret version CloudFront sends; set it after rotating the secret so the next deploy updates CloudFront (docs/operations.md). Unset = the current version. | Yes |
+| `limits.mcpCallsPerMemberPerMinute` | 20 | 1 to 1,000 | Most MCP tool calls one member can make in a minute; best effort, per Lambda instance. | Yes |
+| `limits.mcpCallsPerMemberPerHour` | 100 | 1 to 10,000 | Most MCP tool calls one member can make in a local clock hour. | Yes |
+| `limits.mcpCallsPerMemberPerDay` | 200 | 1 to 100,000 | Most MCP tool calls one member can make in a local day. | Yes |
+| `limits.mcpStatsCallsPerMemberPerDay` | 50 | 1 to 100,000 | Most `link_stats` calls one member can make in a day. They also count in the totals. | Yes |
+| `limits.mcpCallsPerDay` | `null` | `null` or at least 1 | MCP tool calls per day for the whole site. `null` uses the plan default: 20,000 on free, 50,000 on pro. | Yes |
+| `limits.mcpConnectionsPerMember` | 3 | 1 to 10 | Live connections one member can hold. | Yes |
+| `limits.mcpRegistrationsPerDay` | 100 | 1 to 100,000 | Dynamic client registrations per day, whole site. | Yes |
+| `limits.mcpAuthorizeRequestsPerDay` | 2,000 | 1 to 1,000,000 | Authorize requests per day, whole site. | Yes |
+| `limits.mcpTokenRequestsPerDay` | 20,000 | 1 to 10,000,000 | Token requests for a real code or connection, per day, whole site. Revokes are not counted. | Yes |
+| `limits.mcpTokenRequestsPerGrantPerHour` | 30 | 1 to 1,000 | Token requests per connection per hour. Revokes are not counted. | Yes |
+
 ## Rules between settings
 
 The config check refuses a file that breaks any of these.
@@ -188,6 +220,13 @@ The config check refuses a file that breaks any of these.
 | `checkBudgetMs` + `webRiskTimeoutMs` + `responseMarginMs` ≤ `appFunctionTimeoutSeconds` × 1,000 | A check must finish before the app Lambda times out. |
 | `fetchTimeoutMs` ≤ `checkBudgetMs` | One hop cannot outlast the whole check. |
 | `fetcherFunctionTimeoutSeconds` × 1,000 ≥ the smaller of `fetchTimeoutMs` × (`maxRedirectHops` + 1) and `checkBudgetMs` | The link checker must live long enough to follow the redirects. |
+| With `mcpEnabled`: `subdomains.app`, `subdomains.auth`, `subdomains.mcp` and `mailSubdomain` must all differ. | Each needs its own hostname. |
+| `limits.mcpCallsPerDay`, when set, ≤ 20,000 on `mcpPricingPlan` free and 50,000 on pro. | Stays inside the plan's included requests. |
+| With `mcpEnabled`: `checkBudgetMs` + `webRiskTimeoutMs` + `responseMarginMs` ≤ `mcpFunctionTimeoutSeconds` × 1,000 | A check must finish before the MCP Lambda times out. |
+| With `mcpEnabled`: `checkLockSeconds` ≥ `mcpFunctionTimeoutSeconds` | A check lock outlives the call that took it. |
+| With `mcpEnabled`: app + fetcher + redirect + MCP reserved concurrency ≤ 900 | AWS keeps 100 unreserved. |
+| `mcpPublished` needs `mcpEnabled`. | Nothing to publish while the connector is off. |
+| `mcpPublished` on `mcpPricingPlan` pro needs `mcpDistributionId`. | Copy it from the Mcp stack output `McpDistributionId` after subscribing the distribution to Pro; the first Pro deploy runs unpublished without it. |
 | `linkChecksPerDay` × 31 ≤ 100,000 | Stays inside the Web Risk free tier. |
 | `linkChecksPerDay` ≥ `maxRedirectHops` + 1 | Room for at least one full check. |
 | `recheckChecksPerDay` < `linkChecksPerDay` | The re-check cannot take the whole daily allowance. |
@@ -195,4 +234,6 @@ The config check refuses a file that breaks any of these.
 | `linkChecksPerMemberPerDay` ≥ `maxRedirectHops` + 1 | A member can run at least one full check. |
 | `contactAssessmentsPerDay` ≥ `contactMessagesPerDay` | Every accepted message needs an assessment. |
 | `checkLockSeconds` ≥ `appFunctionTimeoutSeconds` | The lock outlasts the check it guards. |
+| `mcpCallsPerMemberPerMinute` ≤ `mcpCallsPerMemberPerHour` ≤ `mcpCallsPerMemberPerDay` | A shorter window cannot allow more than a longer one. |
+| `mcpStatsCallsPerMemberPerDay` ≤ `mcpCallsPerMemberPerDay` | Stats calls also count in the daily total. |
 | `appReservedConcurrency` + `fetcherReservedConcurrency` + `redirectReservedConcurrency` ≤ 900, counting only those set | AWS keeps 100 unreserved, assuming the default account limit of 1,000. A lower limit fails at deploy. |

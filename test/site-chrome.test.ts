@@ -25,6 +25,13 @@ const values = (
     editCooldownHours: 24,
     recheckIntervalDays: 7,
     contactMessageDays: 90,
+    linksPerUserPerDay: 20,
+    linkChecksPerMemberPerDay: 150,
+    mcpCallsPerMemberPerMinute: 20,
+    mcpCallsPerMemberPerHour: 100,
+    mcpCallsPerMemberPerDay: 200,
+    mcpStatsCallsPerMemberPerDay: 50,
+    mcpConnectionsPerMember: 3,
   },
   appHost: 'app.example.com',
   invitesEnabled: true,
@@ -108,6 +115,36 @@ describe('site chrome', () => {
     const html = render('index.html', {}, { footerNote: 'Made with {heart} in {flag:ae}' })
     expect(html).toContain('aria-label="love"')
     expect(html).toContain('aria-label="United Arab Emirates"')
+  })
+})
+
+describe('footer MCP link', () => {
+  it('links /mcp only when published', () => {
+    expect(render('index.html')).not.toContain('href="/mcp')
+    const mcp = { host: 'mcp.example.com', paused: false }
+    expect(render('index.html', { mcp })).toContain('href="/mcp"')
+  })
+})
+
+describe('header MCP link', () => {
+  const mcp = { host: 'mcp.example.com', paused: false }
+  const navItems = (html: string) =>
+    [...html.matchAll(/<ul [^>]*class="menu[^"]*"[^>]*>(.*?)<\/ul>/g)].map((m) =>
+      [...(m[1] ?? '').matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((a) => a[2]),
+    )
+
+  it('lists AI apps between Features and About, in the bar and the phone menu, once published', () => {
+    for (const items of navItems(render('index.html', { mcp })))
+      expect(items.slice(0, 4)).toEqual(['Features', 'AI apps', 'About', 'Contact'])
+    for (const items of navItems(render('index.html')))
+      expect(items.slice(0, 3)).toEqual(['Features', 'About', 'Contact'])
+    expect(navItems(render('index.html', { mcp }))).toHaveLength(2)
+  })
+
+  it('marks AI apps as the current page on the MCP page', () => {
+    expect(render('mcp.html', { mcp })).toMatch(
+      /<a href="\/mcp" class="font-semibold" aria-current="page">AI apps<\/a>/,
+    )
   })
 })
 

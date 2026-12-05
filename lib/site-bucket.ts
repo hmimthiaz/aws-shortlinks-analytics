@@ -4,14 +4,16 @@ import { fileURLToPath } from 'node:url'
 import * as cdk from 'aws-cdk-lib'
 import * as s3 from 'aws-cdk-lib/aws-s3'
 import { Construct } from 'constructs'
-import type { DeployConfig } from '../config/schema.js'
+import { type DeployConfig, mcpPublic } from '../config/schema.js'
 import type { LoadedSite } from '../config/site-load.js'
 import { contactFormPublished } from '../src/shared/settings.js'
-import { canonicalPath } from '../src/shared/site-pages.js'
+import { sitePages } from '../src/shared/site-pages.js'
 import { days } from '../src/shared/time.js'
 import { siteHosts } from './naming.js'
 import { acknowledge } from './nag.js'
+import { discoveryFiles } from './site/discovery.js'
 import { escapeHtml } from './site/html.js'
+import { pageMarkdown } from './site/markdown.js'
 import { fillValues, renderPage } from './site/page.js'
 import type { PageContext } from './site/sections.js'
 import { BINARY_DIRS } from './typed-files.js'
@@ -32,6 +34,7 @@ const TEXT_EXTENSIONS: ReadonlySet<string> = new Set(['.html', '.css', '.svg', '
 const SITE_CSS_SOURCE = 'site.css'
 const PARTIALS_DIR = 'partials'
 const ANALYTICS_POLICY_PARTIAL = 'partials/analytics-policy.html'
+const MCP_PAGE = 'mcp.html'
 
 type SiteLimits = Pick<
   DeployConfig['limits'],
@@ -45,6 +48,13 @@ type SiteLimits = Pick<
   | 'editCooldownHours'
   | 'recheckIntervalDays'
   | 'contactMessageDays'
+  | 'linksPerUserPerDay'
+  | 'linkChecksPerMemberPerDay'
+  | 'mcpCallsPerMemberPerMinute'
+  | 'mcpCallsPerMemberPerHour'
+  | 'mcpCallsPerMemberPerDay'
+  | 'mcpStatsCallsPerMemberPerDay'
+  | 'mcpConnectionsPerMember'
 >
 
 export interface SiteValues {
@@ -59,6 +69,7 @@ export interface SiteValues {
   emailsEnabled: boolean
   passUtmTags: boolean
   contactForm?: { siteKey: string }
+  mcp?: { host: string; paused: boolean }
   site: LoadedSite
   year: number
 }
@@ -68,6 +79,7 @@ export function siteValuesFromConfig(
   site: LoadedSite,
   year: number,
 ): SiteValues {
+  const hosts = siteHosts(config.domain, config.subdomains)
   return {
     domain: config.domain,
     contactEmail: config.contactEmail,
@@ -75,11 +87,19 @@ export function siteValuesFromConfig(
     googleAnalyticsId: config.googleAnalyticsId,
     mailDomain: `${config.mailSubdomain}.${config.domain}`,
     limits: config.limits,
-    appHost: siteHosts(config.domain, config.subdomains).app,
+    appHost: hosts.app,
     invitesEnabled: config.invitesEnabled,
     emailsEnabled: config.emailsEnabled,
     passUtmTags: config.passUtmTags,
     ...(contactFormPublished(config) ? { contactForm: { siteKey: config.recaptcha.siteKey } } : {}),
+    ...(mcpPublic(config)
+      ? {
+          mcp: {
+            host: hosts.mcp,
+            paused: config.mcpPaused,
+          },
+        }
+      : {}),
     site,
     year,
   }
@@ -205,7 +225,7 @@ export function pageContext(file: string, values: SiteValues): PageContext {
     link: { domain: values.domain, appHost: values.appHost },
     html: htmlValues(values),
     sourceUrl: sourceUrlOf(values),
-    indexed: canonicalPath(file) !== undefined,
+    indexed: sitePages({ mcpPublished: values.mcp !== undefined }).some((p) => p.file === file),
   }
 }
 
@@ -223,12 +243,24 @@ export function renderSite(dir: string, values: SiteValues): Map<string, string>
   const rendered = new Map<string, string>()
   for (const [key, body] of files) {
     if (key.startsWith(`${PARTIALS_DIR}/`) || key === SITE_CSS_SOURCE) continue
+    if (key === MCP_PAGE && values.mcp === undefined) continue
     rendered.set(
       key,
       isPage(key)
         ? renderPage(body, pageContext(key, values), analyticsPolicy)
         : fillValues(body, html),
     )
+  }
+  for (const { file } of sitePages({ mcpPublished: values.mcp !== undefined })) {
+    const page = rendered.get(file)
+    if (page !== undefined) {
+      rendered.set(file.replace(/\.html$/, '.md'), pageMarkdown(page, file, values))
+    }
+  }
+  if (values.mcp !== undefined) {
+    for (const [key, body] of discoveryFiles({ domain: values.domain, mcpHost: values.mcp.host })) {
+      rendered.set(key, body)
+    }
   }
   const cssSource = join(dir, SITE_CSS_SOURCE)
   if (existsSync(cssSource)) rendered.set('assets/site.css', compileTailwindCss(cssSource))

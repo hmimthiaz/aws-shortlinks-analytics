@@ -37,6 +37,7 @@ export interface Me {
   pendingRequests?: number
   unreadMessages?: number
   adminSetup?: true
+  mcp?: { connectionsPerMember: number; published: boolean }
 }
 
 const STATES = new Set(['member', 'stranger', 'pending', 'rejected', 'blocked', 'deleted'])
@@ -84,6 +85,16 @@ function optionalNumber(value: unknown): boolean {
   return value === undefined || typeof value === 'number'
 }
 
+function validMcp(value: unknown): boolean {
+  if (value === undefined) return true
+  if (typeof value !== 'object' || value === null) return false
+  const mcp = value as Record<string, unknown>
+  return (
+    typeof mcp.connectionsPerMember === 'number' &&
+    (mcp.published === undefined || typeof mcp.published === 'boolean')
+  )
+}
+
 function optionalText(value: unknown): boolean {
   return value === undefined || typeof value === 'string'
 }
@@ -103,6 +114,7 @@ export function parseMe(body: unknown): Me | undefined {
     typeof b.requestsOpen !== 'boolean' ||
     (b.contactForm !== undefined && typeof b.contactForm !== 'boolean') ||
     !validSettings(b.settings, b.state === 'member') ||
+    !validMcp(b.mcp) ||
     !optionalNumber(b.linksToday) ||
     !optionalNumber(b.pendingRequests) ||
     !optionalNumber(b.unreadMessages) ||
@@ -111,5 +123,10 @@ export function parseMe(body: unknown): Me | undefined {
     !optionalText(b.joinedAt)
   )
     return undefined
-  return { ...b, contactForm: b.contactForm === true } as unknown as Me
+  const mcp = b.mcp as Record<string, unknown> | undefined
+  return {
+    ...b,
+    contactForm: b.contactForm === true,
+    ...(mcp ? { mcp: { ...mcp, published: mcp.published === true } } : {}),
+  } as unknown as Me
 }

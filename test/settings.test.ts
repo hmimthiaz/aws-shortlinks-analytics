@@ -136,3 +136,37 @@ describe('parseSettings', () => {
     expect(() => parseSettings(JSON.stringify(bad))).toThrow('Invalid SETTINGS: recaptcha.minScore')
   })
 })
+
+describe('mcp settings', () => {
+  const on = settingsFromConfig({ ...config, mcpEnabled: true }, { app: 'app.example.com' })
+
+  it('has no mcp key when MCP is off', () => {
+    expect('mcp' in s).toBe(false)
+  })
+
+  it('carries host, cap, paused and published when MCP is on', () => {
+    expect(on.mcp).toEqual({
+      host: 'mcp.example.com',
+      callsPerDay: 20000,
+      paused: false,
+      published: false,
+    })
+    const published = settingsFromConfig(
+      { ...config, mcpEnabled: true, mcpPublished: true },
+      { app: 'app.example.com' },
+    )
+    expect(published.mcp?.published).toBe(true)
+  })
+
+  it('round-trips mcp', () => {
+    expect(parseSettings(JSON.stringify(on))).toEqual(on)
+  })
+
+  it('rejects extra keys in mcp', () => {
+    const bad = {
+      ...on,
+      mcp: { host: 'x', callsPerDay: 1, paused: false, published: false, extra: 1 },
+    }
+    expect(() => parseSettings(JSON.stringify(bad))).toThrow('Invalid SETTINGS')
+  })
+})

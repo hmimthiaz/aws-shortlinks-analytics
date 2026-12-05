@@ -11,7 +11,8 @@ How a click becomes a raw log record, how the daily totals are counted, and how 
 - The bucket expires objects after 396 days (about 13 months) and is kept if the stack is deleted.
 - The Glue database `shortlinks_<slug with underscores>` holds the table `redirect_access`.
 - With `appPricingPlan` `pro` or `payAsYouGo`, the app distribution logs to its own group, `/aws/vendedlogs/shortlinks-<slug>/app-access`.
-- App access logs never reach this pipeline or the click stats.
+- With `mcpPricingPlan` `pro` and `mcpDistributionId` set, the `mcp.<domain>` distribution logs to `/aws/vendedlogs/shortlinks-<slug>/mcp-access`, kept 30 days, without IP addresses.
+- App and MCP access logs never reach this pipeline or the click stats.
 
 ### Columns
 

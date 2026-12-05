@@ -30,6 +30,15 @@ describe('parseRoute', () => {
     expect(parseRoute('#/links/abc?x=1')).toEqual({ name: 'edit', code: 'abc' })
   })
 
+  it('parses the admin member apps route', () => {
+    expect(parseRoute('#/admin/members/42/apps')).toEqual({
+      name: 'adminMember',
+      sub: '42',
+      tab: 'apps',
+    })
+    expect(parseRoute('#/admin/members/42/apps/x')).toEqual({ name: 'list' })
+  })
+
   it('parses the admin messages route', () => {
     expect(parseRoute('#/admin/messages')).toEqual({ name: 'adminMessages' })
   })

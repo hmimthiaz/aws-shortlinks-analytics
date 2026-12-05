@@ -8,9 +8,9 @@ import {
   s3GetPage,
   type GetLink,
   type GetOwner,
-  type PageName,
 } from '../functions/redirect/handler.js'
 import type { LinkItem } from '../src/shared/link-item.js'
+import { invalidationPaths, robotsTxt, siteRoutes } from '../src/shared/site-pages.js'
 import type { OwnerState } from '../src/shared/link-state.js'
 
 type ReadObject = (key: string) => Promise<string>
@@ -31,12 +31,13 @@ function link(overrides: Partial<LinkItem> = {}): LinkItem {
   }
 }
 
-const getPage = vi.fn((name: PageName) => Promise.resolve(`page:${name}`))
+const getPage = vi.fn((name: string) => Promise.resolve(`page:${name}`))
 
 function setup(
   item: LinkItem | undefined,
   now: () => number = () => 0,
   owner: OwnerState = 'unknown',
+  mcpPublished = false,
 ) {
   const getLink = vi.fn<GetLink>(() => Promise.resolve(item))
   const getOwner = vi.fn<GetOwner>(() => Promise.resolve(owner))
@@ -47,7 +48,8 @@ function setup(
     getOwner,
     ownerCache,
     handle: createHandler({
-      domain: 'example.com',
+      routes: { domain: 'example.com', mcpPublished },
+      allowAiTraining: false,
       getLink,
       getOwner,
       getPage,
@@ -77,10 +79,30 @@ describe('redirect handler', () => {
     const res = await handle(event('GET', '/robots.txt'))
     expect(res.statusCode).toBe(200)
     expect(res.body).toBe(
-      'User-agent: *\nAllow: /$\nAllow: /about$\nAllow: /contact$\nAllow: /terms$\nAllow: /privacy$\nAllow: /sitemap.xml$\nAllow: /favicon.ico$\nAllow: /site/\nDisallow: /site/*.html\nDisallow: /\n\nSitemap: https://example.com/sitemap.xml\n',
+      robotsTxt({ domain: 'example.com', mcpPublished: false, allowAiTraining: false }),
     )
+    expect(res.body?.split('\n')[1]).toBe('Content-Signal: search=yes, ai-input=yes, ai-train=no')
+    expect(res.body).not.toContain('/mcp')
     expect(res.headers?.['content-type']).toBe('text/plain; charset=utf-8')
     expect(res.headers?.['cache-control']).toBe('public, max-age=3600, s-maxage=3600')
+  })
+
+  it('treats /mcp as a link code while MCP is unpublished', async () => {
+    const { handle, getLink } = setup(undefined)
+    const res = await handle(event('GET', '/mcp'))
+    expect(getLink).toHaveBeenCalledWith('mcp')
+    expect(res.statusCode).toBe(404)
+    expect(res.body).toBe('page:404.html')
+  })
+
+  it('serves the MCP page and lists it once published', async () => {
+    const { handle, getLink } = setup(undefined, () => 0, 'unknown', true)
+    const res = await handle(event('GET', '/mcp'))
+    expect(res.statusCode).toBe(200)
+    expect(res.body).toBe('page:mcp.html')
+    expect(getLink).not.toHaveBeenCalled()
+    const sitemap = await handle(event('GET', '/sitemap.xml'))
+    expect(sitemap.body).toContain('<loc>https://example.com/mcp</loc>')
   })
 
   it('serves a sitemap of the public pages only', async () => {
@@ -229,7 +251,8 @@ describe('redirect handler', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const getLink = vi.fn<GetLink>(() => Promise.reject(new Error('boom')))
     const handle = createHandler({
-      domain: 'example.com',
+      routes: { domain: 'example.com', mcpPublished: false },
+      allowAiTraining: false,
       getLink,
       getOwner: vi.fn<GetOwner>(() => Promise.resolve('unknown')),
       getPage,
@@ -370,12 +393,157 @@ describe('s3GetPage', () => {
     expect(readObject).toHaveBeenCalledTimes(1)
   })
 
-  it('falls back without caching when the read fails', async () => {
+  it('returns nothing and caches nothing when the read fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const readObject = vi.fn<ReadObject>(() => Promise.reject(new Error('nope')))
     const pages = s3GetPage('bucket', readObject, () => 0)
-    expect(await pages('404.html')).toContain('Link not found')
+    expect(await pages('404.html')).toBeUndefined()
     await pages('404.html')
     expect(readObject).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('page read failures on non-HTML routes', () => {
+  function failing(path: string) {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const readObject = vi.fn<ReadObject>(() => Promise.reject(new Error('nope')))
+    const handle = createHandler({
+      routes: { domain: 'example.com', mcpPublished: true },
+      allowAiTraining: false,
+      getLink: vi.fn<GetLink>(() => Promise.resolve(undefined)),
+      getOwner: vi.fn<GetOwner>(() => Promise.resolve('unknown')),
+      getPage: s3GetPage('bucket', readObject, () => 0),
+    })
+    return handle(event('GET', path))
+  }
+
+  it.each(['/about.md', '/.well-known/api-catalog'])(
+    'answers 503 no-store for %s',
+    async (path) => {
+      const res = await failing(path)
+      expect(res.statusCode).toBe(503)
+      expect(res.headers?.['cache-control']).toBe('no-store')
+    },
+  )
+
+  it('keeps the HTML fallback for an HTML page, without caching it', async () => {
+    const res = await failing('/about')
+    expect(res.statusCode).toBe(200)
+    expect(res.body).toContain('Page not available')
+    expect(res.headers?.['cache-control']).toBe('no-store')
+  })
+
+  it('sends a link error page fallback without caching it', async () => {
+    const res = await failing('/K7HQ3MP')
+    expect(res.statusCode).toBe(404)
+    expect(res.body).toContain('Link not found')
+    expect(res.headers?.['cache-control']).toBe('no-store')
+  })
+})
+
+describe('markdown and discovery routes', () => {
+  it('serves a Markdown copy without a link lookup', async () => {
+    const { handle, getLink } = setup(undefined, () => 0, 'unknown', true)
+    const res = await handle(event('GET', '/about.md'))
+    expect(res.statusCode).toBe(200)
+    expect(res.headers?.['content-type']).toBe('text/markdown; charset=utf-8')
+    expect(res.headers?.vary).toBe('Accept')
+    expect(res.headers?.link).toBe('</about>; rel="canonical"')
+    expect(res.body).toBe('page:about.md')
+    expect(getLink).not.toHaveBeenCalled()
+  })
+
+  it('sends Link headers on pages', async () => {
+    const { handle } = setup(undefined, () => 0, 'unknown', true)
+    const res = await handle(event('GET', '/'))
+    expect(res.headers?.vary).toBe('Accept')
+    expect(res.headers?.link).toBe(
+      '</sitemap.xml>; rel="sitemap", </index.md>; rel="alternate"; type="text/markdown", </.well-known/api-catalog>; rel="api-catalog", </mcp>; rel="service-doc"',
+    )
+  })
+
+  it('serves discovery files with CORS', async () => {
+    const { handle } = setup(undefined, () => 0, 'unknown', true)
+    const res = await handle(event('GET', '/.well-known/api-catalog'))
+    expect(res.headers?.['content-type']).toBe(
+      'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"',
+    )
+    expect(res.headers?.['access-control-allow-origin']).toBe('*')
+    expect(res.headers?.['cache-control']).toBe('public, max-age=3600, s-maxage=3600')
+    expect(res.body).toBe('page:well-known/api-catalog.json')
+  })
+
+  it('serves the same headers for HEAD', async () => {
+    const { handle } = setup(undefined, () => 0, 'unknown', true)
+    const res = await handle(event('HEAD', '/about.md'))
+    expect(res.headers?.['content-type']).toBe('text/markdown; charset=utf-8')
+  })
+
+  it('omits MCP links and serves no MCP route when unpublished', async () => {
+    const { handle, getLink } = setup(undefined)
+    const home = await handle(event('GET', '/'))
+    expect(home.headers?.link).not.toContain('api-catalog')
+    for (const path of [
+      '/.well-known/api-catalog',
+      '/mcp.md',
+      '/.well-known/mcp/server-card.json',
+    ]) {
+      const res = await handle(event('GET', path))
+      expect(res.statusCode).toBe(404)
+      expect(res.body).toBe('page:404.html')
+    }
+    expect(getLink).not.toHaveBeenCalled()
+  })
+
+  it('answers HTML and Markdown with their own types in either order', async () => {
+    const html = { type: 'text/html; charset=utf-8', path: '/about' }
+    const markdown = { type: 'text/markdown; charset=utf-8', path: '/about.md' }
+    for (const order of [
+      [html, markdown],
+      [markdown, html],
+    ]) {
+      const { handle } = setup(undefined, () => 0, 'unknown', true)
+      for (const { type, path } of order) {
+        const res = await handle(event('GET', path))
+        expect(res.headers?.['content-type']).toBe(type)
+        expect(res.headers?.vary).toBe('Accept')
+      }
+    }
+  })
+
+  it('allows the Markdown copies in the served robots rules', async () => {
+    const published = await setup(undefined, () => 0, 'unknown', true).handle(
+      event('GET', '/robots.txt'),
+    )
+    expect(published.body).toContain('Allow: /about.md$')
+    expect(published.body).toContain('Allow: /mcp$')
+    expect(published.body).toContain('Allow: /mcp.md$')
+    expect(published.body).toContain('Disallow: /site/*.md')
+    const unpublished = await setup(undefined).handle(event('GET', '/robots.txt'))
+    expect(unpublished.body).toContain('Allow: /about.md$')
+    expect(unpublished.body).not.toContain('/mcp')
+    expect(unpublished.body).toContain('Disallow: /site/*.md')
+  })
+
+  it('invalidates the page and Markdown paths whatever the published state', () => {
+    expect(invalidationPaths({ domain: 'example.com' })).toEqual(
+      expect.arrayContaining(['/about', '/about.md', '/mcp', '/mcp.md']),
+    )
+  })
+
+  it('invalidates every route served when published', () => {
+    const paths = invalidationPaths({ domain: 'example.com' })
+    for (const route of siteRoutes({ domain: 'example.com', mcpPublished: true })) {
+      expect(paths).toContain(route.path)
+    }
+  })
+
+  it('keeps 32 distinct keys cached', async () => {
+    const readObject = vi.fn<ReadObject>((key) => Promise.resolve(key))
+    const pages = s3GetPage('bucket', readObject, () => 0)
+    const keys = Array.from({ length: 32 }, (_, i) => `k${i}.md`)
+    for (const key of keys) await pages(key)
+    for (const key of keys) await pages(key)
+    expect(readObject).toHaveBeenCalledTimes(32)
   })
 })

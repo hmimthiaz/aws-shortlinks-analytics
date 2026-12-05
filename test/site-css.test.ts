@@ -15,6 +15,13 @@ const limits = {
   editCooldownHours: 24,
   recheckIntervalDays: 7,
   contactMessageDays: 90,
+  linksPerUserPerDay: 20,
+  linkChecksPerMemberPerDay: 150,
+  mcpCallsPerMemberPerMinute: 20,
+  mcpCallsPerMemberPerHour: 100,
+  mcpCallsPerMemberPerDay: 200,
+  mcpStatsCallsPerMemberPerDay: 50,
+  mcpConnectionsPerMember: 3,
 }
 
 const css = renderSite(SITE_DIR, {
@@ -62,6 +69,11 @@ describe('site.css', () => {
     expect(css).toContain('.hero-glow')
     expect(css).toContain('.consent-actions')
     expect(css).toMatch(/--color-primary:\s*#0a0a0a/)
+  })
+
+  it('styles inline code in legal text as a chip, never code inside a pre', () => {
+    expect(css).toMatch(/\.legal :not\(pre\) ?> ?code\s*\{/)
+    expect(css).not.toMatch(/\.legal code\s*\{/)
   })
 
   it('is light only', () => {

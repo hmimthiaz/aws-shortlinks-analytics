@@ -14,6 +14,7 @@ import {
   type Result,
 } from './http.js'
 import { errorName } from '../../src/shared/error-name.js'
+import { CONNECT_PATH_PATTERN } from '../../src/shared/mcp-oauth.js'
 import type { VerifyIdToken } from './id-token.js'
 import {
   authorizeUrl,
@@ -39,7 +40,7 @@ export interface AuthDeps {
 }
 
 export interface AuthRoutes {
-  login(): Result
+  login(event?: APIGatewayProxyEventV2): Result
   callback(event: APIGatewayProxyEventV2): Promise<Result>
   refresh(event: APIGatewayProxyEventV2): Promise<Result>
   logout(event: APIGatewayProxyEventV2): Promise<Result>
@@ -53,7 +54,8 @@ type SignInFailure =
   | 'token_exchange'
   | 'id_token'
 
-const LOGIN_VALUE = /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/
+const LOGIN_VALUE = /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}(\.[A-Za-z0-9_-]{22})?$/
+const CONNECT_PREFIX = '/connect?request='
 
 const callbackQuery = z.object({
   code: z.string().min(1).max(2048),
@@ -80,18 +82,29 @@ function sameState(a: string, b: string): boolean {
 
 function readLoginCookie(
   event: APIGatewayProxyEventV2,
-): { state: string; verifier: string } | null {
+): { state: string; verifier: string; requestId?: string } | null {
   const value = readCookies(event).get(LOGIN_COOKIE)
   if (!value || !LOGIN_VALUE.test(value)) return null
-  return { state: value.slice(0, 43), verifier: value.slice(44) }
+  const requestId = value.length > 87 ? value.slice(88) : undefined
+  return { state: value.slice(0, 43), verifier: value.slice(44, 87), requestId }
+}
+
+function returnRequestId(event?: APIGatewayProxyEventV2): string | undefined {
+  const value = event?.queryStringParameters?.return
+  if (value === undefined || !CONNECT_PATH_PATTERN.test(value)) return undefined
+  return value.slice(CONNECT_PREFIX.length)
 }
 
 export function createAuthRoutes(deps: AuthDeps): AuthRoutes {
   return {
-    login() {
+    login(event) {
       const pkce = createPkce(deps.random)
+      const requestId = returnRequestId(event)
+      const value = requestId
+        ? `${pkce.state}.${pkce.verifier}.${requestId}`
+        : `${pkce.state}.${pkce.verifier}`
       return redirect(authorizeUrl(deps.oauth, pkce), [
-        setCookie(LOGIN_COOKIE, `${pkce.state}.${pkce.verifier}`, LOGIN_MAX_AGE, 'Lax'),
+        setCookie(LOGIN_COOKIE, value, LOGIN_MAX_AGE, 'Lax'),
       ])
     },
 
@@ -119,7 +132,7 @@ export function createAuthRoutes(deps: AuthDeps): AuthRoutes {
         console.error('Profile refresh failed', { error: errorName(error) })
       }
 
-      return redirect('/', [
+      return redirect(login.requestId ? `${CONNECT_PREFIX}${login.requestId}` : '/', [
         setCookie(ID_COOKIE, tokens.idToken, ID_MAX_AGE, 'Strict'),
         setCookie(REFRESH_COOKIE, tokens.refreshToken, REFRESH_MAX_AGE, 'Strict'),
         clearCookie(LOGIN_COOKIE, 'Lax'),

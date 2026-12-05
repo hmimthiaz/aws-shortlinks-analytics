@@ -182,3 +182,23 @@ export function checkLimitAlert(i: {
       }
   }
 }
+
+const MCP_CAP_ALERTS = {
+  AUTHORIZE: { subject: 'MCP sign-ins paused', what: 'MCP sign-in requests' },
+  REGISTER: { subject: 'MCP app registrations paused', what: 'MCP app registrations' },
+  TOKEN: { subject: 'MCP token requests paused', what: 'MCP token requests' },
+  CALLS: { subject: 'MCP calls paused', what: 'MCP calls' },
+} as const
+
+export function mcpCapAlert(i: {
+  which: 'AUTHORIZE' | 'REGISTER' | 'TOKEN' | 'CALLS'
+  limit: number
+  date: string
+  timeZone: string
+}): { subject: string; text: string } {
+  const { subject, what } = MCP_CAP_ALERTS[i.which]
+  return {
+    subject: `${subject}: daily limit reached`,
+    text: `The site reached its daily limit of ${i.limit} ${what} on ${longDay(i.date)}. New ones are refused until midnight (${i.timeZone}).`,
+  }
+}

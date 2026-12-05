@@ -54,6 +54,21 @@ export interface SiteNames {
   recheckFailedAlarm: string
   mailBounceAlarm: string
   mailComplaintAlarm: string
+  mcpEdgeStack: string
+  mcpStack: string
+  mcpTable: string
+  mcpFunction: string
+  mcpAcl: string
+  mcpTokenFunction: string
+  mcpKeyStore: string
+  mcpOriginSecret: string
+  mcpTokenSecret: string
+  appRoutesFunction: string
+  mcpAccessLogSource: string
+  mcpAccessLogDestination: string
+  mcpAccessLogGroup: string
+  mcpInvocationsAlarm: string
+  mcpEdgeParameters: string
 }
 
 // Delivery source and destination names allow 60 characters; the other checked names 64.
@@ -70,6 +85,9 @@ export function siteNames(slug: string): SiteNames {
     | 'recheckFailedAlarm'
     | 'mailBounceAlarm'
     | 'mailComplaintAlarm'
+    | 'mcpAccessLogGroup'
+    | 'mcpInvocationsAlarm'
+    | 'mcpEdgeParameters'
   > = {
     prefix,
     edgeStack: `${prefix}-edge`,
@@ -120,12 +138,26 @@ export function siteNames(slug: string): SiteNames {
     webRiskSecret: `${prefix}/web-risk`,
     recaptchaSecret: `${prefix}/recaptcha`,
     mailConfigSet: `${prefix}-mail`,
+    mcpEdgeStack: `${prefix}-mcp-edge`,
+    mcpStack: `${prefix}-mcp`,
+    mcpTable: `${prefix}-mcp`,
+    mcpFunction: `${prefix}-mcp`,
+    mcpAcl: `${prefix}-mcp-acl`,
+    mcpTokenFunction: `${prefix}-mcp-token`,
+    mcpKeyStore: `${prefix}-mcp-keys`,
+    mcpOriginSecret: `${prefix}/mcp-origin`,
+    mcpTokenSecret: `${prefix}/mcp-token`,
+    appRoutesFunction: `${prefix}-app-routes`,
+    mcpAccessLogSource: `${prefix}-mcp-log-src`,
+    mcpAccessLogDestination: `${prefix}-mcp-log-dst`,
   }
   const deliveryNames = [
     names.accessLogSource,
     names.accessLogDestination,
     names.appAccessLogSource,
     names.appAccessLogDestination,
+    names.mcpAccessLogSource,
+    names.mcpAccessLogDestination,
   ]
   const tooLong = [
     ...Object.values(names)
@@ -149,16 +181,27 @@ export function siteNames(slug: string): SiteNames {
     recheckFailedAlarm: `${prefix}-recheck-failed`,
     mailBounceAlarm: `${prefix}-mail-bounces`,
     mailComplaintAlarm: `${prefix}-mail-complaints`,
+    mcpAccessLogGroup: `/aws/vendedlogs/${prefix}/mcp-access`,
+    mcpInvocationsAlarm: `${prefix}-mcp-invocations`,
+    mcpEdgeParameters: `/${prefix}/mcp-edge`,
   }
 }
 
 export interface SiteHosts {
   app: string
   auth: string
+  mcp: string
 }
 
-export function siteHosts(domain: string, subdomains: { app: string; auth: string }): SiteHosts {
-  const hosts = { app: `${subdomains.app}.${domain}`, auth: `${subdomains.auth}.${domain}` }
+export function siteHosts(
+  domain: string,
+  subdomains: { app: string; auth: string; mcp: string },
+): SiteHosts {
+  const hosts = {
+    app: `${subdomains.app}.${domain}`,
+    auth: `${subdomains.auth}.${domain}`,
+    mcp: `${subdomains.mcp}.${domain}`,
+  }
   for (const host of Object.values(hosts)) {
     if (host.length > 64) {
       throw new Error(`Domain ${domain} is too long for the app hostnames (max 64): ${host}`)

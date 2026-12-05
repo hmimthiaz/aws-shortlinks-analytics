@@ -53,6 +53,8 @@ export interface MemberItem {
   picture?: string
   // Seconds: the sign-in the name and picture came from.
   profileAt?: number
+  // ISO time of the last block or delete; MCP grants created at or before it are dead.
+  mcpFenceAt?: string
 }
 type PersonProfile = Profile & { email: string; status?: MemberStatus }
 type DeletedBy = 'admin' | 'self'
@@ -229,10 +231,10 @@ function statusUpdateInput(
     ':gpk': memberIndexKey(to, '', '').gsi1pk,
   }
   if (to === 'blocked') {
-    expression += ', blockedAt = :now'
+    expression += ', blockedAt = :now, mcpFenceAt = :now'
     values[':now'] = now
   } else if (to === 'deleted') {
-    expression += ', deletedAt = :now'
+    expression += ', deletedAt = :now, mcpFenceAt = :now'
     values[':now'] = now
     if (deletedBy !== undefined) {
       expression += ', deletedBy = :by'

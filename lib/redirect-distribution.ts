@@ -10,10 +10,11 @@ import * as targets from 'aws-cdk-lib/aws-route53-targets'
 import type * as s3 from 'aws-cdk-lib/aws-s3'
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment'
 import { Construct } from 'constructs'
-import type { DeployConfig } from '../config/schema.js'
+import { type DeployConfig, mcpPublic } from '../config/schema.js'
 import { NEUTRAL_SITE, type LoadedSite } from '../config/site-load.js'
 import { invalidationPaths } from '../src/shared/site-pages.js'
 import { siteNames } from './naming.js'
+import { referrerFunctionCode } from './referrer-function.js'
 import { renderSite, SITE_DIR, siteBinaryFiles, siteValuesFromConfig } from './site-bucket.js'
 import { BINARY_DIRS, deployTypedFiles } from './typed-files.js'
 import {
@@ -55,7 +56,9 @@ export class RedirectDistribution extends Construct {
     const referrerFunction = new cloudfront.Function(this, 'ReferrerHost', {
       functionName: names.referrerFunction,
       runtime: cloudfront.FunctionRuntime.JS_2_0,
-      code: functionCode('referrer-host.js'),
+      code: cloudfront.FunctionCode.fromInline(
+        referrerFunctionCode({ domain: config.domain, mcpPublished: mcpPublic(config) }),
+      ),
     })
     const siteIndexFunction = new cloudfront.Function(this, 'SiteIndex', {
       functionName: names.siteIndexFunction,
@@ -139,7 +142,7 @@ export class RedirectDistribution extends Construct {
       exclude: BINARY_DIRS.map((d) => `${d}*`),
       cacheControl: [s3deploy.CacheControl.fromString('public, max-age=300')],
       distribution: this.distribution,
-      distributionPaths: invalidationPaths(),
+      distributionPaths: invalidationPaths({ domain: config.domain }),
       logGroup,
     })
     acknowledgeBucketDeployment(siteFiles)

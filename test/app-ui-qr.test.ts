@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { QR_QUIET, openQrDialog, qrMatrix, qrPngScale, qrSvg, qrSvgText } from '../app/src/ui/qr.js'
+import { QR_QUIET, qrMatrix, qrSvgText } from '../src/shared/qr.js'
+import { openQrDialog, qrPngScale, qrSvg } from '../app/src/ui/qr.js'
 
 const LINK = 'https://example.com/abc'
 

@@ -17,6 +17,7 @@ function navLinks(ctx: PageContext): string {
   }
   return [
     item('/#features', 'Features'),
+    ctx.values.mcp ? item('/mcp', 'AI apps', 'mcp.html') : '',
     item('/about', 'About', 'about.html'),
     item('/contact', 'Contact', 'contact.html'),
   ].join('')
@@ -84,6 +85,7 @@ export function renderFooter(ctx: PageContext): string {
     ctx.indexed && googleAnalyticsId
       ? '<li><button type="button" class="link link-hover" data-cookie-settings>Cookie settings</button></li>'
       : ''
+  const aiApps = ctx.values.mcp ? '<li><a class="link link-hover" href="/mcp">AI apps</a></li>' : ''
   const noteText = site.content.footerNote
   const note =
     noteText === undefined ? '' : ` <span aria-hidden="true">·</span> ${renderFooterNote(noteText)}`
@@ -97,6 +99,7 @@ export function renderFooter(ctx: PageContext): string {
         </div>
         <div><h3 class="footer-title text-xs">Product</h3><ul class="space-y-2 text-sm">
           <li><a class="link link-hover" href="/#features">Features</a></li>
+          ${aiApps}
           <li><a class="link link-hover" href="/#how">How to join</a></li>
           <li><a class="link link-hover" href="${APP_URL}">Sign in</a></li></ul></div>
         <div><h3 class="footer-title text-xs">Project</h3><ul class="space-y-2 text-sm">

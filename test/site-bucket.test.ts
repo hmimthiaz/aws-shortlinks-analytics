@@ -33,6 +33,13 @@ const values = (domain: string, more: Partial<SiteValues> = {}): SiteValues => (
     editCooldownHours: 24,
     recheckIntervalDays: 7,
     contactMessageDays: 90,
+    linksPerUserPerDay: 20,
+    linkChecksPerMemberPerDay: 150,
+    mcpCallsPerMemberPerMinute: 20,
+    mcpCallsPerMemberPerHour: 100,
+    mcpCallsPerMemberPerDay: 200,
+    mcpStatsCallsPerMemberPerDay: 50,
+    mcpConnectionsPerMember: 3,
   },
   appHost: 'app.example.com',
   invitesEnabled: false,
@@ -64,6 +71,15 @@ function pageDir(body: string): string {
 describe('renderSite', () => {
   const site = renderSite(SITE_DIR, values('example.com'))
 
+  it('gives every Markdown copy exactly one title heading', () => {
+    const copies = [...site.entries()].filter(([key]) => key.endsWith('.md'))
+    expect(copies.length).toBeGreaterThan(0)
+    for (const [key, body] of copies) {
+      const titles = body.split('\n').filter((line) => line.startsWith('# '))
+      expect(titles, key).toHaveLength(1)
+    }
+  })
+
   it('declares a canonical URL on the bare domain for each indexable page', () => {
     const canonical = (key: string) =>
       /<link rel="canonical" href="([^"]*)" \/>/.exec(site.get(key) ?? '')?.[1]
@@ -79,16 +95,22 @@ describe('renderSite', () => {
     expect([...site.keys()].sort()).toEqual([
       '404.html',
       'about.html',
+      'about.md',
       'assets/consent.js',
       'assets/contact.js',
+      'assets/copy.js',
       'assets/menu.js',
       'assets/site.css',
       'contact.html',
+      'contact.md',
       'index.html',
+      'index.md',
       'link-disabled.html',
       'link-removed.html',
       'privacy.html',
+      'privacy.md',
       'terms.html',
+      'terms.md',
     ])
   })
 

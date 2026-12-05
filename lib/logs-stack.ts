@@ -68,6 +68,23 @@ export class LogsStack extends cdk.Stack {
         distributionId: props.appDistributionId,
       })
     }
+
+    const { config } = props
+    if (config.mcpEnabled && config.mcpPricingPlan === 'pro' && config.mcpDistributionId) {
+      this.deliverAccessLogs({
+        ids: {
+          group: 'McpAccessLogs',
+          source: 'McpDeliverySource',
+          destination: 'McpDeliveryDestination',
+          delivery: 'McpDelivery',
+        },
+        logGroupName: names.mcpAccessLogGroup,
+        retention: logs.RetentionDays.ONE_MONTH,
+        sourceName: names.mcpAccessLogSource,
+        destinationName: names.mcpAccessLogDestination,
+        distributionId: config.mcpDistributionId,
+      })
+    }
   }
 
   private deliverAccessLogs(props: AccessLogDelivery): {

@@ -262,3 +262,29 @@ describe('AppFunction', () => {
     )
   })
 })
+
+describe('AppFunction MCP table grant', () => {
+  const MCP_TABLE = 'arn:aws:dynamodb:eu-west-1:111111111111:table/shortlinks-example-com-mcp'
+  const on = synth({ ...config, mcpEnabled: true })
+
+  it('lets the app read and consume pending requests only', () => {
+    const statements = Object.values(
+      on.findResources('AWS::IAM::Policy') as Record<string, Resource>,
+    ).flatMap((policy) => policy.Properties.PolicyDocument.Statement)
+    const found = statements.filter((st) => JSON.stringify(st.Resource).includes('-mcp'))
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({
+      Action: ['dynamodb:DeleteItem', 'dynamodb:GetItem'],
+      Resource: MCP_TABLE,
+      Condition: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['PENDING#*'] } },
+    })
+    expect(appFunction(on).Properties.Environment.Variables.MCP_TABLE_NAME).toBe(
+      'shortlinks-example-com-mcp',
+    )
+  })
+
+  it('adds nothing with MCP off', () => {
+    expect(JSON.stringify(template.toJSON())).not.toContain('shortlinks-example-com-mcp')
+    expect(appFunction(template).Properties.Environment.Variables.MCP_TABLE_NAME).toBeUndefined()
+  })
+})

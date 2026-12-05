@@ -35,13 +35,8 @@ function googleLogo(): SVGElement {
   return svg
 }
 
-function googleButton(): HTMLAnchorElement {
-  return h(
-    'a',
-    { href: '/api/auth/login', class: 'gbtn' },
-    googleLogo(),
-    'Sign in with Google',
-  ) as HTMLAnchorElement
+function googleButton(href = '/api/auth/login'): HTMLAnchorElement {
+  return h('a', { href, class: 'gbtn' }, googleLogo(), 'Sign in with Google') as HTMLAnchorElement
 }
 
 function lead(text: string): HTMLElement {
@@ -56,7 +51,10 @@ function failedAlert(): HTMLElement {
   )
 }
 
-export function showSignIn(page: HTMLElement, opts: { invited: boolean; failed: boolean }): void {
+export function showSignIn(
+  page: HTMLElement,
+  opts: { invited: boolean; failed: boolean; loginHref?: string },
+): void {
   if (opts.invited) {
     const body = centredPage(page, {
       headline: { ink: 'Welcome', sunset: 'aboard.' },
@@ -67,7 +65,7 @@ export function showSignIn(page: HTMLElement, opts: { invited: boolean; failed: 
       lead(
         "You're one step in. Sign in with the Google account your invite was sent to, and your account is ready.",
       ),
-      googleButton(),
+      googleButton(opts.loginHref),
     )
     return
   }
@@ -84,7 +82,7 @@ export function showSignIn(page: HTMLElement, opts: { invited: boolean; failed: 
       ),
     )
   }
-  body.append(googleButton())
+  body.append(googleButton(opts.loginHref))
 }
 
 export function showUnavailable(page: HTMLElement): void {

@@ -29,6 +29,7 @@ import { lambdaStartJob } from './jobs-client.js'
 import { dynamoLinkStore } from './link-store.js'
 import { dynamoMemberQuota } from './member-quota.js'
 import { dynamoInviteStore } from './invite-store.js'
+import { dynamoGrantStore } from './grant-store.js'
 import { dynamoMemberStore } from './member-store.js'
 import { dynamoMessageStore } from './message-store.js'
 import { createProfileRefresher } from './profile-refresh.js'
@@ -78,6 +79,8 @@ const ROUTE_WORDS = new Set([
   'reenable',
   'contact',
   'messages',
+  'connect',
+  'apps',
 ])
 
 function routeTemplate(path: string): string {
@@ -94,7 +97,7 @@ function authRoute(
   event: APIGatewayProxyEventV2,
 ): Promise<Result> | Result {
   const routes: Record<string, { method: string; run: () => Promise<Result> | Result }> = {
-    '/api/auth/login': { method: 'GET', run: () => auth.login() },
+    '/api/auth/login': { method: 'GET', run: () => auth.login(event) },
     '/api/auth/callback': { method: 'GET', run: () => auth.callback(event) },
     '/api/auth/refresh': { method: 'POST', run: () => auth.refresh(event) },
     '/api/auth/logout': { method: 'POST', run: () => auth.logout(event) },
@@ -235,6 +238,8 @@ function liveDeps(): AppDeps {
       members,
       tableName: requireEnv('TABLE_NAME'),
       send,
+      mcpTableName: process.env.MCP_TABLE_NAME,
+      grants: dynamoGrantStore(requireEnv('TABLE_NAME'), send),
       mailer,
       loadAddressKey,
       admin,

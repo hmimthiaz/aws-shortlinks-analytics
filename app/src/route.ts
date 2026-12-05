@@ -10,7 +10,7 @@ export type Route =
   | { name: 'adminLinks' }
   | { name: 'adminRequests'; state: 'pending' | 'rejected' }
   | { name: 'adminMembers'; status: 'active' | 'blocked' | 'deleted' }
-  | { name: 'adminMember'; sub: string; tab: 'links' | 'invites' }
+  | { name: 'adminMember'; sub: string; tab: 'links' | 'invites' | 'apps' }
   | { name: 'adminBlocks' }
   | { name: 'adminMessages' }
 
@@ -32,6 +32,8 @@ function parseAdminRoute(parts: string[]): Route {
       return { name: 'adminMember', sub: second, tab: 'links' }
     if (parts.length === 4 && second && /^\d+$/.test(second) && third === 'invites')
       return { name: 'adminMember', sub: second, tab: 'invites' }
+    if (parts.length === 4 && second && /^\d+$/.test(second) && third === 'apps')
+      return { name: 'adminMember', sub: second, tab: 'apps' }
     const status = MEMBER_STATUSES.find((s) => s === third)
     if (parts.length === 4 && second === 'status' && status) return { name: 'adminMembers', status }
   }

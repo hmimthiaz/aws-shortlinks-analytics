@@ -81,4 +81,28 @@ describe('buildApp', () => {
     pro.app.synth()
     expect(pro.logs.dependencies).toContain(pro.appSite)
   })
+
+  it('creates no MCP stacks when MCP is off', () => {
+    const built = buildApp(loadConfig('test/fixtures/deploy.json'), testApp())
+    expect(built.mcpEdge).toBeUndefined()
+    expect(built.mcp).toBeUndefined()
+    const ids = built.app.node.children.map((child) => child.node.id)
+    expect(ids).not.toContain('McpEdge')
+    expect(ids).not.toContain('Mcp')
+  })
+
+  it('places the MCP stacks and orders them between the app and the admin and logs stacks', () => {
+    const built = buildApp(loadConfig('test/fixtures/deploy-mcp.json'), testApp())
+    const { mcpEdge, mcp } = built
+    if (!mcpEdge || !mcp) throw new Error('MCP stacks missing')
+    expect(mcpEdge.region).toBe('us-east-1')
+    expect(mcp.region).toBe('eu-west-1')
+    expect(mcpEdge.stackName).toBe('shortlinks-example-com-mcp-edge')
+    expect(mcp.stackName).toBe('shortlinks-example-com-mcp')
+    built.app.synth()
+    expect(mcp.dependencies).toContain(built.main)
+    expect(mcp.dependencies).toContain(mcpEdge)
+    expect(built.appSite.dependencies).toContain(mcp)
+    expect(built.logs.dependencies).toContain(mcp)
+  })
 })

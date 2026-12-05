@@ -18,6 +18,13 @@ const values = (site: LoadedSite, more: Partial<SiteValues> = {}): SiteValues =>
     editCooldownHours: 24,
     recheckIntervalDays: 7,
     contactMessageDays: 90,
+    linksPerUserPerDay: 20,
+    linkChecksPerMemberPerDay: 150,
+    mcpCallsPerMemberPerMinute: 20,
+    mcpCallsPerMemberPerHour: 100,
+    mcpCallsPerMemberPerDay: 200,
+    mcpStatsCallsPerMemberPerDay: 50,
+    mcpConnectionsPerMember: 3,
   },
   appHost: 'app.example.com',
   invitesEnabled: true,
@@ -284,7 +291,9 @@ describe('privacy page', () => {
     const toc = [...page.matchAll(/<li><a href="#([^"]+)">/g)].map((m) => m[1])
     expect(toc).toEqual([...ids, ...ids])
     expect(page).toContain('<aside class="hidden md:block">')
-    expect(page).toContain('<details class="mt-6 rounded-xl border border-base-300 md:hidden">')
+    expect(page).toContain(
+      '<details class="mt-6 rounded-xl border border-base-300 md:hidden" data-md="skip">',
+    )
   })
 })
 
@@ -325,5 +334,22 @@ describe('privacy page with the contact form on', () => {
     const sentence = 'emailed to the operator so they can reply from their own mailbox.'
     expect(html).not.toContain(sentence)
     expect(privacy({ ...form, emailsEnabled: true })).toContain(sentence)
+  })
+})
+
+describe('MCP sections in Terms and Privacy', () => {
+  const mcp = { host: 'mcp.example.com', paused: false }
+
+  it('renders them only when published', () => {
+    expect(terms(NEUTRAL_SITE, { mcp })).toContain('href="/mcp#fair-use"')
+    expect(privacy({ mcp })).toContain('hashed')
+  })
+
+  it('renders nothing when unpublished', () => {
+    for (const html of [terms(NEUTRAL_SITE), privacy()]) {
+      expect(html).not.toContain('{{SECTION')
+      expect(html).not.toContain('AI app')
+      expect(html).not.toContain('href="/mcp')
+    }
   })
 })

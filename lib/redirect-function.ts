@@ -7,7 +7,7 @@ import * as lambdaNode from 'aws-cdk-lib/aws-lambda-nodejs'
 import * as logs from 'aws-cdk-lib/aws-logs'
 import type * as s3 from 'aws-cdk-lib/aws-s3'
 import { Construct } from 'constructs'
-import type { DeployConfig } from '../config/schema.js'
+import { type DeployConfig, mcpPublic } from '../config/schema.js'
 import { type LoadedSite, NEUTRAL_SITE } from '../config/site-load.js'
 import { siteNames } from './naming.js'
 import {
@@ -56,7 +56,11 @@ export class RedirectFunction extends Construct {
         TABLE_NAME: table.tableName,
         SITE_BUCKET: siteBucket.bucketName,
         SITE_DOMAIN: config.domain,
-        SITE_LASTMOD: JSON.stringify(pageLastmod(props.site ?? NEUTRAL_SITE)),
+        SITE_LASTMOD: JSON.stringify(
+          pageLastmod(props.site ?? NEUTRAL_SITE, { mcpPublished: mcpPublic(config) }),
+        ),
+        MCP_PUBLISHED: String(mcpPublic(config)),
+        ALLOW_AI_TRAINING: String(config.allowAiTraining),
       },
       bundling: {
         format: lambdaNode.OutputFormat.ESM,

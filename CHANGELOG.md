@@ -6,6 +6,33 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-05
+
+### Added
+
+- Operations notes for the MCP connector: alarms, pausing, rotating its token key and origin secret, and turning it off. The MCP docs say the Lambda's own 401 carries no `www-authenticate` on any plan, because the Lambda Function URL renames it; apps find the sign-in through the well-known metadata.
+- Owner guide step 21 for the MCP connector: provision unpublished, subscribe the plan, write the edge key, verify, then publish. To move a Free distribution to Pro, change the plan in the console first, then set `mcpPricingPlan` to `"pro"` and deploy, then write the edge key at once.
+- Every public page has a Markdown copy at `/<page>.md` (`/index.md` for home); pages send `Link` headers for the sitemap, the Markdown copy and, once MCP is published, the API catalog and MCP page.
+- Home page cards for QR codes and, once MCP is published, AI apps; the "Yours to control" card shows Delete instead of QR.
+- An optional MCP connector at `https://mcp.<domain>/mcp`, named "<domain> URL shortener": members connect Claude, ChatGPT and other MCP apps with Google sign-in and manage only their own links through eight tools, under per-member and site-wide limits. Off by default (`mcpEnabled`); its own stacks `McpEdge` and `Mcp`. The app's Connected apps screens (Account card, the Apps tab on an admin's member page) show whenever `mcpEnabled` is true; the Account card links to `/mcp` once it is published.
+- Apps that register a loopback return address without a port, such as Codex, can connect; the address matches at any port, with the same host, path and query.
+- While MCP is off (`mcpEnabled: false`), the daily cleanup deletes every app connection, so turning it back on starts with none.
+- A public `/mcp` page, built only when MCP is published (`mcpPublished`): two numbered steps (copy the address, then add it to your app, with one tab per app), what it can and can't do side by side, and Limits with the per-member limits and where to disconnect. Copy buttons on the address and the Claude Code command (`site/assets/copy.js`, loaded only there) stay hidden without JavaScript and select the text if the clipboard refuses. Terms and Privacy mention the connector, and the footer, top navigation and phone menu link its page, when it is published.
+- Once MCP is published, the site publishes an API catalog (RFC 9727), an MCP server card and an Agent Skills index under `/.well-known/`.
+- Settings for the optional MCP connector, off by default: `mcpEnabled`, `mcpPublished` (publishes the page and discovery files only after the owner verifies the edge), `mcpPricingPlan` (`free` or `pro`), `mcpPaused`, `subdomains.mcp`, `limits.mcp*` and sizing settings; and `allowAiTraining` for robots.txt.
+
+### Changed
+
+- `mcp` is a reserved short code. An existing `mcp` link keeps working while MCP is off; turning MCP on is refused until it is deleted and purged.
+- robots.txt carries `Content-Signal: search=yes, ai-input=yes, ai-train=no` (setting `allowAiTraining`), allows each page's Markdown URL and, once MCP is published, the discovery files.
+
+### Fixed
+
+- On the public pages, code inside a code box no longer gets a second box of its own.
+- On a phone, tab bars scroll sideways instead of wrapping.
+- The admin's own row under Members opens Account instead of a member page that could not load.
+- A member who opens an admin page, the Blocklist included, sees Access denied instead of the page or My links.
+
 ## [1.1.0] - 2026-12-04
 
 ### Added
@@ -102,6 +129,7 @@ First release: an invite-only URL shortener with click analytics, deployed to yo
 - A security policy in `SECURITY.md` with private reporting, and contribution notes in `CONTRIBUTING.md`.
 - CI runs typecheck, lint, the test suite and a CDK synth; Gitleaks and CodeQL scan every change.
 
-[Unreleased]: https://github.com/hmimthiaz/aws-shortlinks-analytics/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/hmimthiaz/aws-shortlinks-analytics/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/hmimthiaz/aws-shortlinks-analytics/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/hmimthiaz/aws-shortlinks-analytics/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/hmimthiaz/aws-shortlinks-analytics/releases/tag/v1.0.0

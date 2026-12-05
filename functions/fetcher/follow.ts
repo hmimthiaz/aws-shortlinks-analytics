@@ -115,14 +115,17 @@ export async function follow(input: FetcherInput, deps: FollowDeps): Promise<Fet
   }
 }
 
+export function pinnedLookup(address: string, family: 4 | 6): LookupFunction {
+  return (_hostname, options, cb) => {
+    if (options.all) cb(null, [{ address, family }])
+    else cb(null, address, family)
+  }
+}
+
 export function liveRequest(hop: HopRequest): Promise<{ status: number; location?: string }> {
   const { url, address, family, userAgent, timeoutMs } = hop
   const host = url.hostname.replace(/^\[(.*)\]$/, '$1')
   const mod = url.protocol === 'https:' ? https : http
-  const pinned: LookupFunction = (_hostname, options, cb) => {
-    if (options.all) cb(null, [{ address, family }])
-    else cb(null, address, family)
-  }
   return new Promise((resolve, reject) => {
     const req = mod.request({
       protocol: url.protocol,
@@ -132,7 +135,7 @@ export function liveRequest(hop: HopRequest): Promise<{ status: number; location
       method: 'GET',
       headers: { 'user-agent': userAgent, accept: '*/*' },
       agent: false,
-      lookup: pinned,
+      lookup: pinnedLookup(address, family),
       signal: AbortSignal.timeout(timeoutMs),
     })
     req.on('response', (res) => {

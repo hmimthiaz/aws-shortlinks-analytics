@@ -8,9 +8,12 @@ import { linkKey, type LinkItem } from '../../src/shared/link-item.js'
 import { linkOutcome, type OwnerState } from '../../src/shared/link-state.js'
 import {
   FAVICON_ASSET,
-  pageForPath,
+  markdownPath,
   robotsTxt,
+  routeForPath,
+  type RouteOptions,
   sitemapXml,
+  type SiteRoute,
   type SitePageFile,
 } from '../../src/shared/site-pages.js'
 import { memberKey } from '../../src/shared/table-keys.js'
@@ -18,13 +21,13 @@ import { TtlCache } from './cache.js'
 
 export type GetLink = (code: string) => Promise<LinkItem | undefined>
 export type GetOwner = (ownerId: string) => Promise<OwnerState>
-export type PageName = SitePageFile
-export type GetPage = (name: PageName) => Promise<string>
+export type GetPage = (key: string) => Promise<string | undefined>
 
 type Result = APIGatewayProxyStructuredResultV2
 
 export interface RedirectDeps {
-  domain: string
+  routes: RouteOptions
+  allowAiTraining: boolean
   getLink: GetLink
   getOwner: GetOwner
   getPage: GetPage
@@ -38,7 +41,7 @@ const PAGE_TTL_MS = 300_000
 const MAX_LINK_CACHE_ENTRIES = 5000
 const OWNER_TTL_SECONDS = 60
 const MAX_OWNER_CACHE_ENTRIES = 5000
-const MAX_PAGE_CACHE_ENTRIES = 16
+const MAX_PAGE_CACHE_ENTRIES = 32
 const SDK_CLIENT_OPTIONS = { maxAttempts: 2, requestHandler: { requestTimeout: 1000 } }
 const SITE_PAGE_CACHE = 'public, max-age=300, s-maxage=300'
 
@@ -52,7 +55,7 @@ function textFile(contentType: string, body: string): Result {
   }
 }
 
-const FALLBACK_TEXT: Record<PageName, string> = {
+const FALLBACK_TEXT: Record<SitePageFile, string> = {
   'index.html': 'Page not available',
   '404.html': 'Link not found',
   'link-disabled.html': 'Link disabled',
@@ -61,6 +64,7 @@ const FALLBACK_TEXT: Record<PageName, string> = {
   'contact.html': 'Page not available',
   'terms.html': 'Page not available',
   'privacy.html': 'Page not available',
+  'mcp.html': 'Page not available',
 }
 
 function edgeCache(seconds: number): string {
@@ -84,12 +88,87 @@ export function asLinkItem(item: Record<string, unknown> | undefined): LinkItem 
   return item as unknown as LinkItem
 }
 
+const DEFAULT_FALLBACK = 'Page not available'
+
+function fallbackText(key: string): string {
+  return Object.hasOwn(FALLBACK_TEXT, key) ? FALLBACK_TEXT[key as SitePageFile] : DEFAULT_FALLBACK
+}
+
+function fallbackPage(statusCode: number, key: string): Result {
+  const text = fallbackText(key)
+  return {
+    statusCode,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'no-store',
+    },
+    body: `<!doctype html><title>${text}</title><p>${text}</p>`,
+  }
+}
+
+function pageLinkHeader(route: SiteRoute, mcpPublished: boolean): string {
+  const parts = [
+    '</sitemap.xml>; rel="sitemap"',
+    `<${markdownPath(route.path)}>; rel="alternate"; type="text/markdown"`,
+  ]
+  if (mcpPublished) {
+    parts.push('</.well-known/api-catalog>; rel="api-catalog"', '</mcp>; rel="service-doc"')
+  }
+  return parts.join(', ')
+}
+
+async function routeResponse(route: SiteRoute, deps: RedirectDeps): Promise<Result> {
+  const body = await deps.getPage(route.key)
+  if (body === undefined)
+    return route.kind === 'page' ? fallbackPage(200, route.key) : unavailable()
+  switch (route.kind) {
+    case 'page':
+      return {
+        statusCode: 200,
+        headers: {
+          'content-type': route.contentType,
+          'x-content-type-options': 'nosniff',
+          'cache-control': SITE_PAGE_CACHE,
+          vary: 'Accept',
+          link: pageLinkHeader(route, deps.routes.mcpPublished),
+        },
+        body,
+      }
+    case 'markdown':
+      return {
+        statusCode: 200,
+        headers: {
+          'content-type': route.contentType,
+          'x-content-type-options': 'nosniff',
+          'cache-control': SITE_PAGE_CACHE,
+          vary: 'Accept',
+          link: `<${route.path === '/index.md' ? '/' : route.path.replace(/\.md$/, '')}>; rel="canonical"`,
+        },
+        body,
+      }
+    case 'discovery':
+      return {
+        statusCode: 200,
+        headers: {
+          'content-type': route.contentType,
+          'x-content-type-options': 'nosniff',
+          'cache-control': TEXT_CACHE,
+          'access-control-allow-origin': '*',
+        },
+        body,
+      }
+  }
+}
+
 async function htmlPage(
   getPage: GetPage,
   statusCode: number,
-  name: PageName,
+  name: string,
   cacheControl: string,
 ): Promise<Result> {
+  const body = await getPage(name)
+  if (body === undefined) return fallbackPage(statusCode, name)
   return {
     statusCode,
     headers: {
@@ -97,7 +176,7 @@ async function htmlPage(
       'x-content-type-options': 'nosniff',
       'cache-control': cacheControl,
     },
-    body: await getPage(name),
+    body,
   }
 }
 
@@ -144,17 +223,20 @@ export function createHandler(
     }
 
     const path = event.rawPath
-    const sitePage = pageForPath(path)
-    if (sitePage) return htmlPage(getPage, 200, sitePage, SITE_PAGE_CACHE)
+    const route = routeForPath(path, deps.routes)
+    if (route) return routeResponse(route, deps)
     if (path === '/favicon.ico') {
       return {
         statusCode: 301,
         headers: { location: FAVICON_ASSET, 'cache-control': 'public, max-age=86400' },
       }
     }
-    if (path === '/robots.txt') return textFile('text/plain; charset=utf-8', robotsTxt(deps.domain))
+    if (path === '/robots.txt') {
+      const robots = robotsTxt({ ...deps.routes, allowAiTraining: deps.allowAiTraining })
+      return textFile('text/plain; charset=utf-8', robots)
+    }
     if (path === '/sitemap.xml') {
-      return textFile('application/xml; charset=utf-8', sitemapXml(deps.domain, deps.lastmod))
+      return textFile('application/xml; charset=utf-8', sitemapXml(deps.routes, deps.lastmod))
     }
 
     const code = codeFromPath(path)
@@ -255,8 +337,7 @@ export function s3GetPage(
       return body
     } catch (error) {
       console.error('Page read failed', { name, error: errorName(error) })
-      const text = FALLBACK_TEXT[name]
-      return `<!doctype html><title>${text}</title><p>${text}</p>`
+      return undefined
     }
   }
 }
@@ -265,6 +346,14 @@ function requireEnv(name: string): string {
   const value = process.env[name]
   if (!value) throw new Error(`Missing environment variable ${name}`)
   return value
+}
+
+function requireFlag(name: string): boolean {
+  const value = requireEnv(name)
+  if (value !== 'true' && value !== 'false') {
+    throw new Error(`Environment variable ${name} must be 'true' or 'false'`)
+  }
+  return value === 'true'
 }
 
 const LASTMOD_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -296,7 +385,8 @@ export const handler = (event: APIGatewayProxyEventV2): Promise<Result> => {
   if (!liveHandler) {
     const table = requireEnv('TABLE_NAME')
     liveHandler = createHandler({
-      domain: requireEnv('SITE_DOMAIN'),
+      routes: { domain: requireEnv('SITE_DOMAIN'), mcpPublished: requireFlag('MCP_PUBLISHED') },
+      allowAiTraining: requireFlag('ALLOW_AI_TRAINING'),
       getLink: dynamoGetLink(table),
       getOwner: dynamoGetOwner(table),
       getPage: s3GetPage(requireEnv('SITE_BUCKET')),
