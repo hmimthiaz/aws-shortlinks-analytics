@@ -403,6 +403,36 @@ describe('s3GetPage', () => {
   })
 })
 
+describe('page read failures on non-HTML routes', () => {
+  function failing(path: string) {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const readObject = vi.fn<ReadObject>(() => Promise.reject(new Error('nope')))
+    const handle = createHandler({
+      routes: { domain: 'example.com', mcpPublished: true },
+      allowAiTraining: false,
+      getLink: vi.fn<GetLink>(() => Promise.resolve(undefined)),
+      getOwner: vi.fn<GetOwner>(() => Promise.resolve('unknown')),
+      getPage: s3GetPage('bucket', readObject, () => 0),
+    })
+    return handle(event('GET', path))
+  }
+
+  it.each(['/about.md', '/.well-known/api-catalog'])(
+    'answers 503 no-store for %s',
+    async (path) => {
+      const res = await failing(path)
+      expect(res.statusCode).toBe(503)
+      expect(res.headers?.['cache-control']).toBe('no-store')
+    },
+  )
+
+  it('keeps the HTML fallback for an HTML page', async () => {
+    const res = await failing('/about')
+    expect(res.statusCode).toBe(200)
+    expect(res.body).toContain('Page not available')
+  })
+})
+
 describe('markdown and discovery routes', () => {
   it('serves a Markdown copy without a link lookup', async () => {
     const { handle, getLink } = setup(undefined, () => 0, 'unknown', true)

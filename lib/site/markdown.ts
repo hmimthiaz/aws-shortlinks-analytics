@@ -280,6 +280,11 @@ export function htmlToMarkdown(html: string, origin: string): string {
 
 export function pageMarkdown(html: string, file: SitePageFile, values: SiteValues): string {
   const blocks = render(html, `https://${values.domain}`)
-  if (blocks[0]?.startsWith('# ')) return finish(blocks)
+  const index = blocks.findIndex((block) => block.startsWith('# '))
+  if (index === 0) return finish(blocks)
+  if (index > 0) {
+    const rest = blocks.filter((_, i) => i !== index)
+    return finish([blocks[index] ?? '', ...rest])
+  }
   return finish([`# ${PAGE_META[file].title(values.domain)}`, ...blocks])
 }

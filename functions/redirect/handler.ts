@@ -22,7 +22,7 @@ import { TtlCache } from './cache.js'
 export type GetLink = (code: string) => Promise<LinkItem | undefined>
 export type GetOwner = (ownerId: string) => Promise<OwnerState>
 export type PageName = string
-export type GetPage = (key: string) => Promise<string>
+export type GetPage = (key: string) => Promise<string | undefined>
 
 type Result = APIGatewayProxyStructuredResultV2
 
@@ -108,6 +108,7 @@ function pageLinkHeader(route: SiteRoute, mcpPublished: boolean): string {
 
 async function routeResponse(route: SiteRoute, deps: RedirectDeps): Promise<Result> {
   const body = await deps.getPage(route.key)
+  if (body === undefined) return unavailable()
   switch (route.kind) {
     case 'page':
       return {
@@ -153,6 +154,8 @@ async function htmlPage(
   name: PageName,
   cacheControl: string,
 ): Promise<Result> {
+  const body = await getPage(name)
+  if (body === undefined) return unavailable()
   return {
     statusCode,
     headers: {
@@ -160,7 +163,7 @@ async function htmlPage(
       'x-content-type-options': 'nosniff',
       'cache-control': cacheControl,
     },
-    body: await getPage(name),
+    body,
   }
 }
 
@@ -321,6 +324,7 @@ export function s3GetPage(
       return body
     } catch (error) {
       console.error('Page read failed', { name, error: errorName(error) })
+      if (!name.endsWith('.html')) return undefined
       const text = fallbackText(name)
       return `<!doctype html><title>${text}</title><p>${text}</p>`
     }

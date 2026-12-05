@@ -71,6 +71,15 @@ function pageDir(body: string): string {
 describe('renderSite', () => {
   const site = renderSite(SITE_DIR, values('example.com'))
 
+  it('gives every Markdown copy exactly one title heading', () => {
+    const copies = [...site.entries()].filter(([key]) => key.endsWith('.md'))
+    expect(copies.length).toBeGreaterThan(0)
+    for (const [key, body] of copies) {
+      const titles = body.split('\n').filter((line) => line.startsWith('# '))
+      expect(titles, key).toHaveLength(1)
+    }
+  })
+
   it('declares a canonical URL on the bare domain for each indexable page', () => {
     const canonical = (key: string) =>
       /<link rel="canonical" href="([^"]*)" \/>/.exec(site.get(key) ?? '')?.[1]
