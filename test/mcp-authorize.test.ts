@@ -166,49 +166,26 @@ describe('authorize', () => {
     expect(location(result.headers)).toBeUndefined()
   })
 
-  it('sends unsupported_response_type back to the app', async () => {
-    const d = deps()
-    const result = await authorize(query({ response_type: 'token' }), d.value)
-    expect(result.statusCode).toBe(302)
-    const loc = location(result.headers)
-    expect(loc).toMatch(/^https:\/\/app\.example\.org\/cb\?error=unsupported_response_type&/)
-    expect(loc).toMatch(/&state=s1&iss=https%3A%2F%2Fmcp\.example\.com$/)
-    expect(d.putPending).not.toHaveBeenCalled()
-  })
-
-  it('appends with & when the redirect already has a query', async () => {
-    const uri = 'https://app.example.org/cb?x=1'
-    const d = deps({ client: { ...dcrClient, redirectUris: [uri] } })
-    const result = await authorize(query({ redirect_uri: uri, response_type: 'token' }), d.value)
-    expect(location(result.headers)).toMatch(
-      /^https:\/\/app\.example\.org\/cb\?x=1&error=unsupported_response_type&/,
-    )
-  })
-
-  it('sends invalid_target for a foreign resource', async () => {
-    const d = deps()
-    const result = await authorize(query({ resource: 'https://mcp.example.com/other' }), d.value)
-    expect(location(result.headers)).toContain('error=invalid_target')
-    expect(d.putPending).not.toHaveBeenCalled()
-  })
-
   it.each([
-    ['plain challenge method', { code_challenge_method: 'plain' }],
-    ['short challenge', { code_challenge: 'abc' }],
-    ['missing challenge', { code_challenge: undefined }],
-    ['long state', { state: 'x'.repeat(1025) }],
-  ])('sends invalid_request for %s', async (_label, overrides) => {
+    ['an unsupported response type', { response_type: 'token' }, 'Only the code response type'],
+    ['a foreign resource', { resource: 'https://mcp.example.com/other' }, 'Unknown resource'],
+    ['a plain challenge method', { code_challenge_method: 'plain' }, 'S256 code challenge'],
+    ['a short challenge', { code_challenge: 'abc' }, 'S256 code challenge'],
+    ['a missing challenge', { code_challenge: undefined }, 'S256 code challenge'],
+    ['a long state', { state: 'x'.repeat(1025) }, 'state is too long'],
+    ['another scope', { scope: 'links admin' }, 'Only the links scope'],
+    ['a redirect_uri that is not a URL', { redirect_uri: 'not a url' }, 'redirect_uri'],
+  ])('refuses %s with an HTML page before any lookup or count', async (_label, overrides, text) => {
     const d = deps()
     const result = await authorize(query(overrides), d.value)
-    expect(result.statusCode).toBe(302)
-    expect(location(result.headers)).toContain('error=invalid_request')
+    expect(result.statusCode).toBe(400)
+    expect(result.headers?.['content-type']).toContain('text/html')
+    expect(result.body).toContain(text)
+    expect(location(result.headers)).toBeUndefined()
+    expect(d.getClient).not.toHaveBeenCalled()
+    expect(d.fetchClientDoc).not.toHaveBeenCalled()
+    expect(d.capSite).not.toHaveBeenCalled()
     expect(d.putPending).not.toHaveBeenCalled()
-  })
-
-  it('sends invalid_scope for scopes other than links', async () => {
-    const d = deps()
-    const result = await authorize(query({ scope: 'links admin' }), d.value)
-    expect(location(result.headers)).toContain('error=invalid_scope')
   })
 
   it('accepts the links scope', async () => {
@@ -303,6 +280,18 @@ describe('authorize', () => {
       expect(result.statusCode).toBe(302)
       expect(f.d.capSite).toHaveBeenCalledTimes(1)
       expect(f.request).toHaveBeenCalledTimes(1)
+    })
+
+    it('fetches nothing for a malformed request', async () => {
+      const f = fetching({ ok: true }, false)
+      const result = await authorize(
+        query({ client_id: TOOL, redirect_uri: TOOL_CB, code_challenge: undefined }),
+        f.value,
+      )
+      expect(result.statusCode).toBe(400)
+      expect(f.d.capSite).not.toHaveBeenCalled()
+      expect(f.resolve).not.toHaveBeenCalled()
+      expect(f.request).not.toHaveBeenCalled()
     })
 
     it('counts a cached https client only for a valid request', async () => {
