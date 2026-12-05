@@ -20,7 +20,7 @@ export function createRefusalMetrics(
   write: (line: string) => void = (line) => console.log(line),
 ): RefusalMetrics {
   let counts = new Map<string, number>()
-  let lastFlush = now()
+  let lastFlush = -Infinity
 
   return {
     record(kind) {

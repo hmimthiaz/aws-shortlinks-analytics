@@ -36,9 +36,21 @@ function setup() {
 }
 
 describe('refusal metrics', () => {
+  it('writes the first refusal at once and then at most once a minute', () => {
+    const { metrics, lines, at } = setup()
+    at(1)
+    metrics.record('token')
+    expect(lines).toHaveLength(1)
+    at(11)
+    metrics.record('token')
+    expect(lines).toHaveLength(1)
+  })
+
   it('holds counts for 60 s then writes one EMF line', () => {
     const { metrics, lines, at } = setup()
     at(1)
+    metrics.record('busy')
+    lines.length = 0
     for (let i = 0; i < 3; i++) metrics.record('token')
     expect(lines).toHaveLength(0)
     at(61)
@@ -65,8 +77,8 @@ describe('refusal metrics', () => {
     metrics.record('limit')
     at(122)
     metrics.record('busy')
-    expect(lines).toHaveLength(2)
-    const second = parse(lines[1])
+    expect(lines).toHaveLength(3)
+    const second = parse(lines[2])
     expect(second.Busy).toBe(1)
     expect(second.RefusedToken).toBeUndefined()
     expect(second.RefusedLimit).toBeUndefined()
@@ -83,6 +95,8 @@ describe('refusal metrics', () => {
 
   it('maps every kind and carries only _aws, Site and metric names', () => {
     const { metrics, lines, at } = setup()
+    metrics.record('origin')
+    lines.length = 0
     for (const kind of ['origin', 'token', 'limit', 'busy', 'originSecret'] as const) {
       metrics.record(kind)
     }

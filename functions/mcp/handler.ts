@@ -125,7 +125,9 @@ export function createHandler(deps: McpHandlerDeps): Handler {
       }
       const matched = findRoute(deps, event)
       route = matched.name
-      return await matched.run()
+      const result = await matched.run()
+      if (route !== 'mcp' && result.statusCode === 429) deps.metrics.record('limit')
+      return result
     } catch (error) {
       console.error('MCP request failed', { route, error: errorName(error) })
       return json(500, { error: 'internal' })

@@ -117,6 +117,16 @@ describe('MCP handler routes', () => {
     expect(authorize).toHaveBeenCalledWith({}, expect.anything())
   })
 
+  it('records a limit refusal when an OAuth route answers 429', async () => {
+    const { deps, handle } = setup()
+    vi.mocked(token).mockResolvedValue({ statusCode: 429, body: 'cap' })
+    vi.mocked(mcpEndpoint).mockResolvedValue({ statusCode: 429, body: 'cap' })
+    expect((await handle(event('POST', '/oauth/token', 'new'))).statusCode).toBe(429)
+    expect(deps.metrics.record).toHaveBeenCalledWith('limit')
+    await handle(event('POST', '/mcp', 'new'))
+    expect(deps.metrics.record).toHaveBeenCalledTimes(1)
+  })
+
   it('answers 405 with allow for a known OAuth path and another method', async () => {
     const { handle } = setup()
     const result = await handle(event('GET', '/oauth/token', 'new'))
